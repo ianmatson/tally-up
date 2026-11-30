@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry, GoalDetail, GroupDetail } from '$shared/api'
-import { personalGoals, sharedPeriodLabel } from './personal-goals'
+import { loggedByMember, personalGoals, sharedPeriodLabel } from './personal-goals'
 
 const group: GroupDetail = {
   id: 'dg', name: 'Renamed DG', timezone: 'America/Chicago', isAdmin: true,
@@ -40,6 +40,15 @@ describe('personal goals', () => {
   it('names the shared period only when every activity resets together', () => {
     expect(sharedPeriodLabel(goal.components)).toBeNull()
     expect(sharedPeriodLabel(goal.components.filter((c) => c.period === 'day'))).toBe('today')
+  })
+  it("matches each member's own logged amounts in both scopes", () => {
+    const entries = [entry('p', 20, '2026-11-25'), entry('p', 500, '2026-11-02'), entry('p', 30, '2026-11-25', 'b'), entry('m', 0.1, '2026-11-24', 'b'), entry('m', 0.2, '2026-11-24', 'b')]
+    for (const scope of ['period', 'goal'] as const) {
+      const logged = loggedByMember({ ...goal, entries }, '2026-11-25', scope)
+      for (const id of ['a', 'b']) {
+        for (const t of personalGoals(group, { ...goal, entries }, id, now, scope)) expect(logged.get(t.component.id)?.get(id) ?? 0).toBe(t.logged)
+      }
+    }
   })
   it('subtracts only personal logs in the current day or Monday-based week', () => {
     expect(remaining([

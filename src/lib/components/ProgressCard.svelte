@@ -1,22 +1,18 @@
 <script lang="ts">
-  import ChevronDownIcon from '@lucide/svelte/icons/chevron-down'
   import CrownIcon from '@lucide/svelte/icons/crown'
   import type { Snippet } from 'svelte'
   import type { GoalDetail, GroupDetail } from '$shared/api'
   import { formatAmount } from '$shared/units'
-  import HatchTrack, { type TrackMarker } from '$lib/components/HatchTrack.svelte'
   import PillSelect from '$lib/components/PillSelect.svelte'
-  import { crownStatus, type Standing, todaysStandings } from '$lib/crowns'
+  import ScrubTrack, { type TrackStanding } from '$lib/components/ScrubTrack.svelte'
+  import { crownStatus, currentStandings, type Standing } from '$lib/crowns'
   import { dayWord, formatCountdown, formatNumber, formatNumberDown, formatPercent, formatShare, memberLabel, roundDays } from '$lib/format'
   import { memberColors, OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
-  import { expand } from '$lib/motion'
-  import { type PersonalScope, personalGoals, sharedPeriodLabel } from '$lib/personal-goals'
+  import { loggedByMember, type PersonalScope, personalGoals, sharedPeriodLabel } from '$lib/personal-goals'
   import { componentShares, creditEntries, type GoalProgress, memberScores } from '$lib/progress'
   import { cn } from '$lib/utils'
 
-  const PODIUM_SIZE = 3
   const SCOPE_KEY = 'tally-up:personal-goal-scope'
-  const CONTRIBUTION_ID = 'contribution'
 
   let { group, goal, progress, userId, now, crownsCloseIn }: {
     group: GroupDetail
@@ -41,7 +37,6 @@
       localStorage.setItem(SCOPE_KEY, scope)
     } catch {}
   })
-  let openId = $state<string | null>(null)
 
   // A day's share of the goal is small, so it needs more precision than the leaderboard's one decimal.
   const dailyShare = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 })
@@ -55,19 +50,17 @@
     { value: 'period', label: sharedPeriod ? sharedPeriod[0].toUpperCase() + sharedPeriod.slice(1) : 'This period' },
     { value: 'goal', label: 'Overall' },
   ])
-  const standings = $derived(todaysStandings(goal, progress.today))
+  const standings = $derived(currentStandings(goal, progress.today))
   const shares = $derived(componentShares(goal.components))
   const groupProgress = $derived(new Map(progress.components.map((c) => [c.component.id, c])))
   const scores = $derived(memberScores(group.members, goal.components, creditEntries(goal)))
 
-  // Everyone else who has a chart color gets a tick on each bar; your own position is the bar's fill.
   const colors = $derived(memberColors(group.members, scores))
+  // The legend lists everyone else who gets a tick on the bars; your own position is the bar's fill.
   const others = $derived(
     [...colors].filter(([id, color]) => id !== userId && color !== OTHER_COLOR).map(([id, color]) => ({ id, color, name: nameOf(id) })),
   )
-  const othersLogged = $derived(
-    new Map(others.map(({ id }) => [id, new Map(personalGoals(group, goal, id, now, scope).map((t) => [t.component.id, t.logged]))])),
-  )
+  const logged = $derived(loggedByMember(goal, progress.today, scope))
   const todayContribution = (id: string) => standings.overall.find((place) => place.userIds.includes(id))?.contribution ?? 0
   const totalContribution = (id: string) => scores.find((s) => s.member.id === id)?.contribution ?? 0
 
@@ -79,25 +72,18 @@
     return { label: 'Contribution today', of: todayContribution, target, format: formatDailyShare }
   })
 
-  const markers = (valueOf: (id: string) => number, target: number, format: (n: number) => string): TrackMarker[] =>
-    others.flatMap(({ id, color, name }) => {
-      const value = valueOf(id)
-      return value > 0 ? [{ id, color, value: value / target, label: `${name} ${format(value)}` }] : []
-    })
+  const standingsFor = (valueOf: (id: string) => number, target: number, format: (n: number) => string): TrackStanding[] =>
+    group.members.map(({ id }) => ({
+      id,
+      name: nameOf(id),
+      value: valueOf(id) / target,
+      display: format(valueOf(id)),
+      color: id === userId ? null : colors.get(id)!,
+    }))
 
   const crownFormat = (componentId: string) => (contribution: number) => {
     const component = goal.components.find((c) => c.id === componentId)!
     return formatAmount((contribution / shares.get(componentId)!) * component.target, component.unit)
-  }
-
-  function podium(places: Standing[]) {
-    const ranked: { id: string; rank: number; contribution: number }[] = []
-    for (const { userIds, contribution } of places) {
-      if (ranked.length >= PODIUM_SIZE) break
-      const rank = ranked.length + 1
-      ranked.push(...userIds.map((id) => ({ id, rank, contribution })))
-    }
-    return ranked
   }
 
   const leads = (places: Standing[]) => places[0]?.userIds.length === 1 && places[0].userIds[0] === userId
@@ -108,7 +94,7 @@
   }
 </script>
 
-{#snippet row(title: string, note: string | null, mine: string, target: string, fraction: number, rowMarkers: TrackMarker[], footer: Snippet)}
+{#snippet row(title: string, note: string | null, mine: string, target: string, fraction: number, standings: TrackStanding[], footer: Snippet)}
   <li class="flex flex-col gap-2 py-3">
     <div class="flex items-baseline justify-between gap-3">
       <span class="min-w-0 text-sm font-medium">
@@ -116,54 +102,38 @@
         {#if note}<span class="font-normal text-muted-foreground">{note}</span>{/if}
       </span>
       <span class="tabular shrink-0 text-sm">
-        <span class={cn('text-base font-semibold', fraction >= 1 && 'text-highlight')}>{mine}</span>
+        <!-- Yellow text is unreadable on a light card, so light mode marks a reached target like a highlighter instead. -->
+        <span
+          class={cn(
+            'text-base font-semibold',
+            fraction >= 1 && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight',
+          )}>{mine}</span
+        >
         <span class="text-muted-foreground">/ {target}</span>
       </span>
     </div>
-    <HatchTrack
+    <ScrubTrack
       value={fraction}
       expected={scope === 'goal' && progress.phase === 'active' ? progress.elapsedFraction : null}
       expectedLabel="Where you should be today"
-      markers={rowMarkers}
-      label="Your {title.toLowerCase()} progress"
-      size="sm"
+      title={note ? `${title} ${note}` : title}
+      {standings}
     />
     {@render footer()}
   </li>
 {/snippet}
 
-{#snippet crownLine(id: string, places: Standing[], format: (n: number) => string, trailing: string)}
-  {@const open = places.length > 0 && openId === id}
-  <button
-    type="button"
-    class="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1 text-left text-xs text-muted-foreground transition-colors enabled:hover:bg-accent"
-    aria-expanded={places.length ? open : undefined}
-    disabled={!places.length}
-    onclick={() => (openId = open ? null : id)}
-  >
+{#snippet crownLine(places: Standing[], format: (n: number) => string, period: string, msLeft: number)}
+  <p class="flex items-center gap-2 text-xs text-muted-foreground">
     <span
       class={cn('grid size-5 shrink-0 place-items-center rounded-full', leads(places) ? 'bg-highlight text-highlight-foreground' : 'bg-secondary')}
       aria-label={leads(places) ? 'You hold the crown' : 'Crown'}
     >
       <CrownIcon class="size-3" />
     </span>
-    <span class="min-w-0 flex-1">{crownStatus(places, userId, nameOf, format) ?? 'No logs yet today'}</span>
-    <span class="tabular shrink-0">{trailing}</span>
-    {#if places.length}
-      <ChevronDownIcon class={cn('size-3.5 shrink-0 transition-transform duration-200', open && 'rotate-180')} aria-hidden="true" />
-    {/if}
-  </button>
-  {#if open}
-    <ol class="flex flex-col gap-1.5 pb-1 pl-7" aria-label="Top {PODIUM_SIZE} today" transition:expand>
-      {#each podium(places) as place (place.id)}
-        <li class={cn('flex items-center gap-3 text-sm', place.id === userId && 'font-medium')}>
-          <span class="tabular w-3 text-xs text-muted-foreground">{place.rank}</span>
-          <span class="min-w-0 flex-1 truncate">{nameOf(place.id)}</span>
-          <span class="tabular shrink-0 text-muted-foreground">{format(place.contribution)}</span>
-        </li>
-      {/each}
-    </ol>
-  {/if}
+    <span class="min-w-0 flex-1">{crownStatus(places, userId, nameOf, format) ?? `No logs yet ${period}`}</span>
+    <span class="tabular shrink-0" title="Crown awarded in">{formatCountdown(msLeft)} left</span>
+  </p>
 {/snippet}
 
 {#snippet groupLine(left: string, right: string)}
@@ -196,7 +166,7 @@
       {@const mine = contribution.of(userId)}
       {#snippet contributionFooter()}
         {#if scope === 'period'}
-          {@render crownLine(CONTRIBUTION_ID, standings.overall, formatShare, `${formatCountdown(crownsCloseIn)} left`)}
+          {@render crownLine(standings.overall, formatShare, 'today', crownsCloseIn)}
         {:else}
           {@render groupLine(`Group ${formatPercent(Math.min(1, progress.overallFraction))}`, progress.complete ? 'Goal complete' : paceText(progress.daysAhead))}
         {/if}
@@ -207,7 +177,7 @@
         contribution.format(mine),
         contribution.format(contribution.target),
         mine / contribution.target,
-        markers(contribution.of, contribution.target, contribution.format),
+        standingsFor(contribution.of, contribution.target, contribution.format),
         contributionFooter,
       )}
     {/if}
@@ -218,7 +188,7 @@
       {@const format = (n: number) => formatAmount(n, component.unit)}
       {#snippet activityFooter()}
         {#if scope === 'period'}
-          {@render crownLine(component.id, standings.byComponent.get(component.id) ?? [], crownFormat(component.id), `${formatCountdown(target.msLeft)} left`)}
+          {@render crownLine(standings.byComponent.get(component.id) ?? [], crownFormat(component.id), target.period, target.msLeft)}
         {:else}
           {@render groupLine(
             `Group ${formatNumberDown(groupItem.total)} / ${format(component.target)}`,
@@ -232,7 +202,7 @@
         formatNumberDown(target.logged),
         format(target.target),
         target.logged / target.target,
-        markers((id) => othersLogged.get(id)?.get(component.id) ?? 0, target.target, format),
+        standingsFor((id) => logged.get(component.id)?.get(id) ?? 0, target.target, format),
         activityFooter,
       )}
     {/each}
