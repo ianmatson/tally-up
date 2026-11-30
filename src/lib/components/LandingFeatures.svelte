@@ -5,7 +5,7 @@
   const STEPS = [
     { title: 'Pick a goal', body: '10,000 pushups and 50 miles by New Year? Choose the activities, the targets, and the dates.' },
     { title: 'Invite your crew', body: 'Share one link. Friends join from any phone, with no app to install.' },
-    { title: 'Log and race', body: 'Log a set in seconds, watch the group total climb, and fight for the daily crowns.' },
+    { title: 'Log and race', body: 'Log a set in seconds, watch the group total climb, and fight for the crowns.' },
   ]
 
   const CROWNS = [
@@ -88,7 +88,7 @@
         {/each}
       </div>
       <h3>Win the day</h3>
-      <p>Lead an activity when the day ends and the crown is yours. You can always see who is right behind you.</p>
+      <p>Lead an activity when its day, week or month ends and the crown is yours. You can always see how far you are from the lead.</p>
     </article>
 
     <article class="feature">

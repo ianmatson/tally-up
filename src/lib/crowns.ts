@@ -1,5 +1,6 @@
 import type { GoalDetail } from '$shared/api'
 import { addDays, lastLoggableDate } from '$shared/dates'
+import { componentPeriodRange } from '$lib/personal-goals'
 import { type CreditedEntry, creditEntries } from '$lib/progress'
 
 export type CrownTally = { total: number; overall: number; byComponent: Map<string, number> }
@@ -43,24 +44,37 @@ const soleLeader = (entries: CreditedEntry[]) => {
   return first?.userIds.length === 1 ? first.userIds[0] : null
 }
 
-const countedOn = (entries: CreditedEntry[], day: string) => entries.filter((e) => e.date === day && e.contribution > 0)
+type CrownGoal = Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'entries'>
 
-export function todaysStandings(goal: Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'entries'>, today: string) {
-  const entries = countedOn(creditEntries(goal), today)
+/** Today's overall race, and each activity's race over its own period (day, Monday-based week or month) so far. */
+export function currentStandings(goal: CrownGoal, today: string) {
+  const counted = creditEntries(goal).filter((e) => e.contribution > 0 && e.date <= today)
   return {
-    overall: dayPlaces(entries),
-    byComponent: new Map(goal.components.map((c) => [c.id, dayPlaces(entries.filter((e) => e.componentId === c.id))])),
+    overall: dayPlaces(counted.filter((e) => e.date === today)),
+    byComponent: new Map(
+      goal.components.map((c) => {
+        const { start } = componentPeriodRange(c.period, today)
+        return [c.id, dayPlaces(counted.filter((e) => e.componentId === c.id && e.date >= start))]
+      }),
+    ),
   }
 }
 
-export function crownTallies(goal: Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'entries'>, today: string): Map<string, CrownTally> {
+/**
+ * Crowns awarded so far. The overall crown goes to each day's top contributor; each activity's crown goes to whoever
+ * leads it over the activity's period, once that period (or the goal) has ended. Ties win nothing.
+ */
+export function crownTallies(goal: CrownGoal, today: string): Map<string, CrownTally> {
   const lastAwardedDay = lastLoggableDate(goal.endDate, addDays(today, -1))
-  const entriesByDay = new Map<string, CreditedEntry[]>()
-  for (const entry of creditEntries(goal)) {
-    if (entry.date > lastAwardedDay || entry.contribution <= 0) continue
-    const day = entriesByDay.get(entry.date) ?? []
-    day.push(entry)
-    entriesByDay.set(entry.date, day)
+  const counted = creditEntries(goal).filter((e) => e.contribution > 0)
+
+  const groupBy = (entries: CreditedEntry[], key: (e: CreditedEntry) => string | null) => {
+    const groups = new Map<string, CreditedEntry[]>()
+    for (const entry of entries) {
+      const k = key(entry)
+      if (k !== null) groups.set(k, [...(groups.get(k) ?? []), entry])
+    }
+    return groups.values()
   }
 
   const tallies = new Map<string, CrownTally>()
@@ -70,11 +84,19 @@ export function crownTallies(goal: Pick<GoalDetail, 'startDate' | 'endDate' | 'c
     tally.total++
     return tally
   }
-  for (const entries of entriesByDay.values()) {
-    const overall = soleLeader(entries)
-    if (overall) tallyFor(overall).overall++
-    for (const component of goal.components) {
-      const leader = soleLeader(entries.filter((e) => e.componentId === component.id))
+
+  for (const day of groupBy(counted, (e) => (e.date <= lastAwardedDay ? e.date : null))) {
+    const leader = soleLeader(day)
+    if (leader) tallyFor(leader).overall++
+  }
+  for (const component of goal.components) {
+    const periodOf = (e: CreditedEntry) => {
+      const { start, days } = componentPeriodRange(component.period, e.date)
+      const lastDay = [addDays(start, days - 1), goal.endDate].sort()[0]
+      return lastDay <= lastAwardedDay ? start : null
+    }
+    for (const period of groupBy(counted.filter((e) => e.componentId === component.id), periodOf)) {
+      const leader = soleLeader(period)
       if (!leader) continue
       const { byComponent } = tallyFor(leader)
       byComponent.set(component.id, (byComponent.get(component.id) ?? 0) + 1)

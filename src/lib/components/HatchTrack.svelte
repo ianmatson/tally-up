@@ -51,9 +51,9 @@
     {#if scale > 1}
       <!-- Fill past the target is extra, so it is dimmed: the change in shade marks the target even under the fill. -->
       {#if done}
-        <div class="absolute inset-y-0 rounded-r-full bg-card/50" style="left: {percent(1)}%; width: calc({percent(value) - percent(1)}% + 1px)"></div>
+        <div class="absolute inset-y-0 rounded-r-full bg-black/20 dark:bg-card/50" style="left: {percent(1)}%; width: calc({percent(value) - percent(1)}% + 1px)"></div>
       {/if}
-      <div class={cn('absolute inset-y-0 w-0.5 -translate-x-1/2', done ? 'bg-card' : 'bg-foreground')} style="left: {percent(1)}%"></div>
+      <div class={cn('absolute inset-y-0 w-0.5 -translate-x-1/2', done ? 'bg-highlight-foreground/70 dark:bg-card' : 'bg-foreground')} style="left: {percent(1)}%"></div>
     {/if}
   </div>
   {#each markers as marker (marker.id)}

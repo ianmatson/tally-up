@@ -5,7 +5,7 @@
   import { formatAmount } from '$shared/units'
   import PillSelect from '$lib/components/PillSelect.svelte'
   import ScrubTrack, { type TrackStanding } from '$lib/components/ScrubTrack.svelte'
-  import { crownStatus, type Standing, todaysStandings } from '$lib/crowns'
+  import { crownStatus, currentStandings, type Standing } from '$lib/crowns'
   import { dayWord, formatCountdown, formatNumber, formatNumberDown, formatPercent, formatShare, memberLabel, roundDays } from '$lib/format'
   import { memberColors, OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
   import { loggedByMember, type PersonalScope, personalGoals, sharedPeriodLabel } from '$lib/personal-goals'
@@ -50,7 +50,7 @@
     { value: 'period', label: sharedPeriod ? sharedPeriod[0].toUpperCase() + sharedPeriod.slice(1) : 'This period' },
     { value: 'goal', label: 'Overall' },
   ])
-  const standings = $derived(todaysStandings(goal, progress.today))
+  const standings = $derived(currentStandings(goal, progress.today))
   const shares = $derived(componentShares(goal.components))
   const groupProgress = $derived(new Map(progress.components.map((c) => [c.component.id, c])))
   const scores = $derived(memberScores(group.members, goal.components, creditEntries(goal)))
@@ -102,7 +102,13 @@
         {#if note}<span class="font-normal text-muted-foreground">{note}</span>{/if}
       </span>
       <span class="tabular shrink-0 text-sm">
-        <span class={cn('text-base font-semibold', fraction >= 1 && 'text-highlight')}>{mine}</span>
+        <!-- Yellow text is unreadable on a light card, so light mode marks a reached target like a highlighter instead. -->
+        <span
+          class={cn(
+            'text-base font-semibold',
+            fraction >= 1 && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight',
+          )}>{mine}</span
+        >
         <span class="text-muted-foreground">/ {target}</span>
       </span>
     </div>
@@ -117,7 +123,7 @@
   </li>
 {/snippet}
 
-{#snippet crownLine(places: Standing[], format: (n: number) => string, trailing: string)}
+{#snippet crownLine(places: Standing[], format: (n: number) => string, period: string, msLeft: number)}
   <p class="flex items-center gap-2 text-xs text-muted-foreground">
     <span
       class={cn('grid size-5 shrink-0 place-items-center rounded-full', leads(places) ? 'bg-highlight text-highlight-foreground' : 'bg-secondary')}
@@ -125,8 +131,8 @@
     >
       <CrownIcon class="size-3" />
     </span>
-    <span class="min-w-0 flex-1">{crownStatus(places, userId, nameOf, format) ?? 'No logs yet today'}</span>
-    <span class="tabular shrink-0">{trailing}</span>
+    <span class="min-w-0 flex-1">{crownStatus(places, userId, nameOf, format) ?? `No logs yet ${period}`}</span>
+    <span class="tabular shrink-0" title="Crown awarded in">{formatCountdown(msLeft)} left</span>
   </p>
 {/snippet}
 
@@ -160,7 +166,7 @@
       {@const mine = contribution.of(userId)}
       {#snippet contributionFooter()}
         {#if scope === 'period'}
-          {@render crownLine(standings.overall, formatShare, `${formatCountdown(crownsCloseIn)} left`)}
+          {@render crownLine(standings.overall, formatShare, 'today', crownsCloseIn)}
         {:else}
           {@render groupLine(`Group ${formatPercent(Math.min(1, progress.overallFraction))}`, progress.complete ? 'Goal complete' : paceText(progress.daysAhead))}
         {/if}
@@ -182,7 +188,7 @@
       {@const format = (n: number) => formatAmount(n, component.unit)}
       {#snippet activityFooter()}
         {#if scope === 'period'}
-          {@render crownLine(standings.byComponent.get(component.id) ?? [], crownFormat(component.id), `${formatCountdown(target.msLeft)} left`)}
+          {@render crownLine(standings.byComponent.get(component.id) ?? [], crownFormat(component.id), target.period, target.msLeft)}
         {:else}
           {@render groupLine(
             `Group ${formatNumberDown(groupItem.total)} / ${format(component.target)}`,

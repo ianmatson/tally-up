@@ -11,7 +11,8 @@ const PERIOD_LABELS: Record<ComponentPeriod, string> = { day: 'today', week: 'th
 const clean = (n: number) => Math.round(n * FLOAT_PRECISION) / FLOAT_PRECISION
 const roundUp = (n: number) => (n >= WHOLE_UNIT_FROM ? Math.ceil(n) : Math.ceil(n * 10) / 10)
 
-function periodRange(period: ComponentPeriod, today: string): { start: string; days: number } {
+/** The day, Monday-based week or calendar month containing `today`. */
+export function componentPeriodRange(period: ComponentPeriod, today: string): { start: string; days: number } {
   if (period === 'day') return { start: today, days: 1 }
   if (period === 'week') return { start: addDays(today, -((new Date(dateMs(today)).getUTCDay() + 6) % 7)), days: DAYS_PER_WEEK }
   const start = `${today.slice(0, 8)}01`
@@ -33,7 +34,7 @@ export function sharedPeriodLabel(components: Component[]): string | null {
 
 /** Every member's logged amount per activity, over the same window `personalGoals` uses for the given scope. */
 export function loggedByMember(goal: GoalDetail, today: string, scope: PersonalScope): Map<string, Map<string, number>> {
-  const starts = new Map(goal.components.map((c) => [c.id, scope === 'goal' ? goal.startDate : periodRange(c.period, today).start]))
+  const starts = new Map(goal.components.map((c) => [c.id, scope === 'goal' ? goal.startDate : componentPeriodRange(c.period, today).start]))
   const logged = new Map(goal.components.map((c) => [c.id, new Map<string, number>()]))
   for (const line of entryLines(goal.entries)) {
     const start = starts.get(line.componentId)
@@ -64,7 +65,7 @@ export function personalGoals(group: GroupDetail, goal: GoalDetail, userId: stri
   }
 
   return goalProgress(goal, group.timezone, now).components.flatMap(({ component, neededPerDay }) => {
-    const { start, days } = periodRange(component.period, today)
+    const { start, days } = componentPeriodRange(component.period, today)
     const target = roundUp(clean((neededPerDay / group.members.length) * days))
     if (target === 0) return []
     const logged = loggedSince(component.id, start)
