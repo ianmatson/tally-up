@@ -21,6 +21,23 @@ function dayPlaces(entries: CreditedEntry[]): Standing[] {
     .map(([rounded, userIds]) => ({ userIds, contribution: rounded / TIE_PRECISION }))
 }
 
+const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
+
+/**
+ * Today's crown race from the viewer's side: who leads and how far the viewer is from the lead.
+ * `nameOf` should return "You" for the viewer.
+ */
+export function crownStatus(places: Standing[], userId: string, nameOf: (id: string) => string, format: (amount: number) => string): string | null {
+  const [first, second] = places
+  if (!first) return null
+  const names = ({ userIds }: Standing) => listFormat.format(userIds.map(nameOf))
+  const mine = places.find((place) => place.userIds.includes(userId))?.contribution ?? 0
+  const behind = ` · you're ${format(first.contribution - mine)} behind`
+  if (first.userIds.length > 1) return `${names(first)} tied${first.userIds.includes(userId) ? '' : behind}`
+  if (first.userIds[0] !== userId) return `${names(first)} leads${behind}`
+  return second ? `You lead ${names(second)} by ${format(first.contribution - second.contribution)}` : 'You lead'
+}
+
 const soleLeader = (entries: CreditedEntry[]) => {
   const [first] = dayPlaces(entries)
   return first?.userIds.length === 1 ? first.userIds[0] : null

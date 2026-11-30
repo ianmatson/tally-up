@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Member } from '$shared/api'
-import { formatCountdown, formatNumberDown, memberLabel } from './format'
+import { formatCountdown, formatNumberDown, formatOrdinal, memberLabel } from './format'
 
 const member = (id: string, name: string): Member => ({ id, name, avatarUrl: null, joinedAt: 0, isAdmin: false })
 
@@ -26,5 +26,11 @@ describe('formatCountdown', () => {
   it('shows days and hours, hours and minutes, or minutes, rounding up', () => {
     const minutes = (n: number) => n * 60_000
     expect([minutes(3 * 1440 + 125), minutes(312), minutes(42), 1].map(formatCountdown)).toEqual(['3d 2h', '5h 12m', '42m', '1m'])
+  })
+})
+
+describe('formatOrdinal', () => {
+  it('uses English ordinal suffixes, including the teens', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101].map(formatOrdinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st'])
   })
 })

@@ -22,21 +22,38 @@ function periodRange(period: ComponentPeriod, today: string): { start: string; d
 
 export type PersonalGoal = { component: Component; period: string; target: number; logged: number; remaining: number; done: boolean; msLeft: number }
 
-export function personalGoals(group: GroupDetail, goal: GoalDetail, userId: string, now: Date): PersonalGoal[] {
+/** 'period' paces each activity over its own day/week/month; 'goal' is an even share of the whole goal. */
+export type PersonalScope = 'period' | 'goal'
+
+/** The shared period label when every activity resets on the same schedule, e.g. "this week". */
+export function sharedPeriodLabel(components: Component[]): string | null {
+  const periods = new Set(components.map((c) => c.period))
+  return periods.size === 1 ? PERIOD_LABELS[[...periods][0]] : null
+}
+
+export function personalGoals(group: GroupDetail, goal: GoalDetail, userId: string, now: Date, scope: PersonalScope = 'period'): PersonalGoal[] {
   const today = todayIn(group.timezone, now)
   if (goal.archived || !group.members.some((m) => m.id === userId) || today < goal.startDate || today > goal.endDate) return []
 
-  const progress = goalProgress(goal, group.timezone, now)
   const mine = entryLines(goal.entries).filter((e) => e.userId === userId && e.date >= goal.startDate && e.date <= today)
-  return progress.components.flatMap(({ component, neededPerDay }) => {
+  const loggedSince = (componentId: string, start: string) =>
+    clean(mine.filter((e) => e.componentId === componentId && e.date >= start).reduce((sum, e) => sum + e.amount, 0))
+
+  if (scope === 'goal') {
+    const msLeft = msUntil(addDays(goal.endDate, 1), group.timezone, now)
+    return goal.components.map((component) => {
+      const target = roundUp(clean(component.target / group.members.length))
+      const logged = loggedSince(component.id, goal.startDate)
+      const remaining = clean(Math.max(0, target - logged))
+      return { component, period: 'this goal', target, logged, remaining, done: remaining === 0, msLeft }
+    })
+  }
+
+  return goalProgress(goal, group.timezone, now).components.flatMap(({ component, neededPerDay }) => {
     const { start, days } = periodRange(component.period, today)
     const target = roundUp(clean((neededPerDay / group.members.length) * days))
     if (target === 0) return []
-    const logged = clean(
-      mine
-        .filter((e) => e.componentId === component.id && e.date >= start)
-        .reduce((sum, e) => sum + e.amount, 0),
-    )
+    const logged = loggedSince(component.id, start)
     const remaining = clean(Math.max(0, target - logged))
     const end = [addDays(start, days), addDays(goal.endDate, 1)].sort()[0]
     const msLeft = msUntil(end, group.timezone, now)

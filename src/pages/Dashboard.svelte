@@ -1,27 +1,21 @@
 <script lang="ts">
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
+  import XIcon from '@lucide/svelte/icons/x'
   import type { Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import { addDays, daysBetween, msUntil } from '$shared/dates'
-  import XIcon from '@lucide/svelte/icons/x'
-  import ActivityItem from '$lib/components/ActivityItem.svelte'
-  import { install } from '$lib/install.svelte'
-  import { unitFor } from '$shared/units'
-  import CrownRaceCard from '$lib/components/CrownRaceCard.svelte'
+  import FeedList from '$lib/components/FeedList.svelte'
   import GoalProgressCard from '$lib/components/GoalProgressCard.svelte'
-  import MemberNameLine from '$lib/components/MemberNameLine.svelte'
-  import PillTabs from '$lib/components/PillTabs.svelte'
+  import ProgressCard from '$lib/components/ProgressCard.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
   import UserAvatar from '$lib/components/UserAvatar.svelte'
   import { Button } from '$lib/components/ui/button'
-  import { formatCountdown, formatDays, formatMembers, formatNumber, formatNumberDown, formatShare } from '$lib/format'
+  import { formatDays, formatMembers, formatOrdinal } from '$lib/format'
   import { greeting } from '$lib/greeting'
+  import { install } from '$lib/install.svelte'
   import { personalGoals } from '$lib/personal-goals'
-  import { crownTallies } from '$lib/crowns'
-  import { creditEntries, entriesInPeriod, goalProgress, memberScores, type Period, PERIOD_OPTIONS, rankBy } from '$lib/progress'
+  import { creditEntries, goalProgress, memberScores, rankBy } from '$lib/progress'
 
-  const ACTIVITY_PREVIEW = 5
   const MEMBER_STACK = 4
-  const LEADER_PREVIEW = 3
 
   let { group, goal, now, user, canLog, onOpen, onShowMembers }: {
     group: GroupDetail
@@ -33,30 +27,20 @@
     onShowMembers: () => void
   } = $props()
 
-  let leaderPeriod = $state<Period>('all')
-
   const progress = $derived(goal ? goalProgress(goal, group.timezone, now) : null)
-  const personalTargets = $derived(goal ? personalGoals(group, goal, user.id, now) : [])
-  const componentsById = $derived(new Map(goal?.components.map((c) => [c.id, c]) ?? []))
-  const membersById = $derived(new Map(group.members.map((m) => [m.id, m])))
-  const ranked = $derived(
-    goal && progress
-      ? rankBy(
-          memberScores(group.members, goal.components, entriesInPeriod({ ...goal, entries: creditEntries(goal) }, progress.today, leaderPeriod)),
-          (s) => s.contribution,
-        )
-      : [],
-  )
-  const crowns = $derived(goal && progress ? crownTallies(goal, progress.today) : new Map())
+  // The overall view lists every activity whenever personal progress applies (active goal, member), so it gates the card.
+  const showProgress = $derived(!!goal && personalGoals(group, goal, user.id, now, 'goal').length > 0)
   const daysToStart = $derived(goal && progress ? daysBetween(progress.today, goal.startDate) : 0)
-  const leaderRows = $derived.by(() => {
-    const top = ranked.slice(0, LEADER_PREVIEW)
-    const me = ranked.find((r) => r.item.member.id === user.id)
-    return me && !top.includes(me) ? [...top, me] : top
+  const position = $derived.by(() => {
+    if (!goal || !progress || progress.phase === 'upcoming') return null
+    const ranked = rankBy(memberScores(group.members, goal.components, creditEntries(goal)), (s) => s.contribution)
+    const mine = ranked.find((r) => r.item.member.id === user.id)
+    if (!mine) return null
+    const tied = ranked.filter((r) => r.rank === mine.rank).length > 1
+    return `${goal.archived || progress.phase === 'finished' ? 'You finished' : "You're"} ${tied ? 'tied ' : ''}${formatOrdinal(mine.rank)} of ${ranked.length}`
   })
   const goalQueryString = $derived(goal?.archived ? `?goal=${goal.id}` : '')
   const leaderboardHref = $derived(`/g/${group.id}/leaderboard${goalQueryString}`)
-  const feedHref = $derived(`/g/${group.id}/feed${goalQueryString}`)
 
   function subtitle(): string {
     if (!goal || !progress) return ''
@@ -70,7 +54,11 @@
   <div class="rise-in flex items-end justify-between gap-3 pt-4 pb-5">
     <div class="min-w-0">
       <h1 class="page-title">{greeting(user.name, now)}</h1>
-      {#if goal}<p class="mt-0.5 text-sm text-muted-foreground">{subtitle()}</p>{/if}
+      {#if goal}
+        <p class="mt-0.5 text-sm text-muted-foreground">
+          {subtitle()}{#if position}{' · '}<a href={leaderboardHref} class="font-medium whitespace-nowrap text-foreground underline-offset-2 hover:underline">{position}</a>{/if}
+        </p>
+      {/if}
     </div>
     <button
       type="button"
@@ -130,107 +118,24 @@
       </a>
     {/if}
 
-    <div class="grid gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-4">
-      <div class="flex flex-col gap-3 max-lg:contents lg:gap-4">
-        <div class="max-lg:order-1">
-          <GoalProgressCard {goal} {progress} memberCount={group.members.length} {daysToStart} />
-        </div>
-
-        {#if progress.phase === 'active'}
-          <div class="max-lg:order-3"><CrownRaceCard {goal} {progress} {membersById} userId={user.id} msLeft={msUntil(addDays(progress.today, 1), group.timezone, now)} /></div>
+    <div class="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-4">
+      <div class="flex flex-col gap-3 lg:sticky lg:top-20 lg:gap-4">
+        <GoalProgressCard {goal} {progress} memberCount={group.members.length} {daysToStart} breakdown={!showProgress} />
+        {#if showProgress}
+          <ProgressCard {group} {goal} {progress} userId={user.id} {now} crownsCloseIn={msUntil(addDays(progress.today, 1), group.timezone, now)} />
         {/if}
       </div>
 
-      <div class="flex flex-col gap-3 max-lg:contents lg:gap-4">
-        {#if personalTargets.length}
-          <section class="rise-in rounded-card bg-card p-4 [animation-delay:60ms] max-lg:order-2 sm:p-5" aria-labelledby="personal-goals-heading">
-            <h2 id="personal-goals-heading" class="font-semibold tracking-tight">Your goals</h2>
-            <p class="mt-1 text-xs text-muted-foreground">Your share of what the group needs to finish on time.</p>
-            <ul class="mt-3 divide-y">
-              {#each personalTargets as target (target.component.id)}
-                <li class="flex items-baseline gap-2 py-3">
-                  <span class="tabular text-2xl font-semibold tracking-tight">
-                    <span class:text-highlight={target.done}>{formatNumberDown(target.logged)}</span><span class="ml-1 text-lg font-medium text-muted-foreground">/ {formatNumber(target.target)}</span>
-                  </span>
-                  <span class="min-w-0 flex-1 text-sm">
-                    {unitFor(target.component.unit, target.target)} {target.component.name.toLowerCase()} <span class="text-muted-foreground">{target.period}</span>
-                  </span>
-                  <span class="tabular shrink-0 text-xs text-muted-foreground" title="Time left in this period">
-                    {formatCountdown(target.msLeft)}<span class="sr-only"> left</span>
-                  </span>
-                </li>
-              {/each}
-            </ul>
-          </section>
+      <section class="flex flex-col gap-3 pt-3 lg:pt-0" aria-labelledby="activity-heading">
+        <h2 id="activity-heading" class="px-1 font-semibold tracking-tight">Activity</h2>
+        {#if goal.entries.length === 0}
+          <p class="rounded-card bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+            {canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}
+          </p>
+        {:else}
+          <FeedList {group} {goal} entries={goal.entries} {now} {user} {onOpen} />
         {/if}
-
-        <section class="rise-in rounded-card bg-card p-4 [animation-delay:180ms] max-lg:order-4 sm:p-5" aria-label="Leaderboard">
-          <div class="mb-3 flex items-center justify-between gap-3">
-            <a href={leaderboardHref} class="flex items-center gap-1 font-semibold tracking-tight">
-              Leaderboard <ChevronRightIcon class="size-4 text-muted-foreground" />
-            </a>
-            <PillTabs bind:value={leaderPeriod} label="Leaderboard period" options={PERIOD_OPTIONS} />
-          </div>
-          <ol class="flex flex-col">
-            {#each leaderRows as row, i (row.item.member.id)}
-              {@const isMe = row.item.member.id === user.id}
-              {#if i === LEADER_PREVIEW && row !== ranked[LEADER_PREVIEW]}
-                <li class="py-1.5 text-muted-foreground/50" aria-hidden="true">
-                  <svg class="block h-1.5 w-full">
-                    <pattern id="leader-gap" width="8" height="6" patternUnits="userSpaceOnUse">
-                      <path d="M0 5 4 1 8 5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" />
-                    </pattern>
-                    <rect width="100%" height="100%" fill="url(#leader-gap)" />
-                  </svg>
-                </li>
-              {/if}
-              <li class="flex items-center gap-3 py-2">
-                <span class="tabular w-4 text-center text-xs font-medium text-muted-foreground">{row.rank}</span>
-                <UserAvatar name={row.item.member.name} avatarUrl={row.item.member.avatarUrl} size="sm" tone={isMe ? 'highlight' : 'muted'} />
-                <div class="min-w-0 flex-1">
-                  <MemberNameLine member={row.item.member} label={isMe ? 'You' : row.item.member.name} crowns={crowns.get(row.item.member.id)?.total} showTitle={!!group.achievementsEnabled} class="text-sm" />
-                </div>
-                <span class="tabular shrink-0 text-sm font-semibold">{formatShare(row.value)}</span>
-              </li>
-            {/each}
-          </ol>
-        </section>
-
-        <section class="rise-in rounded-card bg-card p-4 [animation-delay:210ms] max-lg:order-5 sm:p-5" aria-label="Recent activity">
-          <div class="mb-3 flex items-center justify-between gap-3">
-            <a href={feedHref} class="flex items-center gap-1 font-semibold tracking-tight">
-              Recent activity <ChevronRightIcon class="size-4 text-muted-foreground" />
-            </a>
-          </div>
-
-          {#if goal.entries.length === 0}
-            <p class="py-6 text-center text-sm text-muted-foreground">
-              {canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}
-            </p>
-          {/if}
-
-          <ul class="flex flex-col divide-y">
-            {#each goal.entries.slice(0, ACTIVITY_PREVIEW) as entry (entry.id)}
-              <li class="py-3 first:pt-0 last:pb-0">
-                <ActivityItem
-                  {entry}
-                  {componentsById}
-                  goalId={goal.id}
-                  userId={user.id}
-                  {membersById}
-                  {now}
-                  compact
-                  onOpen={(focus) => onOpen(entry, focus)}
-                />
-              </li>
-            {/each}
-          </ul>
-
-          {#if goal.entries.length > ACTIVITY_PREVIEW}
-            <Button href={feedHref} variant="secondary" class="mt-4 w-full">See the full feed</Button>
-          {/if}
-        </section>
-      </div>
+      </section>
     </div>
   {/if}
 </div>

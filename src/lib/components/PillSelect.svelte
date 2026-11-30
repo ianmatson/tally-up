@@ -1,0 +1,28 @@
+<script lang="ts" generics="T extends string">
+  import * as Select from '$lib/components/ui/select'
+  import { cn } from '$lib/utils'
+
+  let { value = $bindable(), options, label, size = 'md' }: {
+    value: T
+    options: { value: T; label: string }[]
+    label: string
+    size?: 'sm' | 'md'
+  } = $props()
+
+  const selected = $derived(options.find((o) => o.value === value)?.label)
+</script>
+
+<Select.Root type="single" bind:value={() => value, (next) => (value = next as T)}>
+  <Select.Trigger
+    aria-label="{label}: {selected}"
+    size={size === 'sm' ? 'sm' : 'default'}
+    class={cn('max-w-44 min-w-0 rounded-full border-0 bg-secondary font-medium shadow-none dark:bg-secondary', size === 'sm' ? 'px-3 text-xs' : 'px-3.5')}
+  >
+    <span class="truncate">{selected}</span>
+  </Select.Trigger>
+  <Select.Content align="end" class="rounded-2xl">
+    {#each options as option (option.value)}
+      <Select.Item value={option.value} label={option.label} class="rounded-xl">{option.label}</Select.Item>
+    {/each}
+  </Select.Content>
+</Select.Root>
