@@ -14,6 +14,7 @@
   import { install } from '$lib/install.svelte'
   import { personalGoals } from '$lib/personal-goals'
   import { creditEntries, goalProgress, memberScores, rankBy } from '$lib/progress'
+  import { stickyColumn } from '$lib/sticky'
 
   const MEMBER_STACK = 4
 
@@ -119,7 +120,7 @@
     {/if}
 
     <div class="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-4">
-      <div class="flex flex-col gap-3 lg:sticky lg:top-20 lg:gap-4">
+      <div class="flex flex-col gap-3 lg:sticky lg:gap-4" {@attach stickyColumn}>
         <GoalProgressCard {goal} {progress} memberCount={group.members.length} {daysToStart} breakdown={!showProgress} />
         {#if showProgress}
           <ProgressCard {group} {goal} {progress} userId={user.id} {now} crownsCloseIn={msUntil(addDays(progress.today, 1), group.timezone, now)} />
