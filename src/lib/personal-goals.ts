@@ -31,6 +31,20 @@ export function sharedPeriodLabel(components: Component[]): string | null {
   return periods.size === 1 ? PERIOD_LABELS[[...periods][0]] : null
 }
 
+/** Every member's logged amount per activity, over the same window `personalGoals` uses for the given scope. */
+export function loggedByMember(goal: GoalDetail, today: string, scope: PersonalScope): Map<string, Map<string, number>> {
+  const starts = new Map(goal.components.map((c) => [c.id, scope === 'goal' ? goal.startDate : periodRange(c.period, today).start]))
+  const logged = new Map(goal.components.map((c) => [c.id, new Map<string, number>()]))
+  for (const line of entryLines(goal.entries)) {
+    const start = starts.get(line.componentId)
+    if (!start || line.date < start || line.date < goal.startDate || line.date > today) continue
+    const byMember = logged.get(line.componentId)!
+    byMember.set(line.userId, (byMember.get(line.userId) ?? 0) + line.amount)
+  }
+  for (const byMember of logged.values()) for (const [id, amount] of byMember) byMember.set(id, clean(amount))
+  return logged
+}
+
 export function personalGoals(group: GroupDetail, goal: GoalDetail, userId: string, now: Date, scope: PersonalScope = 'period'): PersonalGoal[] {
   const today = todayIn(group.timezone, now)
   if (goal.archived || !group.members.some((m) => m.id === userId) || today < goal.startDate || today > goal.endDate) return []

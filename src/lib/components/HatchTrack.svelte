@@ -1,22 +1,27 @@
 <script lang="ts" module>
   export type TrackMarker = { id: string; value: number; color: string; label: string }
+
+  /** When someone is past the target, the bar stretches to fit them instead of piling everyone at the end. */
+  export const trackScale = (value: number, markers: TrackMarker[]) =>
+    Math.max(1, ...(markers.length ? [value, ...markers.map((m) => m.value)] : []))
 </script>
 
 <script lang="ts">
   import { cn } from '$lib/utils'
 
-  let { value, expected = null, expectedLabel = 'Where the group should be today', markers = [], label, size = 'md' }: {
+  let { value, expected = null, expectedLabel = 'Where the group should be today', markers = [], focusId = null, label, size = 'md' }: {
     value: number
     expected?: number | null
     expectedLabel?: string
     /** Other members' positions, drawn as colored ticks that stand out above and below the bar. */
     markers?: TrackMarker[]
+    /** A marker to emphasize, e.g. while scrubbing. */
+    focusId?: string | null
     label: string
     size?: 'sm' | 'md'
   } = $props()
 
-  // When someone is past the target, stretch the bar to fit them and mark the target instead of piling everyone at the end.
-  const scale = $derived(Math.max(1, ...(markers.length ? [value, ...markers.map((m) => m.value)] : [])))
+  const scale = $derived(trackScale(value, markers))
   const percent = (n: number) => Math.min(100, Math.max(0, (n / scale) * 100))
   const done = $derived(value >= 1)
 </script>
@@ -46,22 +51,17 @@
     {#if scale > 1}
       <!-- Fill past the target is extra, so it is dimmed: the change in shade marks the target even under the fill. -->
       {#if done}
-        <div class="absolute inset-y-0 bg-card/50" style="left: {percent(1)}%; width: {percent(value) - percent(1)}%"></div>
+        <div class="absolute inset-y-0 rounded-r-full bg-card/50" style="left: {percent(1)}%; width: calc({percent(value) - percent(1)}% + 1px)"></div>
       {/if}
       <div class={cn('absolute inset-y-0 w-0.5 -translate-x-1/2', done ? 'bg-card' : 'bg-foreground')} style="left: {percent(1)}%"></div>
     {/if}
   </div>
-  {#if scale > 1}
-    <span
-      class="pointer-events-none absolute -top-2.5 h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[6px] border-x-transparent border-t-foreground"
-      style="left: {percent(1)}%"
-      title="Target"
-      aria-hidden="true"
-    ></span>
-  {/if}
   {#each markers as marker (marker.id)}
     <span
-      class="track-marker pointer-events-none absolute -inset-y-1 w-[3px] -translate-x-1/2 rounded-full shadow-[0_0_0_1.5px_var(--card)] transition-[left] duration-700 ease-out-quint"
+      class={cn(
+        'track-marker pointer-events-none absolute -translate-x-1/2 rounded-full shadow-[0_0_0_1.5px_var(--card)] transition-[left,width,top,bottom] duration-300 ease-out-quint',
+        marker.id === focusId ? 'z-10 -inset-y-1.5 w-[5px]' : '-inset-y-1 w-[3px]',
+      )}
       style="left: clamp(1.5px, {percent(marker.value)}%, calc(100% - 1.5px)); background: {marker.color}"
       aria-hidden="true"
     ></span>
