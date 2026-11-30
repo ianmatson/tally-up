@@ -23,13 +23,15 @@
 
 <div class="relative">
   <div
-    class={cn('hatched relative w-full overflow-hidden rounded-full border border-hatch', size === 'md' ? 'h-3.5' : 'h-2')}
+    class={cn('relative w-full overflow-hidden rounded-full border border-hatch', size === 'md' ? 'h-3.5' : 'h-2')}
     role="progressbar"
     aria-label={label}
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={Math.round(Math.min(1, Math.max(0, value)) * 100)}
   >
+    <!-- The hatching is the work still to do, so it stops at the target; past it the track is plain. -->
+    <div class="hatched absolute inset-y-0 left-0" style="width: {percent(1)}%"></div>
     <div
       class={cn('track-fill absolute inset-0 rounded-full transition-transform duration-700 ease-out-quint', done ? 'bg-highlight' : 'bg-foreground')}
       style="transform: translateX({percent(value) - 100}%)"
@@ -42,9 +44,21 @@
       ></div>
     {/if}
     {#if scale > 1}
-      <div class="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-card" style="left: {percent(1)}%" title="Target"></div>
+      <!-- Fill past the target is extra, so it is dimmed: the change in shade marks the target even under the fill. -->
+      {#if done}
+        <div class="absolute inset-y-0 bg-card/50" style="left: {percent(1)}%; width: {percent(value) - percent(1)}%"></div>
+      {/if}
+      <div class={cn('absolute inset-y-0 w-0.5 -translate-x-1/2', done ? 'bg-card' : 'bg-foreground')} style="left: {percent(1)}%"></div>
     {/if}
   </div>
+  {#if scale > 1}
+    <span
+      class="pointer-events-none absolute -top-2.5 h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[6px] border-x-transparent border-t-foreground"
+      style="left: {percent(1)}%"
+      title="Target"
+      aria-hidden="true"
+    ></span>
+  {/if}
   {#each markers as marker (marker.id)}
     <span
       class="track-marker pointer-events-none absolute -inset-y-1 w-[3px] -translate-x-1/2 rounded-full shadow-[0_0_0_1.5px_var(--card)] transition-[left] duration-700 ease-out-quint"
