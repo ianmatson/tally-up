@@ -7,7 +7,7 @@
   import ProgressChart from '$lib/components/ProgressChart.svelte'
   import UserAvatar from '$lib/components/UserAvatar.svelte'
   import { Button } from '$lib/components/ui/button'
-  import * as Select from '$lib/components/ui/select'
+  import PillSelect from '$lib/components/PillSelect.svelte'
   import { formatNumber, formatPercent, formatShare, memberLabel } from '$lib/format'
   import { daysBetween } from '$shared/dates'
   import {
@@ -20,11 +20,11 @@
     rankBy,
   } from '$lib/progress'
   import { crownTallies } from '$lib/crowns'
+  import { memberColors } from '$lib/member-colors'
   import { expand } from '$lib/motion'
   import { cn } from '$lib/utils'
 
   const OVERALL = 'overall'
-  const PALETTE_SIZE = 8
   const VISIBLE_ROWS = 10
   const MIN_SHARE_SCALE = 0.01
 
@@ -50,14 +50,7 @@
       (goal?.components ?? []).map((c) => [c.id, scores.reduce((sum, s) => sum + s.byComponent[c.id].amount, 0)]),
     ),
   )
-  const colorOrder = $derived(
-    group.members.length <= PALETTE_SIZE || !goal
-      ? group.members
-      : rankBy(memberScores(group.members, goal.components, credited), (s) => s.contribution).map((r) => r.item.member),
-  )
-  const colors = $derived(
-    new Map(colorOrder.map((m, i) => [m.id, i < PALETTE_SIZE ? `var(--series-${i + 1})` : 'var(--series-other)'])),
-  )
+  const colors = $derived(memberColors(group.members, scores))
   const membersById = $derived(new Map(group.members.map((m) => [m.id, m])))
   const visibleRows = $derived.by(() => {
     if (showAllRows || rows.length <= VISIBLE_ROWS + 1) return rows
@@ -100,7 +93,6 @@
     { value: OVERALL, label: 'Overall' },
     ...(goal?.components.map((c) => ({ value: c.id, label: c.name })) ?? []),
   ])
-  const viewLabel = $derived(viewOptions.find((o) => o.value === view)?.label)
 </script>
 
 <div class="mx-auto max-w-2xl">
@@ -108,16 +100,7 @@
     <div class="flex items-center justify-between gap-3">
       <h1 class="page-title">Leaderboard</h1>
       {#if goal}
-        <Select.Root type="single" bind:value={view}>
-          <Select.Trigger aria-label="Ranking: {viewLabel}" class="h-9 max-w-44 min-w-0 rounded-full border-0 bg-secondary px-3.5 font-medium shadow-none dark:bg-secondary">
-            <span class="truncate">{viewLabel}</span>
-          </Select.Trigger>
-          <Select.Content align="end" class="rounded-2xl">
-            {#each viewOptions as option (option.value)}
-              <Select.Item value={option.value} label={option.label} class="rounded-xl">{option.label}</Select.Item>
-            {/each}
-          </Select.Content>
-        </Select.Root>
+        <PillSelect bind:value={view} options={viewOptions} label="Ranking" />
       {/if}
     </div>
     {#if goal}<p class="mt-0.5 truncate text-sm text-muted-foreground">{goal.name}{goal.archived ? ' · past goal' : ''}</p>{/if}

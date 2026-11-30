@@ -14,6 +14,7 @@
   import LoadError from '$lib/components/LoadError.svelte'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import { rememberLastGroup } from '$lib/last-group'
+  import { swipeNavigation } from '$lib/swipe'
   import { goalQuery, groupQuery } from '$lib/queries'
   import { GROUP_TABS, type GroupTab, groupTabHref, navigate, router } from '$lib/router.svelte'
   import Admin from './Admin.svelte'
@@ -109,6 +110,17 @@
       href: groupTabHref(groupId, t),
     })),
   )
+  const neighborTab = (direction: 1 | -1) => {
+    const index = navItems.findIndex((item) => item.id === tab)
+    return index < 0 ? undefined : navItems[index + direction]
+  }
+  const swipeTabs = swipeNavigation({
+    canSwipe: (direction) => !!neighborTab(direction),
+    onSwipe: (direction) => {
+      const next = neighborTab(direction)
+      if (next) navigate(next.href)
+    },
+  })
   const pageTitle = $derived(GROUP_TABS.find((t) => t.id === tab)!.title)
 </script>
 
@@ -125,38 +137,41 @@
 {:else}
   <AppHeader {user} currentGroup={group.data ?? null} />
 
-  <main class="mx-auto max-w-6xl px-4 pt-2 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6">
-    {#if !group.data || (tabGoalId && tabGoal?.isPending)}
-      <div class="mx-auto flex max-w-xl flex-col gap-3 pt-4" aria-busy="true" aria-label="Loading">
-        <Skeleton class="h-8 w-48 rounded-full" />
-        <div class="grid grid-cols-2 gap-3"><Skeleton class="h-28 rounded-card" /><Skeleton class="h-28 rounded-card" /></div>
-        <Skeleton class="h-56 rounded-card" />
-        <Skeleton class="h-40 rounded-card" />
-      </div>
-    {:else if tabGoal?.isError && !tabGoal.data}
-      <LoadError message="Could not load this goal." onRetry={() => tabGoal.refetch()} />
-    {:else if tab === 'dashboard'}
-      <Dashboard
-        group={group.data}
-        goal={viewedGoal.data ?? null}
-        {now}
-        {user}
-        {canLog}
-        onOpen={openThread}
-        onShowMembers={() => (membersOpen = true)}
-      />
-    {:else if tab === 'feed'}
-      <Feed group={group.data} goal={viewedGoal.data ?? null} {now} {user} {canLog} onOpen={openThread} />
-    {:else if tab === 'leaderboard'}
-      <Leaderboard group={group.data} goal={viewedGoal.data ?? null} {today} {user} />
-    {:else if tab === 'history'}
-      <History group={group.data} />
-    {:else if tab === 'admin' && group.data.isAdmin}
-      <Admin group={group.data} goal={currentGoal.data ?? null} {today} {user} />
-    {:else}
-      <NotFound />
-    {/if}
-  </main>
+  <!-- Clip sideways so a page dragged by a swipe never widens the viewport. -->
+  <div class="overflow-x-clip">
+    <main class="mx-auto max-w-6xl [touch-action:pan-y_pinch-zoom] px-4 pt-2 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6" {@attach swipeTabs}>
+      {#if !group.data || (tabGoalId && tabGoal?.isPending)}
+        <div class="mx-auto flex max-w-xl flex-col gap-3 pt-4" aria-busy="true" aria-label="Loading">
+          <Skeleton class="h-8 w-48 rounded-full" />
+          <div class="grid grid-cols-2 gap-3"><Skeleton class="h-28 rounded-card" /><Skeleton class="h-28 rounded-card" /></div>
+          <Skeleton class="h-56 rounded-card" />
+          <Skeleton class="h-40 rounded-card" />
+        </div>
+      {:else if tabGoal?.isError && !tabGoal.data}
+        <LoadError message="Could not load this goal." onRetry={() => tabGoal.refetch()} />
+      {:else if tab === 'dashboard'}
+        <Dashboard
+          group={group.data}
+          goal={viewedGoal.data ?? null}
+          {now}
+          {user}
+          {canLog}
+          onOpen={openThread}
+          onShowMembers={() => (membersOpen = true)}
+        />
+      {:else if tab === 'feed'}
+        <Feed group={group.data} goal={viewedGoal.data ?? null} {now} {user} {canLog} onOpen={openThread} />
+      {:else if tab === 'leaderboard'}
+        <Leaderboard group={group.data} goal={viewedGoal.data ?? null} {today} {user} />
+      {:else if tab === 'history'}
+        <History group={group.data} />
+      {:else if tab === 'admin' && group.data.isAdmin}
+        <Admin group={group.data} goal={currentGoal.data ?? null} {today} {user} />
+      {:else}
+        <NotFound />
+      {/if}
+    </main>
+  </div>
 
   <BottomNav items={navItems} active={tab} {canLog} onLog={() => openLog()} />
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Component, Entry } from '$shared/api'
-import { crownTallies, todaysStandings } from './crowns'
+import { crownStatus, crownTallies, todaysStandings } from './crowns'
 
 const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 100, weight: 50, period: 'day' }
 const miles: Component = { id: 'm', name: 'Run', unit: 'miles', target: 10, weight: 50, period: 'day' }
@@ -73,5 +73,28 @@ describe('daily crowns', () => {
       { userIds: ['c'], contribution: 0.02 },
     ])
     expect(standings.byComponent.get('m')).toEqual([{ userIds: ['b'], contribution: 0.05 }])
+  })
+})
+
+describe('crown status', () => {
+  const nameOf = (id: string) => (id === 'me' ? 'You' : id[0].toUpperCase() + id.slice(1))
+  const status = (places: { userIds: string[]; contribution: number }[]) => crownStatus(places, 'me', nameOf, String)
+
+  it('names the runner-up and the gap when you lead', () => {
+    expect(status([{ userIds: ['me'], contribution: 50 }, { userIds: ['blair'], contribution: 20 }])).toBe('You lead Blair by 30')
+    expect(status([{ userIds: ['me'], contribution: 50 }, { userIds: ['blair', 'casey'], contribution: 20 }])).toBe('You lead Blair and Casey by 30')
+    expect(status([{ userIds: ['me'], contribution: 50 }])).toBe('You lead')
+  })
+  it('measures your gap to the leader, not to second place', () => {
+    const places = [{ userIds: ['blair'], contribution: 50 }, { userIds: ['casey'], contribution: 40 }, { userIds: ['me'], contribution: 5 }]
+    expect(status(places)).toBe("Blair leads · you're 45 behind")
+    expect(status(places.slice(0, 2))).toBe("Blair leads · you're 50 behind")
+  })
+  it('shows ties for the lead', () => {
+    expect(status([{ userIds: ['me', 'blair'], contribution: 50 }])).toBe('You and Blair tied')
+    expect(status([{ userIds: ['blair', 'casey'], contribution: 50 }])).toBe("Blair and Casey tied · you're 50 behind")
+  })
+  it('has nothing to say before anyone logs', () => {
+    expect(status([])).toBeNull()
   })
 })

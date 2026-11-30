@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry, GoalDetail, GroupDetail } from '$shared/api'
-import { personalGoals } from './personal-goals'
+import { personalGoals, sharedPeriodLabel } from './personal-goals'
 
 const group: GroupDetail = {
   id: 'dg', name: 'Renamed DG', timezone: 'America/Chicago', isAdmin: true,
@@ -26,6 +26,20 @@ const remaining = (entries: Entry[], time = now) => personalGoals(group, { ...go
 describe('personal goals', () => {
   it('uses the remaining group pace and extrapolates running to seven days', () => {
     expect(remaining([])).toEqual([350, 350, 49, 700])
+  })
+  it('splits the whole goal evenly and counts every personal log since the start', () => {
+    const entries = [entry('p', 20, '2026-11-25'), entry('p', 500, '2026-11-02'), entry('p', 1000, '2026-11-25', 'b'), entry('m', 3, '2026-10-31')]
+    const whole = personalGoals(group, { ...goal, entries }, 'a', now, 'goal')
+    expect(whole.map((t) => [t.target, t.logged])).toEqual([[1400, 520], [1400, 0], [28, 0], [2800, 0]])
+    expect(whole[0].msLeft).toBe(new Date('2026-11-29T06:00:00Z').getTime() - now.getTime())
+  })
+  it('keeps activities the group finished in the whole-goal view', () => {
+    const finished = { ...goal, entries: [entry('p', 2800, '2026-11-24', 'b')] }
+    expect(personalGoals(group, finished, 'a', now, 'goal').map((t) => [t.component.name, t.done])[0]).toEqual(['Pushups', false])
+  })
+  it('names the shared period only when every activity resets together', () => {
+    expect(sharedPeriodLabel(goal.components)).toBeNull()
+    expect(sharedPeriodLabel(goal.components.filter((c) => c.period === 'day'))).toBe('today')
   })
   it('subtracts only personal logs in the current day or Monday-based week', () => {
     expect(remaining([

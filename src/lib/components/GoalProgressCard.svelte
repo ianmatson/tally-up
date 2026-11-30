@@ -7,15 +7,18 @@
   import HatchTrack from '$lib/components/HatchTrack.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
   import { dayWord, formatDate, formatNumber, formatPercent, formatShare, roundDays } from '$lib/format'
+  import { smoothPath } from '$lib/chart'
   import { componentShares, dailyGroupProgress, type GoalProgress } from '$lib/progress'
   import { expand } from '$lib/motion'
   import { cn } from '$lib/utils'
 
-  let { goal, progress, memberCount, daysToStart }: {
+  let { goal, progress, memberCount, daysToStart, breakdown = true }: {
     goal: GoalDetail
     progress: GoalProgress
     memberCount: number
     daysToStart: number
+    /** Off when the "Your progress" card already shows each activity. */
+    breakdown?: boolean
   } = $props()
 
   const COMPACT_HEIGHT = 176
@@ -43,8 +46,8 @@
 
   const x = (day: number) => PAD.left + (day / progress.totalDays) * plotWidth
   const y = (fraction: number) => PAD.top + plotHeight - Math.min(1, fraction) * plotHeight
-  const points = $derived([[x(0), y(0)], ...values.map((v, i) => [x(dayEnd(i)), y(v)])])
-  const line = $derived(points.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join(''))
+  const points = $derived<[number, number][]>([[x(0), y(0)], ...values.map((v, i): [number, number] => [x(dayEnd(i)), y(v)])])
+  const line = $derived(smoothPath(points))
   const area = $derived(values.length ? `${line}L${x(dayEnd(lastIndex)).toFixed(1)},${y(0)}L${x(0)},${y(0)}Z` : '')
 
   const status = $derived.by(() => {
@@ -161,39 +164,41 @@
     </p>
   {/if}
 
-  <button
-    type="button"
-    class="-mx-2 mt-3 flex w-[calc(100%+1rem)] items-center justify-between rounded-xl px-2 py-2 text-sm font-medium transition-colors hover:bg-accent"
-    aria-expanded={showBreakdown}
-    onclick={() => (showBreakdown = !showBreakdown)}
-  >
-    Breakdown by activity
-    <ChevronDownIcon class={cn('size-4 text-muted-foreground transition-transform duration-200', showBreakdown && 'rotate-180')} />
-  </button>
-  {#if showBreakdown}
-    <ul class="flex flex-col gap-4 pt-2" transition:expand>
-      {#each progress.components as item (item.component.id)}
-        {@const done = item.total >= item.component.target}
-        <li class="flex flex-col gap-2">
-          <div class="flex items-baseline justify-between gap-3 text-sm">
-            <span><span class="font-medium">{item.component.name}</span> <span class="text-xs text-muted-foreground">· {formatShare(shares.get(item.component.id) ?? 0)} of goal</span></span>
-            <span class="tabular text-muted-foreground">{formatNumber(item.total)} / {formatAmount(item.component.target, item.component.unit)}</span>
-          </div>
-          <HatchTrack value={item.fraction} expected={progress.phase === 'active' ? progress.elapsedFraction : null} label="{item.component.name} progress" />
-          {#if done}
-            <span class="text-xs text-muted-foreground">Target reached · {formatPercent(item.fraction)}</span>
-          {:else if progress.phase === 'active'}
-            <span class="flex justify-between gap-3 text-xs text-muted-foreground">
-              <span>
-                <span class="tabular font-medium text-foreground">{formatAmount(Math.abs(item.aheadBy), item.component.unit)}</span>
-                {item.aheadBy >= 0 ? 'ahead of' : 'behind'} pace
+  {#if breakdown}
+    <button
+      type="button"
+      class="-mx-2 mt-3 flex w-[calc(100%+1rem)] items-center justify-between rounded-xl px-2 py-2 text-sm font-medium transition-colors hover:bg-accent"
+      aria-expanded={showBreakdown}
+      onclick={() => (showBreakdown = !showBreakdown)}
+    >
+      Breakdown by activity
+      <ChevronDownIcon class={cn('size-4 text-muted-foreground transition-transform duration-200', showBreakdown && 'rotate-180')} />
+    </button>
+    {#if showBreakdown}
+      <ul class="flex flex-col gap-4 pt-2" transition:expand>
+        {#each progress.components as item (item.component.id)}
+          {@const done = item.total >= item.component.target}
+          <li class="flex flex-col gap-2">
+            <div class="flex items-baseline justify-between gap-3 text-sm">
+              <span><span class="font-medium">{item.component.name}</span> <span class="text-xs text-muted-foreground">· {formatShare(shares.get(item.component.id) ?? 0)} of goal</span></span>
+              <span class="tabular text-muted-foreground">{formatNumber(item.total)} / {formatAmount(item.component.target, item.component.unit)}</span>
+            </div>
+            <HatchTrack value={item.fraction} expected={progress.phase === 'active' ? progress.elapsedFraction : null} label="{item.component.name} progress" />
+            {#if done}
+              <span class="text-xs text-muted-foreground">Target reached · {formatPercent(item.fraction)}</span>
+            {:else if progress.phase === 'active'}
+              <span class="flex justify-between gap-3 text-xs text-muted-foreground">
+                <span>
+                  <span class="tabular font-medium text-foreground">{formatAmount(Math.abs(item.aheadBy), item.component.unit)}</span>
+                  {item.aheadBy >= 0 ? 'ahead of' : 'behind'} pace
+                </span>
+                <span class="tabular">{formatNumber(item.neededPerDay / memberCount)}/day{memberCount > 1 ? ' each' : ''} to finish</span>
               </span>
-              <span class="tabular">{formatNumber(item.neededPerDay / memberCount)}/day{memberCount > 1 ? ' each' : ''} to finish</span>
-            </span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
 </section>
 

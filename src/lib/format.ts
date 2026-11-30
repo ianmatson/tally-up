@@ -73,6 +73,10 @@ export function initials(name: string): string {
     .join('')
 }
 
+const ordinalRules = new Intl.PluralRules('en', { type: 'ordinal' })
+const ORDINAL_SUFFIX: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'st', two: 'nd', few: 'rd' }
+export const formatOrdinal = (n: number) => `${n}${ORDINAL_SUFFIX[ordinalRules.select(n)] ?? 'th'}`
+
 export function formatMembers(count: number): string {
   return `${count} ${count === 1 ? 'member' : 'members'}`
 }

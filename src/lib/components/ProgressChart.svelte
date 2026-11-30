@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { smoothPath } from '$lib/chart'
   import { formatDate } from '$lib/format'
 
   let { days, series, reference, format, minScale, label, focusId, highlightId }: {
@@ -46,7 +47,7 @@
 
   const x = (i: number) => left + (last === 0 ? plotWidth / 2 : (i / last) * plotWidth)
   const y = (v: number) => PAD.top + plotHeight - (v / yMax) * plotHeight
-  const path = (values: number[]) => values.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')
+  const path = (values: number[]) => smoothPath(values.map((v, i) => [x(i), y(v)]))
 
   const ordered = $derived([...series].sort((a, b) => Number(a.id === focusId) - Number(b.id === focusId)))
 
