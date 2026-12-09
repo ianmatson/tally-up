@@ -90,11 +90,14 @@ describe('weekly and monthly crowns', () => {
 
   it("awards an activity's crown to whoever leads its whole week, once the week ends", () => {
     expect(weeklyCrowns('2026-12-06')).toEqual({ a: 0, b: 0 })
-    expect(weeklyCrowns('2026-12-07')).toEqual({ a: 0, b: 1 })
+    expect(weeklyCrowns('2026-12-07')).toEqual({ a: 0, b: 7 })
   })
-  it('closes a partial last week when the goal ends', () => {
-    expect(weeklyCrowns('2026-12-09')).toEqual({ a: 0, b: 1 })
-    expect(weeklyCrowns('2026-12-10')).toEqual({ a: 1, b: 1 })
+  it('awards seven crowns for a partial last week when the goal ends', () => {
+    expect(weeklyCrowns('2026-12-09')).toEqual({ a: 0, b: 7 })
+    expect(summary(crownTallies(weeklyGoal(entries), '2026-12-10'))).toEqual({
+      a: { total: 9, overall: 2, w: 7 },
+      b: { total: 9, overall: 2, w: 7 },
+    })
   })
   it('keeps the overall crown daily', () => {
     expect(Object.fromEntries([...crownTallies(weeklyGoal(entries), '2026-12-07')].map(([id, t]) => [id, t.overall]))).toEqual({ a: 1, b: 2 })
@@ -110,8 +113,9 @@ describe('weekly and monthly crowns', () => {
     const monthly = { ...weekly, period: 'month' as const }
     const goal = { startDate: '2026-11-20', endDate: '2026-12-31', components: [monthly], entries: [entry('a', 'w', 9, '2026-11-25'), entry('b', 'w', 2, '2026-12-01')] }
     expect(crownTallies(goal, '2026-11-30').get('a')?.byComponent.get('w')).toBeUndefined()
-    expect(crownTallies(goal, '2026-12-01').get('a')?.byComponent.get('w')).toBe(1)
+    expect(crownTallies(goal, '2026-12-01').get('a')?.byComponent.get('w')).toBe(30)
     expect(crownTallies(goal, '2026-12-01').get('b')?.byComponent.get('w')).toBeUndefined()
+    expect(crownTallies(goal, '2027-01-01').get('b')?.byComponent.get('w')).toBe(31)
   })
 })
 

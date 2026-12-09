@@ -61,8 +61,8 @@ export function currentStandings(goal: CrownGoal, today: string) {
 }
 
 /**
- * Crowns awarded so far. The overall crown goes to each day's top contributor; each activity's crown goes to whoever
- * leads it over the activity's period, once that period (or the goal) has ended. Ties win nothing.
+ * Each day's top contributor earns one overall crown. An activity's sole leader earns one crown per day
+ * in its calendar period once the period or goal ends.
  */
 export function crownTallies(goal: CrownGoal, today: string): Map<string, CrownTally> {
   const lastAwardedDay = lastLoggableDate(goal.endDate, addDays(today, -1))
@@ -74,20 +74,20 @@ export function crownTallies(goal: CrownGoal, today: string): Map<string, CrownT
       const k = key(entry)
       if (k !== null) groups.set(k, [...(groups.get(k) ?? []), entry])
     }
-    return groups.values()
+    return groups
   }
 
   const tallies = new Map<string, CrownTally>()
-  const tallyFor = (userId: string) => {
+  const awardCrowns = (userId: string, amount: number) => {
     const tally = tallies.get(userId) ?? { total: 0, overall: 0, byComponent: new Map<string, number>() }
     tallies.set(userId, tally)
-    tally.total++
+    tally.total += amount
     return tally
   }
 
-  for (const day of groupBy(counted, (e) => (e.date <= lastAwardedDay ? e.date : null))) {
+  for (const day of groupBy(counted, (e) => (e.date <= lastAwardedDay ? e.date : null)).values()) {
     const leader = soleLeader(day)
-    if (leader) tallyFor(leader).overall++
+    if (leader) awardCrowns(leader, 1).overall++
   }
   for (const component of goal.components) {
     const periodOf = (e: CreditedEntry) => {
@@ -95,11 +95,12 @@ export function crownTallies(goal: CrownGoal, today: string): Map<string, CrownT
       const lastDay = [addDays(start, days - 1), goal.endDate].sort()[0]
       return lastDay <= lastAwardedDay ? start : null
     }
-    for (const period of groupBy(counted.filter((e) => e.componentId === component.id), periodOf)) {
+    for (const [start, period] of groupBy(counted.filter((e) => e.componentId === component.id), periodOf)) {
       const leader = soleLeader(period)
       if (!leader) continue
-      const { byComponent } = tallyFor(leader)
-      byComponent.set(component.id, (byComponent.get(component.id) ?? 0) + 1)
+      const { days } = componentPeriodRange(component.period, start)
+      const { byComponent } = awardCrowns(leader, days)
+      byComponent.set(component.id, (byComponent.get(component.id) ?? 0) + days)
     }
   }
   return tallies

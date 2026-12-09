@@ -88,7 +88,7 @@
         {/each}
       </div>
       <h3>Win the day</h3>
-      <p>Lead an activity when its day, week or month ends and the crown is yours. You can always see how far you are from the lead.</p>
+      <p>Win a daily activity for 1 crown, a weekly activity for 7, or a monthly activity for as many crowns as there are days in the month.</p>
     </article>
 
     <article class="feature">
