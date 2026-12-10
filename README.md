@@ -22,6 +22,18 @@ npm run dev
 
 For local Google sign-in, add `http://localhost:5173/auth/google/callback` as an authorized redirect URI on the OAuth client.
 
+### Dev login and sample data
+
+You don't need Google credentials to work locally. With `npm run dev` running:
+
+```sh
+npm run dev:seed   # creates "Dev crew": 4 members, a 3-activity goal, two weeks of entries
+```
+
+It prints a sign-in link. Open `http://localhost:5173/auth/dev?as=<name>` (optionally `&next=/g/<groupId>/admin`) to sign in as `<name>@dev.test`. The user is created on first use. Seeded users are `alice` (admin), `bob`, `cara` and `dan`. The route only exists in the Vite dev server: production builds drop it.
+
+The seed skips if "Dev crew" already exists. For a fresh database, stop the server, delete `.wrangler/state`, then run `npm run db:migrate:local` again.
+
 ## Google OAuth client
 
 1. In Google Cloud Console, open **APIs & Services → Credentials → Create credentials → OAuth client ID**, type **Web application**.

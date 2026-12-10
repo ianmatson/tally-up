@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Component, Entry, Member } from '$shared/api'
 import { creditEntries, cumulativeByMember, dailyGroupProgress, dateRange, entryLines, goalProgress, memberScores, periodRange, rankBy } from './progress'
 
-const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 10000, weight: 50, period: 'day' }
-const miles: Component = { id: 'm', name: 'Run', unit: 'miles', target: 50, weight: 50, period: 'day' }
+const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 10000, weight: 50, period: 'day', relativeTo: null, ratio: null }
+const miles: Component = { id: 'm', name: 'Run', unit: 'miles', target: 50, weight: 50, period: 'day', relativeTo: null, ratio: null }
 const period = { startDate: '2026-12-01', endDate: '2026-12-31' }
 const goal = (components: Component[], entries: Entry[] = []) => ({ ...period, components, entries })
 

@@ -51,8 +51,12 @@ export type Component = {
   name: string
   unit: string
   target: number
+  /** Percent of the goal, derived from the relations below when the goal is saved. */
   weight: number
   period: ComponentPeriod
+  /** "1 unit of this = ratio units of relativeTo". Null for the first component and for goals saved before relations. */
+  relativeTo: string | null
+  ratio: number | null
 }
 
 export type EntryAmount = {
@@ -114,7 +118,9 @@ export type ComponentInput = {
   name: string
   unit: string
   target: number
-  weight: number
+  /** Index of an earlier component in the same list; null for the first. The server derives weights from these. */
+  relativeTo: number | null
+  ratio: number | null
   period?: ComponentPeriod
 }
 

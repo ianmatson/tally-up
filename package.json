@@ -12,7 +12,8 @@
     "types": "wrangler types",
     "db:migrate:local": "wrangler d1 migrations apply workout-together --local",
     "db:migrate:remote": "wrangler d1 migrations apply workout-together --remote",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "dev:seed": "node scripts/dev-seed.ts"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.1",

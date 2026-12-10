@@ -8,6 +8,7 @@
   import UserAvatar from '$lib/components/UserAvatar.svelte'
   import { Button } from '$lib/components/ui/button'
   import PillSelect from '$lib/components/PillSelect.svelte'
+  import ScoreEquivalents from '$lib/components/ScoreEquivalents.svelte'
   import { formatNumber, formatPercent, formatShare, memberLabel } from '$lib/format'
   import { daysBetween } from '$shared/dates'
   import {
@@ -214,6 +215,9 @@
               </div>
             {/each}
           </dl>
+          {#if goal.components.length > 1}
+            <div class="mt-2 border-t pt-3 pb-2"><ScoreEquivalents activities={goal.components} /></div>
+          {/if}
         </div>
       {/if}
     </section>
