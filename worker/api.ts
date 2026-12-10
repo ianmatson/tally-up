@@ -8,7 +8,6 @@ import { HTTPException } from 'hono/http-exception'
 import type {
   Comment,
   Component,
-  ComponentInput,
   Entry,
   EntryAmount,
   EntryInput,
@@ -37,6 +36,7 @@ import {
   parseEndpoint,
   parseEntry,
   parseGoal,
+  type ParsedComponent,
   parseName,
   parseNewGroup,
   parseRole,
@@ -140,10 +140,17 @@ async function editableEntry(db: D1Database, entryId: string, uid: string): Prom
   return row
 }
 
-function insertComponent(db: D1Database, goalId: string, comp: ComponentInput, position: number) {
+/** Ids for every component up front, so a relation can point at a component created in the same save. */
+const componentIds = (components: ParsedComponent[]) => components.map((comp) => comp.id ?? crypto.randomUUID())
+
+const relativeId = (ids: string[], comp: ParsedComponent) => (comp.relativeTo === null ? null : ids[comp.relativeTo])
+
+function insertComponent(db: D1Database, goalId: string, comp: ParsedComponent, ids: string[], position: number) {
   return db
-    .prepare('INSERT INTO components (id, goal_id, name, unit, target, weight, period, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), goalId, comp.name, comp.unit, comp.target, comp.weight, comp.period ?? 'day', position)
+    .prepare(
+      'INSERT INTO components (id, goal_id, name, unit, target, weight, period, position, relative_to, ratio) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .bind(ids[position], goalId, comp.name, comp.unit, comp.target, comp.weight, comp.period ?? 'day', position, relativeId(ids, comp), comp.ratio)
 }
 
 export const api = new Hono<AppEnv>()
@@ -295,6 +302,7 @@ api.post('/groups/:groupId/goals', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
   const input = parseGoal(await c.req.json())
   const goalId = crypto.randomUUID()
+  const ids = componentIds(input.components)
   const now = Date.now()
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE goals SET archived_at = ? WHERE group_id = ? AND archived_at IS NULL').bind(now, group.id),
@@ -306,7 +314,7 @@ api.post('/groups/:groupId/goals', async (c) => {
       input.endDate,
       now,
     ),
-    ...input.components.map((comp, position) => insertComponent(c.env.DB, goalId, comp, position)),
+    ...input.components.map((comp, position) => insertComponent(c.env.DB, goalId, comp, ids, position)),
   ])
   return c.json({ id: goalId }, 201)
 })
@@ -318,7 +326,9 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
   const [access, components, entries, amounts, reactions, comments] = (await db.batch([
     ...refresh,
     db.prepare(MEMBER_GOAL_SQL).bind(uid, goalId),
-    db.prepare('SELECT id, name, unit, target, weight, period FROM components WHERE goal_id = ? ORDER BY position').bind(goalId),
+    db
+      .prepare('SELECT id, name, unit, target, weight, period, relative_to AS relativeTo, ratio FROM components WHERE goal_id = ? ORDER BY position')
+      .bind(goalId),
     db
       .prepare(
         `SELECT e.id, e.user_id AS userId, e.date, e.note, e.occurred_at AS occurredAt,
@@ -390,6 +400,7 @@ api.put('/goals/:goalId', async (c) => {
     .bind(goal.id, ...removedIds)
     .first<{ n: number }>()
   if (kept?.n !== input.components.filter((comp) => comp.id).length) badRequest('This goal changed while you were editing. Reload and try again.')
+  const ids = componentIds(input.components)
   await db.batch([
     db.prepare('UPDATE goals SET name = ?, start_date = ?, end_date = ? WHERE id = ?').bind(input.name, input.startDate, input.endDate, goal.id),
     db
@@ -398,9 +409,12 @@ api.put('/goals/:goalId', async (c) => {
     ...input.components.map((comp, position) =>
       comp.id
         ? db
-            .prepare('UPDATE components SET name = ?, unit = ?, target = ?, weight = ?, period = COALESCE(?, period), position = ? WHERE id = ? AND goal_id = ?')
-            .bind(comp.name, comp.unit, comp.target, comp.weight, comp.period ?? null, position, comp.id, goal.id)
-        : insertComponent(db, goal.id, comp, position),
+            .prepare(
+              `UPDATE components SET name = ?, unit = ?, target = ?, weight = ?, period = COALESCE(?, period), position = ?, relative_to = ?, ratio = ?
+               WHERE id = ? AND goal_id = ?`,
+            )
+            .bind(comp.name, comp.unit, comp.target, comp.weight, comp.period ?? null, position, relativeId(ids, comp), comp.ratio, comp.id, goal.id)
+        : insertComponent(db, goal.id, comp, ids, position),
     ),
     db.prepare(DELETE_EMPTY_ENTRIES_SQL).bind(goal.id),
   ])

@@ -10,10 +10,10 @@ const group: GroupDetail = {
 const goal: GoalDetail = {
   id: 'goal', name: 'Challenge', startDate: '2026-11-01', endDate: '2026-11-28', archived: false,
   components: [
-    { id: 'p', name: 'Pushups', unit: 'reps', target: 2800, weight: 1, period: 'day' },
-    { id: 's', name: 'Sit-ups', unit: 'reps', target: 2800, weight: 1, period: 'day' },
-    { id: 'm', name: 'Running', unit: 'miles', target: 56, weight: 1, period: 'week' },
-    { id: 'q', name: 'Squats', unit: 'reps', target: 5600, weight: 1, period: 'day' },
+    { id: 'p', name: 'Pushups', unit: 'reps', target: 2800, weight: 1, period: 'day', relativeTo: null, ratio: null },
+    { id: 's', name: 'Sit-ups', unit: 'reps', target: 2800, weight: 1, period: 'day', relativeTo: null, ratio: null },
+    { id: 'm', name: 'Running', unit: 'miles', target: 56, weight: 1, period: 'week', relativeTo: null, ratio: null },
+    { id: 'q', name: 'Squats', unit: 'reps', target: 5600, weight: 1, period: 'day', relativeTo: null, ratio: null },
   ], entries: [],
 }
 const entry = (componentId: string, amount: number, date: string, userId = 'a'): Entry => ({

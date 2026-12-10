@@ -1,6 +1,7 @@
 import { HTTPException } from 'hono/http-exception'
 import { COMPONENT_PERIODS, type ComponentInput, type ComponentPeriod, type EntryInput, type GoalInput, type PushSubscriptionInput } from '../shared/api'
 import { daysBetween, isIsoDate } from '../shared/dates'
+import { weightsFromRelations } from '../shared/relative-weights'
 import { LIMITS } from '../shared/limits'
 
 export function badRequest(message: string): never {
@@ -61,16 +62,41 @@ export function parseNewGroup(value: unknown): { name: string; timezone: string 
   return { name: parseName(value), timezone: timeZoneOrUtc(asBody(value).timezone) }
 }
 
-function parseComponent(value: unknown): ComponentInput {
+export type ParsedComponent = ComponentInput & { weight: number }
+export type ParsedGoal = Omit<GoalInput, 'components'> & { components: ParsedComponent[] }
+
+type RawComponent = ComponentInput & { legacyWeight?: number }
+
+function parseComponent(value: unknown): RawComponent {
   const body = asBody(value)
   return {
     id: typeof body.id === 'string' ? body.id : undefined,
     name: text(body.name, 'Activity name'),
     unit: text(body.unit, 'Unit', LIMITS.unit),
     target: positiveNumber(body.target, 'Target', LIMITS.target),
-    weight: positiveNumber(body.weight, 'Share of goal', LIMITS.amount),
+    relativeTo: typeof body.relativeTo === 'number' && Number.isSafeInteger(body.relativeTo) ? body.relativeTo : null,
+    ratio: body.ratio === null || body.ratio === undefined ? null : positiveNumber(body.ratio, 'Worth', LIMITS.amount),
+    legacyWeight: body.weight === undefined ? undefined : positiveNumber(body.weight, 'Share of goal', LIMITS.amount),
     period: parsePeriod(body.period),
   }
+}
+
+/**
+ * Every component after the first must say what it is worth next to one above it, so the links always reach the first.
+ * Clients from before relations send only weights; those become relations to the first component.
+ */
+function withRelations(components: RawComponent[]): ParsedComponent[] {
+  const related = components.every((c, i) => i === 0 || (c.relativeTo !== null && c.relativeTo >= 0 && c.relativeTo < i && c.ratio !== null))
+  const legacy = !related && components.every((c) => c.legacyWeight !== undefined)
+  if (!related && !legacy) badRequest('Set what each activity is worth compared with one above it')
+  const rate = (c: RawComponent) => c.legacyWeight! / c.target
+  const relations = components.map(({ legacyWeight: _, ...c }, i) => {
+    if (i === 0) return { ...c, relativeTo: null, ratio: null }
+    return legacy ? { ...c, relativeTo: 0, ratio: rate(components[i]) / rate(components[0]) } : c
+  })
+  const weights = weightsFromRelations(relations)
+  if (!weights.every((w) => Number.isFinite(w) && w > 0)) badRequest('Those worths make an activity count for nothing')
+  return relations.map((c, i) => ({ ...c, weight: weights[i] }))
 }
 
 function parsePeriod(value: unknown): ComponentPeriod | undefined {
@@ -78,7 +104,7 @@ function parsePeriod(value: unknown): ComponentPeriod | undefined {
   return COMPONENT_PERIODS.find((p) => p === value) ?? badRequest('Choose daily, weekly or monthly')
 }
 
-export function parseGoal(value: unknown): GoalInput {
+export function parseGoal(value: unknown): ParsedGoal {
   const body = asBody(value)
   const startDate = isoDate(body.startDate, 'Start date')
   const endDate = isoDate(body.endDate, 'End date')
@@ -93,7 +119,7 @@ export function parseGoal(value: unknown): GoalInput {
     name: text(body.name, 'Goal name'),
     startDate,
     endDate,
-    components: body.components.map(parseComponent),
+    components: withRelations(body.components.map(parseComponent)),
     removedComponentIds: removed.filter((id): id is string => typeof id === 'string').slice(0, LIMITS.components),
   }
 }

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Component, Entry } from '$shared/api'
 import { crownStatus, crownTallies, currentStandings } from './crowns'
 
-const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 100, weight: 50, period: 'day' }
-const miles: Component = { id: 'm', name: 'Run', unit: 'miles', target: 10, weight: 50, period: 'day' }
+const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 100, weight: 50, period: 'day', relativeTo: null, ratio: null }
+const miles: Component = { id: 'm', name: 'Run', unit: 'miles', target: 10, weight: 50, period: 'day', relativeTo: null, ratio: null }
 const goal = (entries: Entry[]) => ({ startDate: '2026-12-01', endDate: '2026-12-31', components: [pushups, miles], entries })
 
 let nextId = 0
@@ -78,7 +78,7 @@ describe('daily crowns', () => {
 
 describe('weekly and monthly crowns', () => {
   // 2026-12-01 is a Tuesday, so the first week runs Dec 1-6 and the next starts Monday Dec 7.
-  const weekly: Component = { id: 'w', name: 'Run', unit: 'miles', target: 100, weight: 50, period: 'week' }
+  const weekly: Component = { id: 'w', name: 'Run', unit: 'miles', target: 100, weight: 50, period: 'week', relativeTo: null, ratio: null }
   const weeklyGoal = (entries: Entry[]) => ({ startDate: '2026-12-01', endDate: '2026-12-09', components: [pushups, weekly], entries })
   const entries = [
     entry('a', 'w', 5, '2026-12-01'),
