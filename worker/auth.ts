@@ -40,7 +40,7 @@ function googleClient(c: Context<AppEnv>) {
   return new Google(c.env.GOOGLE_CLIENT_ID, c.env.GOOGLE_CLIENT_SECRET, redirectUri)
 }
 
-function sameOriginUrl(c: Context, next: string | undefined): string {
+export function sameOriginUrl(c: Context, next: string | undefined): string {
   const origin = new URL(c.req.url).origin
   const target = new URL(next ?? '/', origin)
   return target.origin === origin ? target.href : `${origin}/`

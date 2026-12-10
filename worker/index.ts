@@ -4,6 +4,7 @@ import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import { api } from './api'
 import { type AppEnv, auth, loadUser } from './auth'
+import { addDevLogin } from './dev-login'
 import { emailAuth, purgeExpiredCodes } from './email-auth'
 import { invitePage } from './invite-page'
 import { sendReminders } from './notifications'
@@ -37,6 +38,7 @@ app.use(csrf())
 const apiBodyLimit = bodyLimit({ maxSize: MAX_API_BODY_BYTES, onError: (c) => c.json({ error: 'That request is too large' }, 413) })
 app.use('/api/*', (c, next) => (PHOTO_UPLOAD_PATH.test(c.req.path) ? next() : apiBodyLimit(c, next)))
 app.use('/api/*', loadUser)
+if (import.meta.env.DEV) addDevLogin(app)
 app.route('/auth', auth)
 app.route('/api/auth/email', emailAuth)
 app.route('/api', api)
