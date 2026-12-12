@@ -30,7 +30,8 @@ export const GROUP_TABS = [
   { id: 'dashboard', path: '', navLabel: 'Home', title: 'Home', inNav: true },
   { id: 'feed', path: 'feed', navLabel: 'Feed', title: 'Feed', inNav: true },
   { id: 'leaderboard', path: 'leaderboard', navLabel: 'Leaders', title: 'Leaderboard', inNav: true },
-  { id: 'history', path: 'history', navLabel: 'History', title: 'History', inNav: true },
+  { id: 'you', path: 'you', navLabel: 'You', title: 'You', inNav: true },
+  { id: 'history', path: 'history', navLabel: 'History', title: 'History', inNav: false },
   { id: 'admin', path: 'admin', navLabel: 'Admin', title: 'Admin', inNav: false },
 ] as const
 

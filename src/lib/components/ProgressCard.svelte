@@ -8,7 +8,7 @@
   import { crownStatus, currentStandings, type Standing } from '$lib/crowns'
   import { dayWord, formatCountdown, formatNumber, formatNumberDown, formatPercent, formatShare, memberLabel, roundDays } from '$lib/format'
   import { memberColors, OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
-  import { loggedByMember, type PersonalScope, personalGoals, sharedPeriodLabel } from '$lib/personal-goals'
+  import { dailyContributionTarget, loggedByMember, type PersonalScope, personalGoals, sharedPeriodLabel } from '$lib/personal-goals'
   import { componentShares, creditEntries, type GoalProgress, memberScores } from '$lib/progress'
   import { cn } from '$lib/utils'
 
@@ -67,8 +67,7 @@
   const contribution = $derived.by(() => {
     const members = group.members.length
     if (scope === 'goal') return { label: 'Contribution', of: totalContribution, target: 1 / members, format: formatShare }
-    const remaining = Math.max(0, 1 - progress.overallFraction)
-    const target = progress.daysLeft > 0 ? remaining / progress.daysLeft / members : 0
+    const target = dailyContributionTarget(goal, progress.today, members)
     return { label: 'Contribution today', of: todayContribution, target, format: formatDailyShare }
   })
 
@@ -149,6 +148,9 @@
     <PillSelect bind:value={scope} options={scopeOptions} label="Progress period" size="sm" />
   </div>
 
+  <p class="mt-1 text-xs text-muted-foreground">
+    {scope === 'period' ? 'Targets reset at the start of each period.' : 'Your equal share of the full goal.'}
+  </p>
   {#if others.length}
     <ul class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Bar legend">
       <li class="flex items-center gap-1.5"><span class="h-2 w-3 rounded-full bg-foreground" aria-hidden="true"></span>You</li>
@@ -166,7 +168,7 @@
       {@const mine = contribution.of(userId)}
       {#snippet contributionFooter()}
         {#if scope === 'period'}
-          {@render crownLine(standings.overall, formatShare, 'today', crownsCloseIn)}
+          {@render crownLine(standings.overall, formatDailyShare, 'today', crownsCloseIn)}
         {:else}
           {@render groupLine(`Group ${formatPercent(Math.min(1, progress.overallFraction))}`, progress.complete ? 'Goal complete' : paceText(progress.daysAhead))}
         {/if}
@@ -187,7 +189,9 @@
       {@const groupItem = groupProgress.get(component.id)!}
       {@const format = (n: number) => formatAmount(n, component.unit)}
       {#snippet activityFooter()}
-        {#if scope === 'period'}
+        {#if scope === 'period' && groupItem.fraction >= 1}
+          <p class="text-xs text-muted-foreground">Group target reached</p>
+        {:else if scope === 'period'}
           {@render crownLine(standings.byComponent.get(component.id) ?? [], crownFormat(component.id), target.period, target.msLeft)}
         {:else}
           {@render groupLine(

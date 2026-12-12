@@ -47,6 +47,6 @@
         </DropdownMenu.Content>
       </DropdownMenu.Root>
     {/if}
-    <UserMenu {user} adminGroupId={currentGroup?.isAdmin ? currentGroup.id : null} />
+    <UserMenu {user} {currentGroup} />
   </div>
 </header>

@@ -1,3 +1,4 @@
+import { challengeRecap } from './recap'
 import { describe, expect, it } from 'vitest'
 import type { Component, Entry, Member } from '$shared/api'
 import { creditEntries, cumulativeByMember, dailyGroupProgress, dateRange, entryLines, goalProgress, memberScores, periodRange, rankBy } from './progress'
@@ -139,5 +140,28 @@ describe('chart series', () => {
     expect(periodRange(period, '2026-12-20', 'recent')).toEqual({ start: '2026-12-14', end: '2026-12-20' })
     expect(periodRange(period, '2026-12-03', 'recent')).toEqual({ start: '2026-12-01', end: '2026-12-03' })
     expect(periodRange(period, '2027-01-05', 'all')).toEqual({ start: '2026-12-01', end: '2026-12-31' })
+  })
+})
+
+describe('challenge recap', () => {
+  it('finds the completion date, counts distinct days and caps credit for oversized logs', () => {
+    const recap = challengeRecap(goal([pushups, miles], [
+      entry('b', 'm', 100, '2026-12-04'),
+      entry('a', 'p', 5000),
+      entry('a', 'p', 5000),
+      entry('a', 'p', 10000, '2026-12-05'),
+      entry('c', 'm', 50, '2026-11-30'),
+    ]))
+    expect(recap.completedOn).toBe('2026-12-04')
+    expect(recap.mvp).toEqual({ ids: ['a', 'b'], value: 0.5 })
+    expect(recap.bestDay).toEqual({ ids: ['2026-12-02', '2026-12-04'], value: 0.5 })
+    expect(recap.consistent).toEqual({ ids: ['a'], value: 2 })
+    expect([recap.activeDays, recap.contributors]).toEqual([3, 2])
+  })
+
+  it('requires every activity and avoids empty awards', () => {
+    expect(challengeRecap(goal([pushups, miles], [entry('a', 'p', 20000)])).completedOn).toBeNull()
+    const empty = challengeRecap(goal([pushups]))
+    expect([empty.mvp.ids, empty.consistent.ids, empty.bestDay.ids]).toEqual([[], [], []])
   })
 })

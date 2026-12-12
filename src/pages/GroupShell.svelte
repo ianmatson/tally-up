@@ -22,6 +22,7 @@
   import Feed from './Feed.svelte'
   import History from './History.svelte'
   import Leaderboard from './Leaderboard.svelte'
+  import You from './You.svelte'
   import NotFound from './NotFound.svelte'
 
   const CLOCK_TICK_MS = 60_000
@@ -30,7 +31,7 @@
 
   const group = createQuery(() => groupQuery(groupId))
   const currentGoalId = $derived(group.data?.goals.find((g) => !g.archived)?.id)
-  const viewedGoalId = $derived(router.url.searchParams.get('goal') ?? currentGoalId)
+  const viewedGoalId = $derived(tab === 'you' ? currentGoalId : router.url.searchParams.get('goal') ?? currentGoalId)
   const currentGoal = createQuery(() => ({ ...goalQuery(currentGoalId ?? ''), enabled: !!currentGoalId }))
   const viewedGoal = createQuery(() => ({ ...goalQuery(viewedGoalId ?? ''), enabled: !!viewedGoalId }))
   const tabGoal = $derived(tab === 'admin' ? currentGoal : tab === 'history' ? null : viewedGoal)
@@ -163,6 +164,8 @@
         <Feed group={group.data} goal={viewedGoal.data ?? null} {now} {user} {canLog} onOpen={openThread} />
       {:else if tab === 'leaderboard'}
         <Leaderboard group={group.data} goal={viewedGoal.data ?? null} {today} {user} />
+      {:else if tab === 'you'}
+        <You group={group.data} goal={currentGoal.data ?? null} {now} {user} onOpen={openThread} />
       {:else if tab === 'history'}
         <History group={group.data} />
       {:else if tab === 'admin' && group.data.isAdmin}

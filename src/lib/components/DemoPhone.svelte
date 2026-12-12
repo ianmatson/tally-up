@@ -65,7 +65,7 @@
       <span class="text-center">Feed</span>
       <span class="mx-auto grid size-9 place-items-center rounded-full bg-highlight text-lg text-highlight-foreground">+</span>
       <span class="text-center">Leaders</span>
-      <span class="text-center">History</span>
+      <span class="text-center">You</span>
     </div>
   </div>
 </div>

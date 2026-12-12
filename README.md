@@ -11,6 +11,14 @@ Stack: Svelte 5 (client-rendered) + TanStack Query + shadcn-svelte, served by a 
 - A member's **contribution** is the part of the goal their logs complete. Logs are credited in date order; once a component reaches its target, later logs for it count for nothing, so members' contributions add up to overall progress.
 - **Days ahead/behind** is `(overall progress − share of the period elapsed) × goal length in days`, using the group creator's time zone.
 
+## Personal progress and recaps
+
+The You tab has three cards. **Your share** scores your current targets (or your even share of the whole goal) as a weighted percentage, each activity capped at 100%. **Who's carrying what** compares every member's logs with an even share of the group's pace. **The goal** charts your share day by day, projects your finish from each activity's rate over the last seven full days, and keeps a calendar. On the calendar a daily activity is judged against that day's target and a weekly or monthly one against an even pace through its week or month, so a long run on Monday keeps the rest of the week on pace.
+
+The layout adapts to the goal instead of assuming a size: lists sort by what needs attention and collapse from five activities, the comparison pins you and ranks the rest from six members, and a goal longer than six calendar weeks pages by month. Each activity target divides the work remaining at the start of the period evenly among current members and the remaining goal days, then multiplies by the number of goal days in that period. Weeks begin Monday. Daily contribution uses the weighted work remaining at group midnight. Logging during the period advances progress without changing the target. Corrections to earlier periods, goal edits and membership changes can still change it.
+
+Home shows a recap when all targets are met, the goal ends or it is archived. Open History in the account menu to revisit past goals. MVP and biggest day use credited contributions. Consistency counts distinct days with logs, including logs beyond an activity target.
+
 ## Local development
 
 ```sh
@@ -30,9 +38,11 @@ You don't need Google credentials to work locally. With `npm run dev` running:
 npm run dev:seed   # creates "Dev crew": 4 members, a 3-activity goal, two weeks of entries
 ```
 
+Other scenarios cover the edges of what a group can be: `npm run dev:seed -- large` (30 members, 20 activities on mixed schedules, a 100-day goal), `-- solo` (one member, one weekly activity) and `-- finished` (a goal that has ended). A seed waits a minute if it reaches the API's write limit.
+
 It prints a sign-in link. Open `http://localhost:5173/auth/dev?as=<name>` (optionally `&next=/g/<groupId>/admin`) to sign in as `<name>@dev.test`. The user is created on first use. Seeded users are `alice` (admin), `bob`, `cara` and `dan`. The route only exists in the Vite dev server: production builds drop it.
 
-The seed skips if "Dev crew" already exists. For a fresh database, stop the server, delete `.wrangler/state`, then run `npm run db:migrate:local` again.
+Each scenario skips if its group already exists. For a fresh database, stop the server, delete `.wrangler/state`, then run `npm run db:migrate:local` again.
 
 ## Google OAuth client
 

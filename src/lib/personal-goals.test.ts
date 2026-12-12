@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry, GoalDetail, GroupDetail } from '$shared/api'
-import { loggedByMember, personalGoals, sharedPeriodLabel } from './personal-goals'
+import { dailyContributionTarget, loggedByMember, personalGoals, sharedPeriodLabel } from './personal-goals'
 
 const group: GroupDetail = {
   id: 'dg', name: 'Renamed DG', timezone: 'America/Chicago', isAdmin: true,
@@ -24,8 +24,21 @@ const now = new Date('2026-11-25T18:00:00Z')
 const remaining = (entries: Entry[], time = now) => personalGoals(group, { ...goal, entries }, 'a', time).map((t) => t.remaining)
 
 describe('personal goals', () => {
-  it('uses the remaining group pace and extrapolates running to seven days', () => {
-    expect(remaining([])).toEqual([350, 350, 49, 700])
+  it('prorates the last week through Saturday and holds its Monday target', () => {
+    expect(remaining([])).toEqual([350, 350, 28, 700])
+  })
+  it('limits a partial opening week to the days inside the challenge', () => {
+    const [run] = personalGoals(group, { ...goal, components: [goal.components[2]] }, 'a', new Date('2026-11-01T18:00Z'))
+    expect(run.target).toBe(1)
+  })
+  it('holds the weighted daily share and activity target through completion', () => {
+    const before = { ...goal, entries: [entry('p', 1400, '2026-11-24')] }
+    const after = { ...goal, entries: [...before.entries, entry('p', 1400, '2026-11-25', 'b')] }
+    for (const snapshot of [before, after]) {
+      expect(dailyContributionTarget(snapshot, '2026-11-25', 2)).toBe(0.875 / 4 / 2)
+      expect(personalGoals(group, snapshot, 'a', now)[0].target).toBe(175)
+    }
+    expect(dailyContributionTarget(after, '2026-11-26', 2)).toBe(0.75 / 3 / 2)
   })
   it('splits the whole goal evenly and counts every personal log since the start', () => {
     const entries = [entry('p', 20, '2026-11-25'), entry('p', 500, '2026-11-02'), entry('p', 1000, '2026-11-25', 'b'), entry('m', 3, '2026-10-31')]
@@ -56,23 +69,23 @@ describe('personal goals', () => {
       entry('p', 1000, '2026-11-25', 'b'),
       entry('m', 2.25, '2026-11-23'), entry('m', 1, '2026-11-22'),
       entry('q', 120, '2026-11-25'),
-    ])).toEqual([140, 350, 44.75, 565])
+    ])).toEqual([268, 350, 25.75, 580])
   })
   it('resets at group midnight and Monday without carrying surplus or debt', () => {
     const entries = [entry('p', 70, '2026-11-22'), entry('m', 10, '2026-11-22')]
-    expect(remaining(entries, new Date('2026-11-23T05:59:00Z'))).toEqual([125, 200, 13, 400])
-    expect(remaining(entries, new Date('2026-11-23T06:00:00Z'))).toEqual([228, 234, 27, 467])
+    expect(remaining(entries, new Date('2026-11-23T05:59:00Z'))).toEqual([130, 200, 6, 400])
+    expect(remaining(entries, new Date('2026-11-23T06:00:00Z'))).toEqual([228, 234, 23, 467])
   })
-  it('updates personal targets when other members change the group pace', () => {
-    expect(remaining([entry('p', 2700, '2026-11-24', 'b')])).toEqual([13, 350, 49, 700])
+  it('accounts for other members’ work before the period starts', () => {
+    expect(remaining([entry('p', 2700, '2026-11-24', 'b')])).toEqual([13, 350, 28, 700])
   })
-  it('shows 50 of 58 pushups, eight left, when the group pace is 57.8 per day', () => {
+  it('keeps the target fixed after both personal and teammate logs', () => {
     const sixMembers = { ...group, members: Array.from({ length: 6 }, (_, i) => ({ ...group.members[0], id: i === 0 ? 'a' : String(i) })) }
     const screenshotGoal = { ...goal, startDate: '2026-11-25', endDate: '2027-01-02',
       components: [{ ...goal.components[0], target: 13650 }],
       entries: [entry('p', 50, '2026-11-25'), entry('p', 70, '2026-11-25', 'b')] }
     const [target] = personalGoals(sixMembers, screenshotGoal, 'a', now)
-    expect([target.logged, target.target, target.remaining]).toEqual([50, 58, 8])
+    expect([target.logged, target.target, target.remaining]).toEqual([50, 59, 9])
   })
   it('leaves out activities the group has already finished', () => {
     const names = personalGoals(group, { ...goal, entries: [entry('p', 2800, '2026-11-24', 'b')] }, 'a', now).map((t) => t.component.name)
@@ -99,10 +112,10 @@ describe('personal goals', () => {
     const monthly = { ...goal, components: goal.components.map((c) => (c.id === 'q' ? { ...c, period: 'month' as const } : c)),
       entries: [entry('q', 300, '2026-11-02'), entry('q', 50, '2026-11-25'), entry('q', 999, '2026-11-25', 'b')] }
     const squats = personalGoals(group, monthly, 'a', now).find((t) => t.component.id === 'q')!
-    expect([squats.period, squats.logged, squats.target]).toEqual(['this month', 350, Math.ceil(((5600 - 1349) / 4 / 2) * 30)])
+    expect([squats.period, squats.logged, squats.target]).toEqual(['this month', 350, 2800])
   })
   it('is not done when a decimal log stays below the shown target', () => {
-    const run = { ...goal, components: [{ ...goal.components[2], target: 9.28, period: 'day' as const }], entries: [entry('m', 1.04, '2026-11-25')] }
+    const run = { ...goal, components: [{ ...goal.components[2], target: 8.8, period: 'day' as const }], entries: [entry('m', 1.04, '2026-11-25')] }
     const [miles] = personalGoals(group, run, 'a', now)
     expect([miles.target, miles.remaining, miles.done]).toEqual([1.1, 0.06, false])
   })
