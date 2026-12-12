@@ -5,6 +5,7 @@
   import type { ComponentPeriod, GoalDetail } from '$shared/api'
   import { formatAmount } from '$shared/units'
   import { formatDate, formatDateRange, formatDayLabel, formatNumberDown, formatPercent } from '$lib/format'
+  import { expand } from '$lib/motion'
   import type { GoalProgress } from '$lib/progress'
   import { calendarPages, type LogCell, type TrainingLog } from '$lib/scorecard'
   import { cn } from '$lib/utils'
@@ -58,7 +59,8 @@
   const gap = (cell: LogCell) => cell.component.weight * (1 - Math.min(1, cell.soFar / cell.due))
   const rows = $derived(day.cells.length < SORT_FROM ? day.cells : day.cells.toSorted((a, b) => Number(met(a)) - Number(met(b)) || gap(b) - gap(a)))
   const clipped = $derived(rows.length >= SORT_FROM)
-  const shown = $derived(clipped && !allRows ? rows.slice(0, SHOWN) : rows)
+  const head = $derived(clipped ? rows.slice(0, SHOWN) : rows)
+  const tail = $derived(clipped ? rows.slice(SHOWN) : [])
 
   function select(date: string) {
     picked = date
@@ -80,6 +82,21 @@
     select(days[Math.max(0, Math.min(lastIndex, index + move))].date)
   }
 </script>
+
+{#snippet cellRow(cell: LogCell)}
+  {@const c = cell.component}
+  <li class="flex items-baseline justify-between gap-3">
+    <span class="min-w-0 truncate" title={c.name}>
+      {c.name}{#if c.period !== 'day'}<span class="text-xs text-muted-foreground">&nbsp;· {TO_DATE[c.period]}</span>{/if}
+    </span>
+    <span class="tabular max-w-[55%] shrink-0 truncate">
+      <span class={cn('font-semibold', met(cell) && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight')}>
+        {formatNumberDown(cell.soFar)}
+      </span>
+      <span class="text-muted-foreground">/ {formatAmount(cell.due, c.unit)}</span>
+    </span>
+  </li>
+{/snippet}
 
 <section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="arc-heading">
   <div class="flex items-start justify-between gap-3">
@@ -213,21 +230,13 @@
     </div>
     {#if rows.length}
       <ul class="mt-2 flex flex-col gap-1.5">
-        {#each shown as cell (cell.component.id)}
-          {@const c = cell.component}
-          <li class="flex items-baseline justify-between gap-3">
-            <span class="min-w-0 truncate" title={c.name}>
-              {c.name}{#if c.period !== 'day'}<span class="text-xs text-muted-foreground">&nbsp;· {TO_DATE[c.period]}</span>{/if}
-            </span>
-            <span class="tabular max-w-[55%] shrink-0 truncate">
-              <span class={cn('font-semibold', met(cell) && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight')}>
-                {formatNumberDown(cell.soFar)}
-              </span>
-              <span class="text-muted-foreground">/ {formatAmount(cell.due, c.unit)}</span>
-            </span>
-          </li>
-        {/each}
+        {#each head as cell (cell.component.id)}{@render cellRow(cell)}{/each}
       </ul>
+      {#if allRows && tail.length}
+        <ul class="mt-1.5 flex flex-col gap-1.5" transition:expand>
+          {#each tail as cell (cell.component.id)}{@render cellRow(cell)}{/each}
+        </ul>
+      {/if}
       {#if clipped}
         <button
           type="button"

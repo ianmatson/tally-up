@@ -22,7 +22,7 @@
   } from '$lib/progress'
   import { crownTallies } from '$lib/crowns'
   import { memberColors } from '$lib/member-colors'
-  import { expand } from '$lib/motion'
+  import { expand, resize } from '$lib/motion'
   import { cn } from '$lib/utils'
 
   const OVERALL = 'overall'
@@ -35,6 +35,7 @@
   let expanded = $state<string | null>(null)
   let hovered = $state<string | null>(null)
   let showAllRows = $state(false)
+  let list = $state<HTMLElement>()
   let showScoring = $state(false)
 
   const credited = $derived(goal ? creditEntries(goal) : [])
@@ -137,7 +138,7 @@
       </section>
     {/if}
 
-    <ol class="rise-in flex flex-col gap-2">
+    <ol class="rise-in flex flex-col gap-2" bind:this={list}>
       {#each visibleRows as row (row.item.member.id)}
         {@const member = row.item.member}
         {@const isMe = member.id === user.id}
@@ -185,7 +186,7 @@
       {/each}
     </ol>
     {#if visibleRows.length < rows.length}
-      <Button variant="secondary" class="mt-3 w-full" onclick={() => (showAllRows = true)}>Show all {rows.length} members</Button>
+      <Button variant="secondary" class="mt-3 w-full" onclick={() => resize(list, () => (showAllRows = true))}>Show all {rows.length} members</Button>
     {/if}
 
     <section class="mt-6 rounded-card bg-card px-5 py-3">

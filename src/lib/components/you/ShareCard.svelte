@@ -5,6 +5,7 @@
   import HatchTrack from '$lib/components/HatchTrack.svelte'
   import PillTabs from '$lib/components/PillTabs.svelte'
   import { dayWord, formatCountdown, formatNumber, formatNumberDown, roundDays } from '$lib/format'
+  import { expand } from '$lib/motion'
   import { goalShares, periodsSpanGoal, personalGoals, sharedPeriodLabel, type PersonalScope } from '$lib/personal-goals'
   import type { GoalProgress } from '$lib/progress'
   import { prioritize, score } from '$lib/scorecard'
@@ -32,7 +33,8 @@
     { value: 'goal', label: wholeLabel },
   ])
   const rows = $derived(prioritize(overall ? whole : current, overall))
-  const visible = $derived(all ? rows : rows.slice(0, SHOWN))
+  const head = $derived(rows.slice(0, SHOWN))
+  const tail = $derived(rows.slice(SHOWN))
   const todo = $derived(rows.filter((r) => !r.done).length)
   const percent = $derived(Math.floor(score(rows) * 100 + 1e-6))
   const daysAhead = $derived((score(whole) - progress.elapsedFraction) * progress.totalDays)
@@ -50,6 +52,40 @@
     return { label: `${formatNumber(days)} ${dayWord(days)} ${daysAhead > 0 ? 'ahead' : 'behind'}`, good: daysAhead > 0 }
   })
 </script>
+
+{#snippet activity(row: (typeof rows)[number])}
+  {@const c = row.component}
+  <li class="flex flex-col gap-2 py-3">
+    <div class="flex items-baseline justify-between gap-3">
+      <span class="min-w-0 truncate text-sm font-medium" title={c.name}>{c.name}</span>
+      <span class="tabular max-w-[60%] shrink-0 truncate text-sm">
+        <!-- Yellow text is unreadable on a light card, so light mode marks a reached target like a highlighter instead. -->
+        <span class={cn('text-base font-semibold', row.done && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight')}>
+          {formatNumberDown(row.logged)}
+        </span>
+        <span class="text-muted-foreground">/ {formatAmount(row.target, c.unit)}</span>
+      </span>
+    </div>
+    <HatchTrack
+      value={row.logged / row.target}
+      expected={overall && !finished ? progress.elapsedFraction : null}
+      expectedLabel="Where an even pace puts you today"
+      label="{c.name} progress"
+    />
+    <p class="flex justify-between gap-3 text-xs text-muted-foreground">
+      <span class="tabular min-w-0 truncate">{row.done ? 'Done' : `${formatAmount(row.remaining, c.unit)} to go`}</span>
+      {#if !row.done && !finished}
+        <span class="tabular shrink-0">
+          {#if overall}
+            {formatAmount(Math.ceil((row.remaining / progress.daysLeft) * 10) / 10, c.unit)}/day to finish
+          {:else}
+            {period ? '' : `${row.period} · `}{formatCountdown(row.msLeft)} left
+          {/if}
+        </span>
+      {/if}
+    </p>
+  </li>
+{/snippet}
 
 <section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="share-heading">
   <div class="flex items-center justify-between gap-3">
@@ -70,40 +106,13 @@
   </div>
 
   <ul class="mt-3 divide-y border-t">
-    {#each visible as row (row.component.id)}
-      {@const c = row.component}
-      <li class="flex flex-col gap-2 py-3">
-        <div class="flex items-baseline justify-between gap-3">
-          <span class="min-w-0 truncate text-sm font-medium" title={c.name}>{c.name}</span>
-          <span class="tabular max-w-[60%] shrink-0 truncate text-sm">
-            <!-- Yellow text is unreadable on a light card, so light mode marks a reached target like a highlighter instead. -->
-            <span class={cn('text-base font-semibold', row.done && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight')}>
-              {formatNumberDown(row.logged)}
-            </span>
-            <span class="text-muted-foreground">/ {formatAmount(row.target, c.unit)}</span>
-          </span>
-        </div>
-        <HatchTrack
-          value={row.logged / row.target}
-          expected={overall && !finished ? progress.elapsedFraction : null}
-          expectedLabel="Where an even pace puts you today"
-          label="{c.name} progress"
-        />
-        <p class="flex justify-between gap-3 text-xs text-muted-foreground">
-          <span class="tabular min-w-0 truncate">{row.done ? 'Done' : `${formatAmount(row.remaining, c.unit)} to go`}</span>
-          {#if !row.done && !finished}
-            <span class="tabular shrink-0">
-              {#if overall}
-                {formatAmount(Math.ceil((row.remaining / progress.daysLeft) * 10) / 10, c.unit)}/day to finish
-              {:else}
-                {period ? '' : `${row.period} · `}{formatCountdown(row.msLeft)} left
-              {/if}
-            </span>
-          {/if}
-        </p>
-      </li>
-    {/each}
+    {#each head as row (row.component.id)}{@render activity(row)}{/each}
   </ul>
+  {#if all && tail.length}
+    <ul class="divide-y border-t" transition:expand>
+      {#each tail as row (row.component.id)}{@render activity(row)}{/each}
+    </ul>
+  {/if}
 
   {#if rows.length > SHOWN}
     <button
