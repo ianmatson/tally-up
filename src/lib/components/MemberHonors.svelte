@@ -4,9 +4,10 @@
   import { TITLES, currentStreak } from '$shared/achievements'
   import type { CrownTally } from '$lib/crowns'
   import HatchTrack from './HatchTrack.svelte'
+  import { cn } from '$lib/utils'
 
-  let { member, group, goal, tally, today }: {
-    member: Member; group: GroupDetail; goal: GoalDetail | null; tally: CrownTally | undefined; today: string; userId: string
+  let { member, group, goal, tally, today, class: className = 'rounded-[14px] bg-secondary/60 px-4 py-3.5' }: {
+    member: Member; group: GroupDetail; goal: GoalDetail | null; tally: CrownTally | undefined; today: string; userId: string; class?: string
   } = $props()
   const crowns = $derived(
     tally && goal
@@ -21,7 +22,7 @@
   const next = $derived(TITLES.find((t) => t.days > (current?.days ?? 0)))
 </script>
 
-<div class="space-y-4 rounded-[14px] bg-secondary/60 px-4 py-3.5 text-sm">
+<div class={cn('space-y-4 text-sm', className)}>
   {#if goal}
     <section aria-label="Crowns">
       <h3 class="text-xs font-medium text-muted-foreground">Crowns</h3>

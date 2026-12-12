@@ -1,27 +1,23 @@
 <script lang="ts">
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down'
   import type { GoalDetail, GroupDetail } from '$shared/api'
-  import { formatAmount, unitFor } from '$shared/units'
-  import { formatDays, formatPercent, formatShare, roundDays } from '$lib/format'
+  import { formatAmount } from '$shared/units'
+  import HatchTrack from '$lib/components/HatchTrack.svelte'
+  import PillTabs from '$lib/components/PillTabs.svelte'
+  import { dayWord, formatCountdown, formatNumber, formatNumberDown, roundDays } from '$lib/format'
   import { goalShares, periodsSpanGoal, personalGoals, sharedPeriodLabel, type PersonalScope } from '$lib/personal-goals'
   import type { GoalProgress } from '$lib/progress'
-  import { PRIORITIZE_FROM, prioritize, score } from '$lib/scorecard'
-  import PillTabs from '../PillTabs.svelte'
-  import { tight } from './format'
+  import { prioritize, score } from '$lib/scorecard'
+  import { cn } from '$lib/utils'
 
   let { group, goal, userId, progress, now, month }: {
     group: GroupDetail; goal: GoalDetail; userId: string; progress: GoalProgress; now: Date; month: boolean
   } = $props()
 
   const SHOWN = 5
-  const DENSE_FROM = 11
-  const LABEL_CHAR_WIDTH = 6
-  const LABEL_PERCENT_WIDTH = 40
 
   let scope = $state<PersonalScope>('period')
   let all = $state(false)
-  let focus = $state('')
-  let width = $state(0)
 
   const finished = $derived(progress.phase === 'finished')
   const whole = $derived(goalShares(group, goal, userId, now))
@@ -30,129 +26,100 @@
   const tabs = $derived(current.length > 0 && !periodsSpanGoal(goal, progress.today))
   const overall = $derived(!tabs || scope === 'goal')
   const period = $derived(sharedPeriodLabel(current.map((row) => row.component)))
+  const wholeLabel = $derived(month ? 'Month' : 'Whole goal')
   const options = $derived<{ value: PersonalScope; label: string }[]>([
-    { value: 'period', label: period ? period[0].toUpperCase() + period.slice(1) : 'Current' },
-    { value: 'goal', label: month ? 'Month' : 'Goal' },
+    { value: 'period', label: period ? period[0].toUpperCase() + period.slice(1) : 'Now' },
+    { value: 'goal', label: wholeLabel },
   ])
-  const rows = $derived(overall ? whole : current)
-  const many = $derived(rows.length >= PRIORITIZE_FROM)
-  const sorted = $derived(prioritize(rows, overall))
-  const selected = $derived(rows.find((r) => r.component.id === focus) ?? sorted[0])
-  const totalWeight = $derived(rows.reduce((sum, r) => sum + r.component.weight, 0))
-  const compact = $derived(many || rows.some(({ component: c }) => (width * c.weight) / totalWeight < c.name.length * LABEL_CHAR_WIDTH + LABEL_PERCENT_WIDTH))
-  const visible = $derived.by(() => {
-    if (all || rows.length <= SHOWN) return sorted
-    const first = sorted.slice(0, SHOWN)
-    if (!first.includes(selected)) first.push(selected)
-    return first
-  })
+  const rows = $derived(prioritize(overall ? whole : current, overall))
+  const visible = $derived(all ? rows : rows.slice(0, SHOWN))
   const todo = $derived(rows.filter((r) => !r.done).length)
-  const perDay = $derived(overall && !finished && progress.daysLeft > 0)
-  const delta = $derived((score(whole) - progress.elapsedFraction) * progress.totalDays)
+  const percent = $derived(Math.floor(score(rows) * 100 + 1e-6))
+  const daysAhead = $derived((score(whole) - progress.elapsedFraction) * progress.totalDays)
+
   const caption = $derived(
-    finished ? 'of your share, final'
-      : overall ? `of your ${month ? 'month' : 'goal'} done`
-      : period ? `of ${period} done` : 'of current targets done',
+    finished ? 'of your share of the goal, final'
+      : overall ? `of your share of the ${month ? 'month' : 'goal'}`
+      : period ? `of your targets for ${period}` : 'of your current targets',
   )
-
-  function nearest(event: PointerEvent) {
-    if (!compact || (event.type === 'pointermove' && !event.buttons)) return
-    let best = 0
-    let gap = Infinity
-    Array.from((event.currentTarget as HTMLElement).children).forEach((segment, i) => {
-      const box = segment.getBoundingClientRect()
-      const distance = Math.max(box.left - event.clientX, event.clientX - box.right, 0)
-      if (distance < gap) [gap, best] = [distance, i]
-    })
-    focus = rows[best].component.id
-  }
-
-  function step(event: KeyboardEvent) {
-    const move = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
-    if (!move) return
-    const next = rows[rows.indexOf(selected) + move]
-    event.preventDefault()
-    if (next) focus = next.component.id
-  }
+  const status = $derived.by(() => {
+    if (finished) return todo ? null : { label: 'Share complete', good: true }
+    if (!overall) return todo ? { label: `${todo} to go`, good: false } : { label: 'All done', good: true }
+    const days = roundDays(daysAhead)
+    if (!days) return { label: 'On pace', good: true }
+    return { label: `${formatNumber(days)} ${dayWord(days)} ${daysAhead > 0 ? 'ahead' : 'behind'}`, good: daysAhead > 0 }
+  })
 </script>
 
-<section class="you-card rise-in" aria-label="Your share">
-  <div class="card-head">
-    <h2>Your share</h2>
-    {#if tabs}<PillTabs {options} bind:value={scope} label="Progress period" />{/if}
+<section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="share-heading">
+  <div class="flex items-center justify-between gap-3">
+    <h2 id="share-heading" class="font-semibold tracking-tight">Your share</h2>
+    {#if tabs}<PillTabs {options} bind:value={scope} label="Period" />{/if}
   </div>
-  <div class="hero">
-    <div>
-      <div class="big tab">{Math.floor(score(rows) * 100 + 1e-6)}<small>%</small></div>
-      <div class="cap">{caption}</div>
+
+  <div class="mt-4 flex items-end justify-between gap-3">
+    <div class="min-w-0">
+      <div class="tabular text-[2.6rem] leading-none font-semibold tracking-[-0.04em]">{percent}%</div>
+      <p class="mt-1.5 text-[0.8rem] text-muted-foreground">{caption}</p>
     </div>
-    {#if !finished}
-      <span class="chip tab" class:good={delta >= -0.05} title="Your pace over the whole goal">
-        {roundDays(delta) ? `${formatDays(Math.abs(delta))} ${delta > 0 ? 'ahead' : 'behind'}` : 'On pace'}
+    {#if status}
+      <span class={cn('tabular shrink-0 rounded-full px-2.5 py-1 text-xs font-medium', status.good ? 'bg-highlight text-highlight-foreground' : 'bg-secondary')}>
+        {status.label}
       </span>
-    {:else if todo === 0}
-      <span class="chip good">Share complete</span>
     {/if}
   </div>
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div
-    class="wbar" class:compact class:dense={rows.length >= DENSE_FROM} bind:clientWidth={width} data-no-swipe={compact || undefined}
-    role={compact ? 'slider' : 'presentation'} tabindex={compact ? 0 : undefined} aria-label={compact ? 'Activity' : undefined}
-    aria-valuemin={compact ? 1 : undefined} aria-valuemax={compact ? rows.length : undefined} aria-valuenow={compact ? rows.indexOf(selected) + 1 : undefined}
-    aria-valuetext={compact ? `${selected.component.name}, ${formatShare(selected.component.weight / totalWeight)} of your score` : undefined}
-    onpointerdown={nearest} onpointermove={nearest} onkeydown={compact ? step : undefined}
-  >
-    {#each rows as row (row.component.id)}
-      <div class="wseg" class:on={row === selected} style:flex={row.component.weight / totalWeight}>
-        <div class="wtrack">
-          <div class="wfill" class:full={row.done} style:width="{Math.min(100, (row.logged / row.target) * 100)}%"></div>
-          {#if overall && !finished}<div class="wtick" style:left="calc({progress.elapsedFraction * 100}% - 1px)"></div>{/if}
+
+  <ul class="mt-3 divide-y border-t">
+    {#each visible as row (row.component.id)}
+      {@const c = row.component}
+      <li class="flex flex-col gap-2 py-3">
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="min-w-0 truncate text-sm font-medium" title={c.name}>{c.name}</span>
+          <span class="tabular max-w-[60%] shrink-0 truncate text-sm">
+            <!-- Yellow text is unreadable on a light card, so light mode marks a reached target like a highlighter instead. -->
+            <span class={cn('text-base font-semibold', row.done && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight')}>
+              {formatNumberDown(row.logged)}
+            </span>
+            <span class="text-muted-foreground">/ {formatAmount(row.target, c.unit)}</span>
+          </span>
         </div>
-        <div class="wlabel"><b>{row.component.name}</b><span class="muted tab">{formatPercent(row.component.weight / totalWeight)}</span></div>
-      </div>
+        <HatchTrack
+          value={row.logged / row.target}
+          expected={overall && !finished ? progress.elapsedFraction : null}
+          expectedLabel="Where an even pace puts you today"
+          label="{c.name} progress"
+        />
+        <p class="flex justify-between gap-3 text-xs text-muted-foreground">
+          <span class="tabular min-w-0 truncate">{row.done ? 'Done' : `${formatAmount(row.remaining, c.unit)} to go`}</span>
+          {#if !row.done && !finished}
+            <span class="tabular shrink-0">
+              {#if overall}
+                {formatAmount(Math.ceil((row.remaining / progress.daysLeft) * 10) / 10, c.unit)}/day to finish
+              {:else}
+                {period ? '' : `${row.period} · `}{formatCountdown(row.msLeft)} left
+              {/if}
+            </span>
+          {/if}
+        </p>
+      </li>
     {/each}
-  </div>
-  {#if compact}
-    <div class="wread" aria-live="polite">
-      <span><b>{selected.component.name}</b> <span class="muted">· {formatShare(selected.component.weight / totalWeight)} of your score</span></span>
-      <span class="tab">{tight(selected.logged)} <span class="muted">/ {formatAmount(selected.target, selected.component.unit)}</span></span>
-    </div>
-  {/if}
-  <div class="-mx-2 overflow-x-auto px-2" data-no-swipe>
-    <table class="score tab" class:month={perDay} class:sel={compact}>
-      <thead>
-        <tr class="eyebrow">
-          <th>{many ? `${todo} to do` : ''}</th>
-          <th>Done</th><th class="c-goal">{overall ? 'Share' : 'Target'}</th><th>Left</th>
-          {#if perDay}<th>Per day</th>{/if}
-        </tr>
-      </thead>
-      <tbody>
-        {#each visible as row (row.component.id)}
-          {@const c = row.component}
-          <tr class:on={selected === row}>
-            <td>
-              <button class="rname" title={c.name} tabindex={compact ? 0 : -1} onclick={() => (focus = c.id)}>{c.name}</button>
-              {#if !overall && !period}<span class="text-xs muted">{row.period}</span>{/if}
-            </td>
-            <td>{tight(row.logged)}</td>
-            <td class="muted c-goal">{tight(row.target)}<span class="u">{unitFor(c.unit, row.target)}</span></td>
-            <td class="left">
-              {#if row.done}<span class="mark">Done</span>{:else}{tight(row.remaining)}<span class="u">{unitFor(c.unit, row.remaining)}</span>{/if}
-            </td>
-            {#if perDay}<td>{row.done ? '–' : tight(Math.ceil((row.remaining / progress.daysLeft) * 10) / 10)}</td>{/if}
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+  </ul>
+
   {#if rows.length > SHOWN}
-    <button class="more" aria-expanded={all} onclick={() => (all = !all)}>
-      {all ? `Show the top ${SHOWN}` : `Show all ${rows.length}${rows.length - todo ? ` · ${rows.length - todo} done` : ''}`}
-      <ChevronDownIcon class="chev size-3" />
+    <button
+      type="button"
+      class="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between rounded-xl px-2 py-2 text-sm font-medium transition-colors hover:bg-accent"
+      aria-expanded={all}
+      onclick={() => (all = !all)}
+    >
+      <span>
+        {all ? 'Show fewer' : `Show all ${rows.length} activities`}
+        {#if !all && rows.length - todo}<span class="font-normal text-muted-foreground">· {rows.length - todo} done</span>{/if}
+      </span>
+      <ChevronDownIcon class={cn('size-4 text-muted-foreground transition-transform duration-200', all && 'rotate-180')} />
     </button>
   {/if}
   {#if !finished && !current.length}
-    <p class="note">The group has reached every target. This is your share of the whole goal.</p>
+    <p class="pt-1 text-xs text-muted-foreground">The group has reached every target, so this is your share of the whole goal.</p>
   {/if}
 </section>
