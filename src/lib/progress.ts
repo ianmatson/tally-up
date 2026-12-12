@@ -113,7 +113,7 @@ const FLOAT_PRECISION = 1e6
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
-function totalsByComponent(goal: GoalWindow & { entries: Entry[] }): Map<string, number> {
+export function totalsByComponent(goal: GoalWindow & { entries: Entry[] }): Map<string, number> {
   const totals = new Map<string, number>()
   for (const entry of entryLines(goal.entries).filter((e) => inWindow(goal, e))) totals.set(entry.componentId, (totals.get(entry.componentId) ?? 0) + entry.amount)
   for (const [id, total] of totals) totals.set(id, Math.round(total * FLOAT_PRECISION) / FLOAT_PRECISION)

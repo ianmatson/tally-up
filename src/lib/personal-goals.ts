@@ -1,6 +1,6 @@
 import type { Component, ComponentPeriod, GoalDetail, GroupDetail } from '$shared/api'
 import { addDays, dateMs, daysBetween, msUntil, todayIn } from '$shared/dates'
-import { entryLines, goalProgress } from './progress'
+import { componentShares, entryLines, totalsByComponent } from './progress'
 
 const FLOAT_PRECISION = 1e6
 const WHOLE_UNIT_FROM = 10
@@ -10,6 +10,10 @@ const PERIOD_LABELS: Record<ComponentPeriod, string> = { day: 'today', week: 'th
 
 const clean = (n: number) => Math.round(n * FLOAT_PRECISION) / FLOAT_PRECISION
 const roundUp = (n: number) => (n >= WHOLE_UNIT_FROM ? Math.ceil(n) : Math.ceil(n * 10) / 10)
+
+export function personalTarget(outstanding: number, members: number, fraction = 1) {
+  return roundUp(clean(Math.max(0, outstanding) * fraction / members))
+}
 
 /** The day, Monday-based week or calendar month containing `today`. */
 export function componentPeriodRange(period: ComponentPeriod, today: string): { start: string; days: number } {
@@ -46,31 +50,65 @@ export function loggedByMember(goal: GoalDetail, today: string, scope: PersonalS
   return logged
 }
 
+// Reconstruct the opening balance so logs in the current period only advance the bar.
+function openingTotals(goal: GoalDetail, start: string) {
+  return totalsByComponent({ ...goal, entries: goal.entries.filter((entry) => entry.date < start) })
+}
+
+export function dailyContributionTarget(goal: GoalDetail, today: string, memberCount: number) {
+  const before = openingTotals(goal, today)
+  const shares = componentShares(goal.components)
+  const remaining = goal.components.reduce((sum, c) =>
+    sum + shares.get(c.id)! * Math.max(0, 1 - (before.get(c.id) ?? 0) / c.target), 0)
+  return remaining / (daysBetween(today, goal.endDate) + 1) / memberCount
+}
+
+/** An even share of the whole goal. Unlike the current targets it still reads once the goal has ended. */
+export function goalShares(group: GroupDetail, goal: GoalDetail, userId: string, now: Date): PersonalGoal[] {
+  const today = todayIn(group.timezone, now)
+  if (!group.members.some((m) => m.id === userId) || today < goal.startDate) return []
+  const logged = new Map<string, number>()
+  for (const line of entryLines(goal.entries)) {
+    if (line.userId === userId && line.date >= goal.startDate && line.date <= goal.endDate) logged.set(line.componentId, (logged.get(line.componentId) ?? 0) + line.amount)
+  }
+  const msLeft = Math.max(0, msUntil(addDays(goal.endDate, 1), group.timezone, now))
+  return goal.components.map((component) => {
+    const target = personalTarget(component.target, group.members.length)
+    const done = clean(logged.get(component.id) ?? 0)
+    const remaining = clean(Math.max(0, target - done))
+    return { component, period: 'this goal', target, logged: done, remaining, done: remaining === 0, msLeft }
+  })
+}
+
+/** True when every activity's current period is the whole goal, so the current targets and the goal share are the same thing. */
+export function periodsSpanGoal(goal: GoalDetail, today: string): boolean {
+  return goal.components.every((c) => {
+    const period = componentPeriodRange(c.period, today)
+    return period.start <= goal.startDate && addDays(period.start, period.days) > goal.endDate
+  })
+}
+
 export function personalGoals(group: GroupDetail, goal: GoalDetail, userId: string, now: Date, scope: PersonalScope = 'period'): PersonalGoal[] {
   const today = todayIn(group.timezone, now)
   if (goal.archived || !group.members.some((m) => m.id === userId) || today < goal.startDate || today > goal.endDate) return []
+  if (scope === 'goal') return goalShares(group, goal, userId, now)
 
   const mine = entryLines(goal.entries).filter((e) => e.userId === userId && e.date >= goal.startDate && e.date <= today)
   const loggedSince = (componentId: string, start: string) =>
     clean(mine.filter((e) => e.componentId === componentId && e.date >= start).reduce((sum, e) => sum + e.amount, 0))
 
-  if (scope === 'goal') {
-    const msLeft = msUntil(addDays(goal.endDate, 1), group.timezone, now)
-    return goal.components.map((component) => {
-      const target = roundUp(clean(component.target / group.members.length))
-      const logged = loggedSince(component.id, goal.startDate)
-      const remaining = clean(Math.max(0, target - logged))
-      return { component, period: 'this goal', target, logged, remaining, done: remaining === 0, msLeft }
-    })
-  }
-
-  return goalProgress(goal, group.timezone, now).components.flatMap(({ component, neededPerDay }) => {
-    const { start, days } = componentPeriodRange(component.period, today)
-    const target = roundUp(clean((neededPerDay / group.members.length) * days))
+  const balances = new Map<string, Map<string, number>>()
+  return goal.components.flatMap((component) => {
+    const period = componentPeriodRange(component.period, today)
+    const start = period.start < goal.startDate ? goal.startDate : period.start
+    const end = [addDays(period.start, period.days), addDays(goal.endDate, 1)].sort()[0]
+    if (!balances.has(start)) balances.set(start, openingTotals(goal, start))
+    const outstanding = component.target - (balances.get(start)!.get(component.id) ?? 0)
+    const fraction = daysBetween(start, end) / (daysBetween(start, goal.endDate) + 1)
+    const target = personalTarget(outstanding, group.members.length, fraction)
     if (target === 0) return []
     const logged = loggedSince(component.id, start)
     const remaining = clean(Math.max(0, target - logged))
-    const end = [addDays(start, days), addDays(goal.endDate, 1)].sort()[0]
     const msLeft = msUntil(end, group.timezone, now)
     return [{ component, period: PERIOD_LABELS[component.period], target, logged, remaining, done: remaining === 0, msLeft }]
   })

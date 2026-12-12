@@ -2,17 +2,16 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import XIcon from '@lucide/svelte/icons/x'
   import type { Entry, GoalDetail, GroupDetail, User } from '$shared/api'
-  import { addDays, daysBetween, msUntil } from '$shared/dates'
+  import { daysBetween } from '$shared/dates'
   import FeedList from '$lib/components/FeedList.svelte'
   import GoalProgressCard from '$lib/components/GoalProgressCard.svelte'
-  import ProgressCard from '$lib/components/ProgressCard.svelte'
+  import ChallengeRecap from '$lib/components/ChallengeRecap.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
   import UserAvatar from '$lib/components/UserAvatar.svelte'
   import { Button } from '$lib/components/ui/button'
-  import { formatDays, formatMembers, formatOrdinal } from '$lib/format'
+  import { formatDateRange, formatDays, formatMembers, formatOrdinal } from '$lib/format'
   import { greeting } from '$lib/greeting'
   import { install } from '$lib/install.svelte'
-  import { personalGoals } from '$lib/personal-goals'
   import { creditEntries, goalProgress, memberScores, rankBy } from '$lib/progress'
   import { stickyColumn } from '$lib/sticky'
 
@@ -29,8 +28,7 @@
   } = $props()
 
   const progress = $derived(goal ? goalProgress(goal, group.timezone, now) : null)
-  // The overall view lists every activity whenever personal progress applies (active goal, member), so it gates the card.
-  const showProgress = $derived(!!goal && personalGoals(group, goal, user.id, now, 'goal').length > 0)
+  const recap = $derived(goal?.archived || progress?.phase === 'finished' || progress?.complete)
   const daysToStart = $derived(goal && progress ? daysBetween(progress.today, goal.startDate) : 0)
   const position = $derived.by(() => {
     if (!goal || !progress || progress.phase === 'upcoming') return null
@@ -45,8 +43,8 @@
 
   function subtitle(): string {
     if (!goal || !progress) return ''
+    if (recap) return formatDateRange(goal.startDate, goal.endDate)
     if (progress.phase === 'upcoming') return `${goal.name} · starts in ${formatDays(daysToStart)}`
-    if (progress.phase === 'finished') return `${goal.name} · finished`
     return `${goal.name} · day ${progress.dayNumber} of ${progress.totalDays}`
   }
 </script>
@@ -54,7 +52,7 @@
 <div class="mx-auto max-w-xl lg:max-w-none">
   <div class="rise-in flex items-end justify-between gap-3 pt-4 pb-5">
     <div class="min-w-0">
-      <h1 class="page-title">{greeting(user.name, now)}</h1>
+      <h1 class="page-title wrap-anywhere">{recap && goal ? goal.name : greeting(user.name, now)}</h1>
       {#if goal}
         <p class="mt-0.5 text-sm text-muted-foreground">
           {subtitle()}{#if position}{' · '}<a href={leaderboardHref} class="font-medium whitespace-nowrap text-foreground underline-offset-2 hover:underline">{position}</a>{/if}
@@ -78,7 +76,7 @@
     </button>
   </div>
 
-  {#if install.showTip}
+  {#if install.showTip && !recap}
     <div class="rise-in mb-3 flex items-center gap-3 rounded-2xl bg-card py-2.5 pr-2 pl-4 text-sm">
       <TallyGlyph class="size-5 shrink-0" />
       <p class="min-w-0 flex-1">Add Tally Up to your Home Screen for one-tap logging.</p>
@@ -121,10 +119,10 @@
 
     <div class="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-4">
       <div class="flex flex-col gap-3 lg:sticky lg:gap-4" {@attach stickyColumn}>
-        <GoalProgressCard {goal} {progress} memberCount={group.members.length} {daysToStart} breakdown={!showProgress} />
-        {#if showProgress}
-          <ProgressCard {group} {goal} {progress} userId={user.id} {now} crownsCloseIn={msUntil(addDays(progress.today, 1), group.timezone, now)} />
+        {#if recap}
+          <ChallengeRecap {group} {goal} {progress} />
         {/if}
+        <GoalProgressCard {goal} {progress} {daysToStart} breakdown={!recap} />
       </div>
 
       <section class="flex flex-col gap-3 pt-3 lg:pt-0" aria-labelledby="activity-heading">

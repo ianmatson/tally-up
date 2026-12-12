@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HistoryIcon from '@lucide/svelte/icons/history'
   import LogOutIcon from '@lucide/svelte/icons/log-out'
   import SettingsIcon from '@lucide/svelte/icons/settings'
   import ShieldIcon from '@lucide/svelte/icons/shield'
@@ -8,7 +9,7 @@
   import { signOut } from '$lib/session'
   import UserAvatar from './UserAvatar.svelte'
 
-  let { user, adminGroupId = null }: { user: User; adminGroupId?: string | null } = $props()
+  let { user, currentGroup }: { user: User; currentGroup: { id: string; isAdmin: boolean } | null } = $props()
 </script>
 
 <DropdownMenu.Root>
@@ -21,8 +22,14 @@
       <div class="truncate text-xs font-normal text-muted-foreground">{user.email}</div>
     </DropdownMenu.Label>
     <DropdownMenu.Separator />
-    {#if adminGroupId}
-      <DropdownMenu.Item onSelect={() => navigate(`/g/${adminGroupId}/admin`)} class="rounded-lg">
+    {#if currentGroup}
+      <DropdownMenu.Item onSelect={() => navigate(`/g/${currentGroup.id}/history`)} class="rounded-lg">
+        <HistoryIcon />
+        History
+      </DropdownMenu.Item>
+    {/if}
+    {#if currentGroup?.isAdmin}
+      <DropdownMenu.Item onSelect={() => navigate(`/g/${currentGroup.id}/admin`)} class="rounded-lg">
         <ShieldIcon />
         Group admin
       </DropdownMenu.Item>

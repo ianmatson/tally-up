@@ -28,6 +28,8 @@
             </div>
             {#if !goal.archived}
               <Badge variant="highlight">Current</Badge>
+            {:else}
+              <span class="text-sm text-muted-foreground">Recap</span>
             {/if}
             <ChevronRightIcon class="size-4 text-muted-foreground" />
           </a>

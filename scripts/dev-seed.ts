@@ -1,21 +1,60 @@
-// Seeds the local dev database with a group, a multi-activity goal and two weeks of entries, using the real API.
-// Needs `npm run dev` running. Usage: npm run dev:seed [-- http://localhost:5173]
+// Seeds the local dev database with a group, a goal and entries, using the real API.
+// Needs `npm run dev` running. Usage: npm run dev:seed [-- <scenario>] [-- http://localhost:5173]
+// Scenarios: crew (default), large, solo, finished.
 
-const BASE = process.argv[2] ?? 'http://localhost:5173'
-const GROUP_NAME = 'Dev crew'
+type SeedComponent = { name: string; unit: string; target: number; relativeTo: number | null; ratio: number | null; period: string; typical: number }
+type Scenario = {
+  group: string
+  goal: string
+  members: string[]
+  /** Days of history before today, and the goal's whole length. A goal shorter than its history has already ended. */
+  pastDays: number
+  goalDays: number
+  components: SeedComponent[]
+}
+
+const args = process.argv.slice(2)
+const BASE = args.find((a) => a.startsWith('http')) ?? 'http://localhost:5173'
+const SCENARIO = args.find((a) => !a.startsWith('http')) ?? 'crew'
 const ADMIN = 'alice'
-const MEMBERS = ['bob', 'cara', 'dan']
 const DAY_MS = 86_400_000
-const PAST_DAYS = 13
-const GOAL_DAYS = 30
+const RATE_WINDOW_MS = 61_000
+// Stays under the write limit: one entry per logged day, with room for joining the group.
+const MAX_ENTRIES_PER_MEMBER = 26
 const TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
-const COMPONENTS = [
+const CREW: SeedComponent[] = [
   // "1 mile = 40 reps of Pushups", "1 minute = 15 reps of Pushups".
   { name: 'Pushups', unit: 'reps', target: 3000, relativeTo: null, ratio: null, period: 'day', typical: 60 },
   { name: 'Running', unit: 'miles', target: 60, relativeTo: 0, ratio: 40, period: 'week', typical: 2.5 },
   { name: 'Plank', unit: 'minutes', target: 120, relativeTo: 0, ratio: 15, period: 'day', typical: 4 },
 ]
+
+// Twenty activities (the limit) on every schedule, with long names, long units and decimal amounts.
+const MANY: [name: string, unit: string, typical: number, period: string][] = [
+  ['Pushups', 'reps', 40, 'day'], ['Running', 'miles', 2, 'week'], ['Plank', 'minutes', 3, 'day'], ['Squats', 'reps', 50, 'day'],
+  ['Pull-ups', 'reps', 8, 'day'], ['Cycling', 'km', 9, 'week'], ['Stretching', 'min', 10, 'day'], ['Sit-ups', 'reps', 40, 'day'],
+  ['Walking lunges with a twist', 'reps', 30, 'day'], ['Burpees', 'reps', 15, 'day'], ['Walk', 'km', 3, 'week'], ['Swim', 'meters', 300, 'month'],
+  ['Yoga', 'sessions', 0.5, 'week'], ['Rowing', 'km', 2, 'month'], ['Dips', 'reps', 20, 'day'], ['Stairs', 'floors climbed', 10, 'day'],
+  ['Skipping', 'min', 5, 'day'], ['Mobility', 'min', 6, 'day'], ['Meditation', 'min', 8, 'day'], ['Kettlebell swings', 'reps', 30, 'day'],
+]
+
+const SCENARIOS: Record<string, Scenario> = {
+  crew: { group: 'Dev crew', goal: 'Winter push', members: ['bob', 'cara', 'dan'], pastDays: 13, goalDays: 30, components: CREW },
+  large: {
+    group: 'Big crew', goal: 'Hundred day grind', pastDays: 40, goalDays: 100,
+    members: Array.from({ length: 29 }, (_, i) => `m${String(i + 1).padStart(2, '0')}`),
+    components: MANY.map(([name, unit, typical, period], i) => ({
+      name, unit, typical, period, target: Math.round(typical * 30 * 100 * 0.45), relativeTo: i ? 0 : null, ratio: i ? MANY[0][2] / typical : null,
+    })),
+  },
+  solo: { group: 'Solo', goal: 'Just me', members: [], pastDays: 4, goalDays: 10, components: [{ ...CREW[1], target: 20, relativeTo: null, ratio: null }] },
+  finished: { group: 'Finished crew', goal: 'Autumn sprint', members: ['bob', 'cara'], pastDays: 17, goalDays: 14, components: CREW.slice(0, 2).map((c) => ({ ...c, target: c.target / 4 })) },
+}
+
+const scenario = SCENARIOS[SCENARIO]
+if (!scenario) throw new Error(`Unknown scenario "${SCENARIO}". Choose one of: ${Object.keys(SCENARIOS).join(', ')}`)
+const { group: GROUP_NAME, members: MEMBERS, pastDays: PAST_DAYS, goalDays: GOAL_DAYS, components: COMPONENTS } = scenario
 
 type Session = { name: string; cookie: string }
 
@@ -32,6 +71,12 @@ async function call<T>(session: Session, method: string, path: string, body?: un
     headers: { cookie: session.cookie, origin: BASE, ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
+  if (res.status === 429) {
+    // The API allows 30 writes a minute per user. Wait out the window instead of failing halfway through.
+    console.log(`Rate limited as ${session.name}; waiting a minute…`)
+    await new Promise((resolve) => setTimeout(resolve, RATE_WINDOW_MS))
+    return call(session, method, path, body)
+  }
   if (!res.ok) throw new Error(`${session.name} ${method} ${path}: ${res.status} ${await res.text()}`)
   return res.json() as Promise<T>
 }
@@ -53,7 +98,7 @@ if (existing) {
 const now = Date.now()
 const { id: groupId } = await call<{ id: string }>(admin, 'POST', '/groups', { name: GROUP_NAME, timezone: TIMEZONE })
 const { id: goalId } = await call<{ id: string }>(admin, 'POST', `/groups/${groupId}/goals`, {
-  name: 'Winter push',
+  name: scenario.goal,
   startDate: localDate(now - PAST_DAYS * DAY_MS),
   endDate: localDate(now + (GOAL_DAYS - PAST_DAYS - 1) * DAY_MS),
   components: COMPONENTS.map(({ typical: _, ...c }) => c),
@@ -72,9 +117,15 @@ for (const name of MEMBERS) {
 
 let entries = 0
 for (const [index, session] of members.entries()) {
-  const effort = 1.4 - index * 0.25
-  for (let daysAgo = PAST_DAYS; daysAgo >= 0; daysAgo--) {
-    if (random() < 0.25) continue
+  const effort = 1.4 - (index % 4) * 0.25
+  const lastDay = Math.max(0, PAST_DAYS - GOAL_DAYS + 1)
+  const firstDay = PAST_DAYS
+  const logDays: number[] = []
+  for (let daysAgo = firstDay; daysAgo >= lastDay; daysAgo--) {
+    if (random() >= 0.25) logDays.push(daysAgo)
+  }
+  while (logDays.length > MAX_ENTRIES_PER_MEMBER) logDays.splice(Math.floor(random() * logDays.length), 1)
+  for (const daysAgo of logDays) {
     const amounts = COMPONENTS.filter(() => random() < 0.6).map((c) => ({
       componentId: ids.get(c.name)!,
       amount: Math.max(1, Math.round(c.typical * effort * (0.5 + random()) * 10) / 10),
@@ -86,4 +137,4 @@ for (const [index, session] of members.entries()) {
 }
 
 console.log(`Seeded "${GROUP_NAME}" with ${members.length} members and ${entries} entries.`)
-console.log(`Sign in: ${BASE}/auth/dev?as=${ADMIN}&next=/g/${groupId}`)
+console.log(`Sign in: ${BASE}/auth/dev?as=${ADMIN}&next=/g/${groupId}/you`)

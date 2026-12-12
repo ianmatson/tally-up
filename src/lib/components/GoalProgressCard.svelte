@@ -12,12 +12,11 @@
   import { expand } from '$lib/motion'
   import { cn } from '$lib/utils'
 
-  let { goal, progress, memberCount, daysToStart, breakdown = true }: {
+  let { goal, progress, daysToStart, breakdown = true }: {
     goal: GoalDetail
     progress: GoalProgress
-    memberCount: number
     daysToStart: number
-    /** Off when the "Your progress" card already shows each activity. */
+    /** The recap includes its own breakdown. */
     breakdown?: boolean
   } = $props()
 
@@ -41,7 +40,7 @@
   const dayEnd = (i: number) => (i === lastIndex && progress.phase === 'active' ? progress.elapsedFraction * progress.totalDays : i + 1)
   const now = $derived(values.length ? dayEnd(lastIndex) : 0)
   const rate = $derived(now > 0 ? values[lastIndex] / now : 0)
-  const projected = $derived(progress.phase === 'active' && !progress.complete && rate > 0 ? rate * progress.totalDays : null)
+  const projected = $derived(!goal.archived && progress.phase === 'active' && !progress.complete && rate > 0 ? rate * progress.totalDays : null)
   const finishDay = $derived(rate > 0 ? Math.min(progress.totalDays, 1 / rate) : progress.totalDays)
 
   const x = (day: number) => PAD.left + (day / progress.totalDays) * plotWidth
@@ -52,6 +51,7 @@
 
   const status = $derived.by(() => {
     if (progress.complete) return { label: 'Goal complete', ahead: true }
+    if (goal.archived) return { label: 'Archived', ahead: false }
     if (progress.phase === 'upcoming') return { label: `Starts in ${daysToStart} ${dayWord(daysToStart)}`, ahead: true }
     if (progress.phase === 'finished') return { label: 'Goal ended', ahead: false }
     const days = roundDays(progress.daysAhead)
@@ -192,7 +192,7 @@
                   <span class="tabular font-medium text-foreground">{formatAmount(Math.abs(item.aheadBy), item.component.unit)}</span>
                   {item.aheadBy >= 0 ? 'ahead of' : 'behind'} pace
                 </span>
-                <span class="tabular">{formatNumber(item.neededPerDay / memberCount)}/day{memberCount > 1 ? ' each' : ''} to finish</span>
+                <span class="tabular">Group needs {formatAmount(item.neededPerDay, item.component.unit)}/day</span>
               </span>
             {/if}
           </li>

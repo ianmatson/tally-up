@@ -7,6 +7,7 @@ Don't stop at a jsdom harness: you can run the real app without Google credentia
 1. `npm run db:migrate:local` (once, or after new migrations)
 2. `npm run dev` (in the background, on http://localhost:5173)
 3. `npm run dev:seed` creates a "Dev crew" group with 4 members, a 3-activity goal and entries, and prints a sign-in link
+   `npm run dev:seed -- large|solo|finished` adds groups at the edges: 30 members with 20 activities, one member, and an ended goal. Check layout changes against these too.
 4. Open `http://localhost:5173/auth/dev?as=alice&next=/g/<groupId>/admin`. `alice` is the admin. `bob`, `cara` and `dan` are members, and any other handle creates a new user.
 
 See "Dev login and sample data" in README.md for resetting the database.
