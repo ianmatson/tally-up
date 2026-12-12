@@ -4,6 +4,7 @@
   import { formatAmount } from '$shared/units'
   import { formatPercent, memberLabel } from '$lib/format'
   import { memberColors } from '$lib/member-colors'
+  import { expand, resize } from '$lib/motion'
   import type { GoalProgress, MemberScore } from '$lib/progress'
   import { cn } from '$lib/utils'
 
@@ -23,6 +24,7 @@
   let search = $state('')
   let width = $state(0)
   let left = $state(0)
+  let table = $state<HTMLElement>()
 
   const finished = $derived(progress.phase === 'finished')
   const members = $derived(new Map(group.members.map((m) => [m.id, m])))
@@ -50,8 +52,10 @@
   const shown = (r: number | null) => (r === null ? '–' : r > MAX_SHOWN ? '999%+' : formatPercent(r))
 
   function toggle() {
-    expanded = !expanded
-    search = ''
+    resize(table, () => {
+      expanded = !expanded
+      search = ''
+    })
   }
 </script>
 
@@ -86,13 +90,15 @@
   </p>
 
   {#if many && expanded}
-    <input
-      type="search" placeholder="Find a member" aria-label="Find a member" bind:value={search}
-      class="mt-3 w-full rounded-full bg-secondary px-4 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
-    />
+    <div class="pt-3" transition:expand>
+      <input
+        type="search" placeholder="Find a member" aria-label="Find a member" bind:value={search}
+        class="w-full rounded-full bg-secondary px-4 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+      />
+    </div>
   {/if}
 
-  <div class="relative mt-3">
+  <div class="relative mt-3" bind:this={table}>
     <div
       class={cn('overflow-x-auto overscroll-x-contain', expanded && 'max-h-96 overflow-y-auto')}
       bind:clientWidth={width}

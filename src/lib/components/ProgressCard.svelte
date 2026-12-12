@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChevronDownIcon from '@lucide/svelte/icons/chevron-down'
   import CrownIcon from '@lucide/svelte/icons/crown'
   import type { Snippet } from 'svelte'
   import type { GoalDetail, GroupDetail } from '$shared/api'
@@ -8,11 +9,15 @@
   import { crownStatus, currentStandings, type Standing } from '$lib/crowns'
   import { dayWord, formatCountdown, formatNumber, formatNumberDown, formatPercent, formatShare, memberLabel, roundDays } from '$lib/format'
   import { memberColors, OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
-  import { dailyContributionTarget, loggedByMember, type PersonalScope, personalGoals, sharedPeriodLabel } from '$lib/personal-goals'
+  import { expand } from '$lib/motion'
+  import { dailyContributionTarget, loggedByMember, type PersonalGoal, type PersonalScope, personalGoals, sharedPeriodLabel } from '$lib/personal-goals'
   import { componentShares, creditEntries, type GoalProgress, memberScores } from '$lib/progress'
+  import { prioritize } from '$lib/scorecard'
   import { cn } from '$lib/utils'
 
   const SCOPE_KEY = 'tally-up:personal-goal-scope'
+  /** Longer lists fold everything past this many activities behind a toggle, most outstanding first. */
+  const SHOWN = 5
 
   let { group, goal, progress, userId, now, crownsCloseIn }: {
     group: GroupDetail
@@ -32,6 +37,7 @@
   }
 
   let scope = $state<PersonalScope>(readScope())
+  let all = $state(false)
   $effect(() => {
     try {
       localStorage.setItem(SCOPE_KEY, scope)
@@ -44,7 +50,9 @@
 
   const membersById = $derived(new Map(group.members.map((m) => [m.id, m])))
   const nameOf = (id: string) => memberLabel(membersById, id, userId)
-  const targets = $derived(personalGoals(group, goal, userId, now, scope))
+  const targets = $derived(prioritize(personalGoals(group, goal, userId, now, scope), scope === 'goal'))
+  const head = $derived(targets.slice(0, SHOWN))
+  const tail = $derived(targets.slice(SHOWN))
   const sharedPeriod = $derived(sharedPeriodLabel(goal.components))
   const scopeOptions = $derived<{ value: PersonalScope; label: string }[]>([
     { value: 'period', label: sharedPeriod ? sharedPeriod[0].toUpperCase() + sharedPeriod.slice(1) : 'This period' },
@@ -142,6 +150,33 @@
   </p>
 {/snippet}
 
+{#snippet activity(target: PersonalGoal)}
+  {@const component = target.component}
+  {@const groupItem = groupProgress.get(component.id)!}
+  {@const format = (n: number) => formatAmount(n, component.unit)}
+  {#snippet activityFooter()}
+    {#if scope === 'period' && groupItem.fraction >= 1}
+      <p class="text-xs text-muted-foreground">Group target reached</p>
+    {:else if scope === 'period'}
+      {@render crownLine(standings.byComponent.get(component.id) ?? [], crownFormat(component.id), target.period, target.msLeft)}
+    {:else}
+      {@render groupLine(
+        `Group ${formatNumberDown(groupItem.total)} / ${format(component.target)}`,
+        groupItem.total >= component.target ? 'Target reached' : `${format(Math.abs(groupItem.aheadBy))} ${groupItem.aheadBy >= 0 ? 'ahead of' : 'behind'} pace`,
+      )}
+    {/if}
+  {/snippet}
+  {@render row(
+    component.name,
+    scope === 'period' && !sharedPeriod ? target.period : null,
+    formatNumberDown(target.logged),
+    format(target.target),
+    target.logged / target.target,
+    standingsFor((id) => logged.get(component.id)?.get(id) ?? 0, target.target, format),
+    activityFooter,
+  )}
+{/snippet}
+
 <section class="rise-in rounded-card bg-card p-4 [animation-delay:60ms] sm:p-5" aria-labelledby="your-progress-heading">
   <div class="flex items-center justify-between gap-3">
     <h2 id="your-progress-heading" class="font-semibold tracking-tight">Your progress</h2>
@@ -184,33 +219,24 @@
       )}
     {/if}
 
-    {#each targets as target (target.component.id)}
-      {@const component = target.component}
-      {@const groupItem = groupProgress.get(component.id)!}
-      {@const format = (n: number) => formatAmount(n, component.unit)}
-      {#snippet activityFooter()}
-        {#if scope === 'period' && groupItem.fraction >= 1}
-          <p class="text-xs text-muted-foreground">Group target reached</p>
-        {:else if scope === 'period'}
-          {@render crownLine(standings.byComponent.get(component.id) ?? [], crownFormat(component.id), target.period, target.msLeft)}
-        {:else}
-          {@render groupLine(
-            `Group ${formatNumberDown(groupItem.total)} / ${format(component.target)}`,
-            groupItem.total >= component.target ? 'Target reached' : `${format(Math.abs(groupItem.aheadBy))} ${groupItem.aheadBy >= 0 ? 'ahead of' : 'behind'} pace`,
-          )}
-        {/if}
-      {/snippet}
-      {@render row(
-        component.name,
-        scope === 'period' && !sharedPeriod ? target.period : null,
-        formatNumberDown(target.logged),
-        format(target.target),
-        target.logged / target.target,
-        standingsFor((id) => logged.get(component.id)?.get(id) ?? 0, target.target, format),
-        activityFooter,
-      )}
-    {/each}
+    {#each head as target (target.component.id)}{@render activity(target)}{/each}
   </ul>
+  {#if all && tail.length}
+    <ul class="divide-y border-t" transition:expand>
+      {#each tail as target (target.component.id)}{@render activity(target)}{/each}
+    </ul>
+  {/if}
+  {#if tail.length}
+    <button
+      type="button"
+      class="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between rounded-xl px-2 py-2 text-sm font-medium transition-colors hover:bg-accent"
+      aria-expanded={all}
+      onclick={() => (all = !all)}
+    >
+      <span>{all ? 'Show fewer' : `Show all ${targets.length} activities`}</span>
+      <ChevronDownIcon class={cn('size-4 text-muted-foreground transition-transform duration-200', all && 'rotate-180')} />
+    </button>
+  {/if}
 
   {#if scope === 'period' && targets.length === 0}
     <p class="pt-3 pb-1 text-sm text-muted-foreground">The group has hit every activity target.</p>

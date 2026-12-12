@@ -2,9 +2,10 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import XIcon from '@lucide/svelte/icons/x'
   import type { Entry, GoalDetail, GroupDetail, User } from '$shared/api'
-  import { daysBetween } from '$shared/dates'
+  import { addDays, daysBetween, msUntil } from '$shared/dates'
   import FeedList from '$lib/components/FeedList.svelte'
   import GoalProgressCard from '$lib/components/GoalProgressCard.svelte'
+  import ProgressCard from '$lib/components/ProgressCard.svelte'
   import ChallengeRecap from '$lib/components/ChallengeRecap.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
   import UserAvatar from '$lib/components/UserAvatar.svelte'
@@ -12,6 +13,7 @@
   import { formatDateRange, formatDays, formatMembers, formatOrdinal } from '$lib/format'
   import { greeting } from '$lib/greeting'
   import { install } from '$lib/install.svelte'
+  import { personalGoals } from '$lib/personal-goals'
   import { creditEntries, goalProgress, memberScores, rankBy } from '$lib/progress'
   import { stickyColumn } from '$lib/sticky'
 
@@ -29,6 +31,8 @@
 
   const progress = $derived(goal ? goalProgress(goal, group.timezone, now) : null)
   const recap = $derived(goal?.archived || progress?.phase === 'finished' || progress?.complete)
+  // The overall view lists every activity whenever personal progress applies (active goal, member), so it gates the card.
+  const showProgress = $derived(!!goal && !recap && personalGoals(group, goal, user.id, now, 'goal').length > 0)
   const daysToStart = $derived(goal && progress ? daysBetween(progress.today, goal.startDate) : 0)
   const position = $derived.by(() => {
     if (!goal || !progress || progress.phase === 'upcoming') return null
@@ -122,7 +126,10 @@
         {#if recap}
           <ChallengeRecap {group} {goal} {progress} />
         {/if}
-        <GoalProgressCard {goal} {progress} {daysToStart} breakdown={!recap} />
+        <GoalProgressCard {goal} {progress} {daysToStart} breakdown={!recap && !showProgress} />
+        {#if showProgress}
+          <ProgressCard {group} {goal} {progress} userId={user.id} {now} crownsCloseIn={msUntil(addDays(progress.today, 1), group.timezone, now)} />
+        {/if}
       </div>
 
       <section class="flex flex-col gap-3 pt-3 lg:pt-0" aria-labelledby="activity-heading">
