@@ -5,6 +5,7 @@
   import { LIMITS } from '$shared/limits'
   import { api } from '$lib/api'
   import AppHeader from '$lib/components/AppHeader.svelte'
+  import AppShell from '$lib/components/AppShell.svelte'
   import LoadError from '$lib/components/LoadError.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
   import { Badge } from '$lib/components/ui/badge'
@@ -52,6 +53,7 @@
   }
 </script>
 
+<AppShell>
 <AppHeader {user} />
 
 <main class="mx-auto flex max-w-xl flex-col gap-6 px-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6">
@@ -100,3 +102,4 @@
     </form>
   </section>
 </main>
+</AppShell>

@@ -9,6 +9,7 @@
   import EntryThreadDrawer from '$lib/components/EntryThreadDrawer.svelte'
   import MembersDrawer from '$lib/components/MembersDrawer.svelte'
   import AppHeader from '$lib/components/AppHeader.svelte'
+  import AppShell from '$lib/components/AppShell.svelte'
   import BottomNav from '$lib/components/BottomNav.svelte'
   import { isNotFound } from '$lib/api'
   import LoadError from '$lib/components/LoadError.svelte'
@@ -136,6 +137,7 @@
     <LoadError message="Could not load this group." onRetry={() => group.refetch()} />
   </main>
 {:else}
+  <AppShell>
   <AppHeader {user} currentGroup={group.data ?? null} />
 
   <!-- Clip sideways so a page dragged by a swipe never widens the viewport. -->
@@ -176,7 +178,10 @@
     </main>
   </div>
 
-  <BottomNav items={navItems} active={tab} {canLog} onLog={() => openLog()} />
+  {#snippet overlay()}
+    <BottomNav items={navItems} active={tab} {canLog} onLog={() => openLog()} />
+  {/snippet}
+  </AppShell>
 
   {#if currentGoal.data}
     <EntryDrawer bind:open={drawerOpen} goal={currentGoal.data} {today} entry={editingEntry} userId={user.id} />

@@ -3,6 +3,7 @@
   import { todayIn } from '$shared/dates'
   import ActivityItem from '$lib/components/ActivityItem.svelte'
   import { formatDayLabel } from '$lib/format'
+  import { pageScroller } from '$lib/page-scroll'
 
   const PAGE_SIZE = 20
   const PRELOAD_MARGIN = '600px'
@@ -38,7 +39,7 @@
       ([entry]) => {
         if (entry.isIntersecting) limit += PAGE_SIZE
       },
-      { rootMargin: PRELOAD_MARGIN },
+      { root: pageScroller(), rootMargin: PRELOAD_MARGIN },
     )
     observer.observe(sentinel)
     return () => observer.disconnect()

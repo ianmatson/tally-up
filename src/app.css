@@ -137,6 +137,18 @@
 	body {
 		@apply bg-background text-foreground;
 	}
+	/* Set while an AppShell is mounted: the shell scrolls, the document does not. */
+	html.app-shell,
+	html.app-shell body {
+		height: 100%;
+		overflow: hidden;
+	}
+	/* iOS only, where a still document otherwise rubber-bands as a whole. Android keeps pull-to-refresh. */
+	@supports (-webkit-touch-callout: none) {
+		html.app-shell {
+			overscroll-behavior: none;
+		}
+	}
 	button,
 	a {
 		touch-action: manipulation;

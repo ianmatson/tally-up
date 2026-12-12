@@ -11,9 +11,10 @@
   const activeIndex = $derived(slots.findIndex((slot) => slot?.id === active))
 </script>
 
-<nav class="fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]" aria-label="Group sections">
+<!-- Rendered in the app shell's overlay. Only the pill takes touches, so the page scrolls and its scrollbar works beside it. -->
+<nav class="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]" aria-label="Group sections">
   <div
-    class="relative mx-auto grid h-14 max-w-md items-center rounded-full bg-gradient-to-b from-nav/55 to-nav/80 p-1.5 backdrop-blur-md backdrop-saturate-[1.8] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-1px_0_rgb(0_0_0/0.05),0_10px_30px_rgb(0_0_0/0.14)] ring-1 ring-black/5 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_10px_30px_rgb(0_0_0/0.55)] dark:ring-white/10"
+    class="pointer-events-auto relative mx-auto grid h-14 max-w-md items-center rounded-full bg-gradient-to-b from-nav/55 to-nav/80 p-1.5 backdrop-blur-md backdrop-saturate-[1.8] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-1px_0_rgb(0_0_0/0.05),0_10px_30px_rgb(0_0_0/0.14)] ring-1 ring-black/5 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_10px_30px_rgb(0_0_0/0.55)] dark:ring-white/10"
     style="grid-template-columns: repeat({slots.length}, minmax(0, 1fr))"
   >
     {#if activeIndex >= 0}
