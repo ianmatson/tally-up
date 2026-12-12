@@ -1,20 +1,33 @@
+import { tick } from 'svelte'
+import { pageScroller, pageScrollTop, scrollPageTo } from './page-scroll'
+
 class Router {
   url = $state(new URL(window.location.href))
 }
 
 export const router = new Router()
 
+/** Where each history entry was scrolled to. The browser only restores the document's scroll, not the app shell's. */
+const positions = new Map<number, number>()
+let entry: number = history.state?.entry ?? 0
+
 export function navigate(to: string, { replace = false } = {}) {
-  history[replace ? 'replaceState' : 'pushState'](null, '', to)
+  positions.set(entry, pageScrollTop())
+  if (!replace) entry = Math.random()
+  history[replace ? 'replaceState' : 'pushState']({ entry }, '', to)
   router.url = new URL(window.location.href)
   const anchor = window.location.hash && document.getElementById(window.location.hash.slice(1))
-  if (!anchor) return window.scrollTo(0, 0)
+  if (!anchor) return scrollPageTo(0)
   anchor.scrollIntoView({ behavior: 'smooth' })
   anchor.focus({ preventScroll: true })
 }
 
-window.addEventListener('popstate', () => {
+window.addEventListener('popstate', async () => {
+  positions.set(entry, pageScrollTop())
+  entry = history.state?.entry ?? 0
   router.url = new URL(window.location.href)
+  await tick()
+  if (pageScroller()) scrollPageTo(positions.get(entry) ?? 0)
 })
 
 document.addEventListener('click', (event) => {

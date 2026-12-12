@@ -9,6 +9,7 @@
   import { api } from '$lib/api'
   import { ACCENTS, accent } from '$lib/accent.svelte'
   import AppHeader from '$lib/components/AppHeader.svelte'
+  import AppShell from '$lib/components/AppShell.svelte'
   import InstallGuide from '$lib/components/InstallGuide.svelte'
   import { isStandalone, platform } from '$lib/install.svelte'
   import LoadError from '$lib/components/LoadError.svelte'
@@ -130,6 +131,7 @@
   }))
 </script>
 
+<AppShell>
 <AppHeader {user} />
 
 <main class="mx-auto flex max-w-xl flex-col gap-3 px-4 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6">
@@ -273,6 +275,7 @@
     </div>
   </section>
 </main>
+</AppShell>
 
 <ConfirmDialog
   bind:open={confirmDelete}
