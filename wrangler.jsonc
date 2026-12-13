@@ -10,6 +10,7 @@
   },
   "routes": [{ "pattern": "tally.ianm.app", "custom_domain": true }],
   "workers_dev": true,
+  "ai": { "binding": "AI", "remote": true },
   "d1_databases": [
     {
       "binding": "DB",

@@ -21,6 +21,7 @@
   import * as Card from '$lib/components/ui/card'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
+  import { Switch } from '$lib/components/ui/switch'
   import { formatMembers } from '$lib/format'
   import { allGoalsKey, goalQuery, groupQuery, groupsQuery } from '$lib/queries'
   import { navigate } from '$lib/router.svelte'
@@ -39,6 +40,7 @@
   let groupName = $state(untrack(() => group.name))
   let memberToRemove = $state<Member | null>(null)
   let confirmResetInvite = $state(false)
+  let confirmClearMemory = $state(false)
 
   const refreshGroup = () => queryClient.invalidateQueries({ queryKey: groupQuery(group.id).queryKey })
 
@@ -95,6 +97,25 @@
       queryClient.invalidateQueries({ queryKey: allGoalsKey })
       toast.success('Member removed')
     },
+  }))
+
+  const setCommissioner = createMutation(() => ({
+    mutationFn: (enabled: boolean) => api(`/groups/${group.id}/commissioner`, { method: 'PUT', body: { enabled } }),
+    onMutate: (enabled) => {
+      const { queryKey } = groupQuery(group.id)
+      queryClient.setQueryData(queryKey, (data) => data && { ...data, commissionerEnabled: enabled })
+      return { queryKey }
+    },
+    onError: (_error, enabled, context) => {
+      if (context) queryClient.setQueryData(context.queryKey, (data) => data && { ...data, commissionerEnabled: !enabled })
+    },
+    onSuccess: (_, enabled) => toast.success(enabled ? 'Commissioner turned on' : 'Commissioner turned off'),
+    onSettled: (_data, _error, _enabled, context) => context && queryClient.invalidateQueries({ queryKey: context.queryKey }),
+  }))
+
+  const clearMemory = createMutation(() => ({
+    mutationFn: () => api(`/groups/${group.id}/commissioner/memory`, { method: 'DELETE' }),
+    onSuccess: () => toast.success('Commissioner memory cleared'),
   }))
 
   const FEEDBACK_MS = 2000
@@ -233,6 +254,39 @@
     </Card.Content>
   </Card.Root>
 
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>Commissioner</Card.Title>
+      <Card.Description>An AI that answers in comment threads when a member tags it.</Card.Description>
+    </Card.Header>
+    <Card.Content class="flex flex-col gap-4">
+      <label class="flex items-start justify-between gap-4">
+        <span>
+          <span class="block text-sm font-medium">Let members tag @Commissioner</span>
+          <span class="block text-xs text-muted-foreground">@commish works too.</span>
+        </span>
+        <Switch
+          class="mt-0.5"
+          checked={!!group.commissionerEnabled}
+          disabled={setCommissioner.isPending}
+          aria-describedby="commissioner-disclosure"
+          onCheckedChange={(on) => setCommissioner.mutate(on)}
+        />
+      </label>
+      <p id="commissioner-disclosure" class="text-xs text-muted-foreground">
+        Each tag shares members' display names, workout records, group comments and reactions with AI through Cloudflare and OpenAI. The
+        Commissioner also keeps a memory of this group and its goals.
+      </p>
+      {#if group.commissionerEnabled}
+        <div class="flex items-center justify-between gap-3 border-t pt-4">
+          <span class="text-xs text-muted-foreground">Make it forget what it remembers about this group and its goals.</span>
+          <Button variant="outline" size="sm" class="shrink-0" disabled={clearMemory.isPending} onclick={() => (confirmClearMemory = true)}>
+            Clear memory
+          </Button>
+        </div>
+      {/if}
+    </Card.Content>
+  </Card.Root>
 </div>
 
 <ConfirmDialog
@@ -249,4 +303,12 @@
   description="The current link stops working. Current members stay in the group."
   confirmLabel="Create new link"
   onConfirm={() => resetInvite.mutate()}
+/>
+
+<ConfirmDialog
+  bind:open={confirmClearMemory}
+  title="Clear the Commissioner's memory?"
+  description="It forgets what it remembers about this group and its goals. Replies it already posted stay. You cannot undo this."
+  confirmLabel="Clear memory"
+  onConfirm={() => clearMemory.mutate()}
 />

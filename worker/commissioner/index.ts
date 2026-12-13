@@ -1,0 +1,57 @@
+import { BudgetExceeded, type Scope } from './budget'
+import { cloudflareModel, investigate, type Mention, type Model } from './agent'
+
+export async function configure(db: D1Database, id: string, enabled: boolean, reset = false) {
+  if (enabled && !reset) {
+    await db.prepare('INSERT OR IGNORE INTO commissioner_groups (group_id,session) VALUES (?,?)').bind(id, crypto.randomUUID()).run()
+    return
+  }
+  await db.batch([
+    reset ? db.prepare('UPDATE commissioner_groups SET session=? WHERE group_id=?').bind(crypto.randomUUID(), id)
+      : db.prepare('DELETE FROM commissioner_groups WHERE group_id=?').bind(id),
+    db.prepare(`UPDATE commissioner_replies SET group_note=NULL,goal_note=NULL,
+      status=CASE WHEN status='pending' THEN 'unavailable' ELSE status END WHERE group_id=?`).bind(id),
+  ])
+}
+
+export async function startMention(db: D1Database, commentId: string, scope: Scope) {
+  const id = crypto.randomUUID()
+  const result = await db.prepare(`INSERT OR IGNORE INTO commissioner_replies (id,comment_id,group_id,goal_id,session,status,created_at)
+    SELECT ?,c.id,g.group_id,g.id,b.session,'pending',? FROM comments c
+    JOIN entries e ON e.id=c.entry_id JOIN goals g ON g.id=e.goal_id
+    JOIN commissioner_groups b ON b.group_id=g.group_id
+    WHERE c.id=? AND c.user_id=? AND g.group_id=? AND g.id=? AND b.session=?`)
+    .bind(id, Date.now(), commentId, scope.actor, scope.groupId, scope.goalId, scope.session).run()
+  return result.meta.changes ? id : null
+}
+
+// Local browser smoke tests exercise the real tool and publication paths without
+// a remote model. Use the separate read-only CLI for actual wording experiments.
+const fixture: Model = async (request, round) => {
+  const usage = { input_tokens: 0, output_tokens: 0 }
+  if (!round) return { status: 'completed', usage, output: [
+    { type: 'function_call', name: 'get_goal_progress', arguments: '{}', call_id: 'progress' },
+  ] }
+  const { percent } = JSON.parse(String(request.input.at(-1)?.output))
+  const text = JSON.stringify({ takes: [`[Local simulation] The group has completed ${percent}% of the goal.`], pick: 1, groupNote: null, goalNote: null })
+  return { status: 'completed', usage, output: [{ type: 'message', content: [{ type: 'output_text', text }] }] }
+}
+
+export async function answerMention(env: Env, scope: Scope, id: string, mention: Mention, model?: Model) {
+  try {
+    const signal = AbortSignal.timeout(24_000)
+    const provider = import.meta.env.DEV && !import.meta.env.COMMISSIONER_LIVE ? fixture : cloudflareModel(env, scope, id, signal)
+    const draft = await investigate(env.DB, scope, mention, model ?? provider)
+    if (signal.aborted) throw new Error('Timeout')
+    await env.DB.prepare(`UPDATE commissioner_replies SET body=?,group_note=?,goal_note=?,created_at=?,status='answered'
+      WHERE id=? AND status='pending' AND EXISTS (
+        SELECT 1 FROM commissioner_groups b JOIN memberships m ON b.group_id=m.group_id
+        WHERE b.group_id=? AND b.session=? AND m.user_id=?)`)
+      .bind(draft.reply, draft.groupNote, draft.goalNote, Date.now(), id, scope.groupId, scope.session, scope.actor).run()
+  } catch (err) {
+    const limited = err instanceof BudgetExceeded || (err instanceof Error && /\b429\b/.test(err.message))
+    if (!limited) console.warn('Commissioner reply unavailable', id, err instanceof Error ? err.name : 'unknown')
+    await env.DB.prepare("UPDATE commissioner_replies SET status=? WHERE id=? AND status='pending'")
+      .bind(limited ? 'limited' : 'unavailable', id).run()
+  }
+}

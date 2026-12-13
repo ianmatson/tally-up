@@ -1,17 +1,32 @@
 <script lang="ts">
   import ArrowUpIcon from '@lucide/svelte/icons/arrow-up'
+  import BotIcon from '@lucide/svelte/icons/bot'
   import PencilIcon from '@lucide/svelte/icons/pencil'
   import Trash2Icon from '@lucide/svelte/icons/trash-2'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import type { Comment, Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import { LIMITS } from '$shared/limits'
+  import { mentionsCommissioner } from '$shared/social'
   import { api } from '$lib/api'
+  import {
+    COMMISSIONER_NAME,
+    COMMISSIONER_TAG,
+    POLL_INTERVAL_MS,
+    POLL_TIMEOUT_MS,
+    commissionerNote,
+    insertTag,
+    isCommissioner,
+    pendingCommentIds,
+    withoutComment,
+  } from '$lib/commissioner'
   import { activityLines, formatDateTime, formatWhen, memberLabel } from '$lib/format'
   import { describeActivity } from '$shared/units'
   import { goalQuery } from '$lib/queries'
+  import { cn } from '$lib/utils'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
+  import AiBadge from './AiBadge.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import DrawerCloseButton from './DrawerCloseButton.svelte'
   import ReactionBar from './ReactionBar.svelte'
@@ -34,7 +49,7 @@
   const canEdit = $derived(!!entry && !goal.archived && (entry.userId === user.id || group.isAdmin))
 
   let draft = $state('')
-  let commentToDelete = $state<{ entryId: string; commentId: string } | null>(null)
+  let commentToDelete = $state<{ entryId: string; commentId: string; kind: 'comment' | 'reply' | 'tagged' } | null>(null)
   let composer = $state<HTMLTextAreaElement | null>(null)
   let scroller = $state<HTMLDivElement | null>(null)
 
@@ -60,16 +75,74 @@
     mutationFn: ({ entryId, body }: { entryId: string; body: string }) =>
       api<Comment>(`/entries/${entryId}/comments`, { method: 'POST', body: { body } }),
     onSuccess: (comment, { entryId, body }) => {
+      commentsEdited++
       updateComments(entryId, (comments) => [...comments, comment])
       if (draft.trim() === body) draft = ''
-      tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }))
+      scrollToEnd()
     },
   }))
 
   const remove = createMutation(() => ({
     mutationFn: ({ commentId }: { entryId: string; commentId: string }) => api(`/comments/${commentId}`, { method: 'DELETE' }),
-    onSuccess: (_result, { entryId, commentId }) => updateComments(entryId, (comments) => comments.filter((c) => c.id !== commentId)),
+    onSuccess: (_result, { entryId, commentId }) => {
+      commentsEdited++
+      updateComments(entryId, (comments) => withoutComment(comments, commentId))
+    },
   }))
+
+  // Bumped by every local change to the thread, so a poll that started before it cannot undo it.
+  let commentsEdited = 0
+  let replyTimedOut = $state(false)
+  const awaitingReply = $derived.by(() => {
+    const waiting = open && entry ? pendingCommentIds(entry.comments) : []
+    return waiting.length ? `${entry!.id}:${waiting}` : ''
+  })
+
+  $effect(() => {
+    if (!awaitingReply) return
+    const entryId = awaitingReply.slice(0, awaitingReply.indexOf(':'))
+    let stopped = false
+    let fetching = false
+    replyTimedOut = false
+
+    async function poll() {
+      if (fetching || document.hidden) return
+      fetching = true
+      const edited = commentsEdited
+      const comments = await api<Comment[]>(`/entries/${entryId}/comments`).catch(() => null)
+      fetching = false
+      if (stopped || !comments || edited !== commentsEdited || post.isPending || remove.isPending) return
+      const known = new Set(untrack(() => entry)?.comments.map((c) => c.id))
+      updateComments(entryId, () => comments)
+      if (comments.some((c) => isCommissioner(c) && !known.has(c.id))) scrollToEnd()
+    }
+
+    const interval = setInterval(poll, POLL_INTERVAL_MS)
+    const timeout = setTimeout(() => {
+      clearInterval(interval)
+      stopped = true
+      replyTimedOut = true
+    }, POLL_TIMEOUT_MS)
+    return () => {
+      stopped = true
+      clearInterval(interval)
+      clearTimeout(timeout)
+    }
+  })
+
+  const scrollToEnd = () => tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }))
+
+  const tagged = $derived(mentionsCommissioner(draft))
+
+  async function tagCommissioner() {
+    const start = composer?.selectionStart ?? draft.length
+    const result = insertTag(draft, start, composer?.selectionEnd ?? start, LIMITS.comment)
+    if (!result) return
+    draft = result.text
+    await tick()
+    composer?.focus()
+    composer?.setSelectionRange(result.caret, result.caret)
+  }
 
   const authorName = (id: string) => memberLabel(membersById, id, user.id)
 
@@ -124,23 +197,45 @@
               <p class="text-sm text-muted-foreground">No comments yet. Say something nice.</p>
             {/if}
             {#each entry.comments as comment (comment.id)}
-              {@const author = membersById.get(comment.userId)}
+              {@const author = comment.userId === null ? undefined : membersById.get(comment.userId)}
+              {@const note = commissionerNote(comment, entry.comments, replyTimedOut)}
               <div class="group flex gap-2.5">
-                <UserAvatar name={author?.name ?? '?'} avatarUrl={author?.avatarUrl ?? null} size="sm" tone={comment.userId === user.id ? 'highlight' : 'muted'} />
+                {#if isCommissioner(comment)}
+                  <span class="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground" aria-hidden="true">
+                    <BotIcon class="size-3.5" />
+                  </span>
+                {:else}
+                  <UserAvatar name={author?.name ?? '?'} avatarUrl={author?.avatarUrl ?? null} size="sm" tone={comment.userId === user.id ? 'highlight' : 'muted'} />
+                {/if}
                 <div class="min-w-0 flex-1">
                   <div class="flex items-baseline gap-2 text-xs">
-                    <span class="font-medium">{authorName(comment.userId)}</span>
+                    {#if comment.userId === null}
+                      <span class="flex items-baseline gap-1 font-medium">{COMMISSIONER_NAME} <AiBadge /></span>
+                    {:else}
+                      <span class="font-medium">{authorName(comment.userId)}</span>
+                    {/if}
                     <span class="text-muted-foreground">{formatWhen(comment.createdAt, now)}</span>
                   </div>
                   <p class="text-sm break-words whitespace-pre-line">{comment.body}</p>
+                  {#if note}
+                    <p class="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+                      <BotIcon class={cn('size-3.5 shrink-0', comment.commissionerStatus === 'pending' && !replyTimedOut && 'animate-pulse')} />
+                      {note}
+                    </p>
+                  {/if}
                 </div>
                 {#if comment.userId === user.id || group.isAdmin}
                   <button
                     type="button"
                     class="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground/60 transition-colors hover:bg-secondary hover:text-destructive"
-                    aria-label="Delete comment"
+                    aria-label={isCommissioner(comment) ? `Delete ${COMMISSIONER_NAME} reply` : 'Delete comment'}
                     disabled={remove.isPending}
-                    onclick={() => (commentToDelete = { entryId: entry.id, commentId: comment.id })}
+                    onclick={() =>
+                      (commentToDelete = {
+                        entryId: entry.id,
+                        commentId: comment.id,
+                        kind: isCommissioner(comment) ? 'reply' : entry.comments.some((c) => c.replyTo === comment.id) ? 'tagged' : 'comment',
+                      })}
                   >
                     <Trash2Icon class="size-3.5" />
                   </button>
@@ -150,20 +245,41 @@
           </section>
         </div>
 
-        <form class="flex items-end gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onsubmit={submit}>
-          <textarea
-            bind:this={composer}
-            bind:value={draft}
-            rows="1"
-            maxlength={LIMITS.comment}
-            placeholder="Add a comment"
-            aria-label="Add a comment"
-            class="field-sizing-content max-h-32 min-h-10 flex-1 resize-none rounded-[20px] bg-secondary px-4 py-2 outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-            onkeydown={onComposerKeydown}
-          ></textarea>
-          <Button type="submit" size="icon" class="size-10 shrink-0 rounded-full" aria-label="Send comment" disabled={!draft.trim() || post.isPending}>
-            <ArrowUpIcon class="size-5" />
-          </Button>
+        <form class="flex flex-col gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onsubmit={submit}>
+          {#if group.commissionerEnabled}
+            {#if tagged}
+              <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <BotIcon class="size-3.5 shrink-0" />
+                {COMMISSIONER_NAME} is AI. It reads this group's workouts and comments to reply.
+              </p>
+            {:else}
+              <button
+                type="button"
+                class="flex h-7 w-fit items-center gap-1 rounded-full bg-secondary px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60"
+                aria-label="Tag {COMMISSIONER_NAME}, the group's AI"
+                disabled={draft.length + COMMISSIONER_TAG.length + 2 > LIMITS.comment}
+                onclick={tagCommissioner}
+              >
+                <BotIcon class="size-3.5" />
+                {COMMISSIONER_TAG}
+              </button>
+            {/if}
+          {/if}
+          <div class="flex items-end gap-2">
+            <textarea
+              bind:this={composer}
+              bind:value={draft}
+              rows="1"
+              maxlength={LIMITS.comment}
+              placeholder="Add a comment"
+              aria-label="Add a comment"
+              class="field-sizing-content max-h-32 min-h-10 flex-1 resize-none rounded-[20px] bg-secondary px-4 py-2 outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+              onkeydown={onComposerKeydown}
+            ></textarea>
+            <Button type="submit" size="icon" class="size-10 shrink-0 rounded-full" aria-label="Send comment" disabled={!draft.trim() || post.isPending}>
+              <ArrowUpIcon class="size-5" />
+            </Button>
+          </div>
         </form>
       </div>
     {/if}
@@ -172,8 +288,10 @@
 
 <ConfirmDialog
   bind:open={() => commentToDelete !== null, (open) => !open && (commentToDelete = null)}
-  title="Delete this comment?"
-  description="Everyone in the group stops seeing it. You cannot undo this."
-  confirmLabel="Delete comment"
+  title={commentToDelete?.kind === 'reply' ? `Delete this ${COMMISSIONER_NAME} reply?` : 'Delete this comment?'}
+  description={commentToDelete?.kind === 'tagged'
+    ? `Everyone in the group stops seeing it and the ${COMMISSIONER_NAME} reply to it. You cannot undo this.`
+    : 'Everyone in the group stops seeing it. You cannot undo this.'}
+  confirmLabel={commentToDelete?.kind === 'reply' ? 'Delete reply' : 'Delete comment'}
   onConfirm={() => commentToDelete && remove.mutate(commentToDelete)}
 />
