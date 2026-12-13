@@ -23,7 +23,9 @@ import type {
 import { todayIn } from '../shared/dates'
 import { firstName } from '../shared/format'
 import { type ActivityLine, describeActivity } from '../shared/units'
-import { normalizeReaction } from '../shared/social'
+import { answerMention, configure, startMention } from './commissioner'
+import { COMMENTS_SQL, threads, type CommentRow } from './commissioner/comments'
+import { mentionsCommissioner, normalizeReaction } from '../shared/social'
 import { type AppEnv, currentUser } from './auth'
 import { notifyUsers, type PushPayload } from './notifications'
 import { CLEAR_AMOUNTS_SQL, DELETE_EMPTY_ENTRIES_SQL, ENTRY_ACTIVITY_SQL, GOAL_COMPONENT_COUNT_SQL, INSERT_AMOUNTS_SQL } from './entries'
@@ -45,7 +47,7 @@ import {
 } from './validate'
 
 type Role = 'member' | 'admin'
-type GroupRow = { id: string; name: string; owner_id: string; role: Role; timezone: string; invite_code: string; achievements_enabled: number }
+type GroupRow = { id: string; name: string; owner_id: string; role: Role; timezone: string; invite_code: string; achievements_enabled: number; commissioner_enabled: number }
 type GoalRow = { id: string; group_id: string; name: string; start_date: string; end_date: string; archived_at: number | null }
 type GoalAccessRow = GoalRow & { role: Role; timezone: string }
 
@@ -53,6 +55,7 @@ const INVITE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
 const INVITE_LENGTH = 10
 
 const MEMBER_GROUP_SQL = `SELECT g.id, g.name, g.owner_id, m.role, g.timezone, g.invite_code,
+  EXISTS (SELECT 1 FROM commissioner_groups WHERE group_id = g.id) AS commissioner_enabled,
   EXISTS (SELECT 1 FROM achievement_groups WHERE group_id = g.id) AS achievements_enabled FROM groups g
   JOIN memberships m ON m.group_id = g.id AND m.user_id = ?
   WHERE g.id = ?`
@@ -224,6 +227,7 @@ api.get('/groups/:groupId', async (c) => {
       isAdmin: m.isAdmin === 1,
       selectedTitle: group.achievements_enabled === 1 ? (titles.results as EarnedTitle[]).find((t) => t.userId === m.id)?.titleId ?? null : null,
     })),
+    commissionerEnabled: group.commissioner_enabled === 1,
     achievementsEnabled: group.achievements_enabled === 1,
     earnedTitles: group.achievements_enabled === 1 ? titles.results as EarnedTitle[] : [],
     goals: (goals.results as GoalRow[]).map(toGoalSummary),
@@ -235,6 +239,20 @@ api.patch('/groups/:groupId', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
   const name = parseName(await c.req.json())
   await c.env.DB.prepare('UPDATE groups SET name = ? WHERE id = ?').bind(name, group.id).run()
+  return c.body(null, 204)
+})
+
+api.put('/groups/:groupId/commissioner', async (c) => {
+  const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
+  const enabled = (await c.req.json())?.enabled
+  if (typeof enabled !== 'boolean') badRequest('Choose whether to enable the Commissioner')
+  await configure(c.env.DB, group.id, enabled)
+  return c.body(null, 204)
+})
+
+api.delete('/groups/:groupId/commissioner/memory', async (c) => {
+  const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
+  await configure(c.env.DB, group.id, true, true)
   return c.body(null, 204)
 })
 
@@ -352,18 +370,12 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
       .bind(goalId),
     db
       .prepare(
-        `SELECT c.id, c.entry_id AS entryId, c.user_id AS userId, c.body, c.created_at AS createdAt FROM comments c
-         JOIN entries e ON e.id = c.entry_id WHERE e.goal_id = ? ORDER BY c.created_at`,
+        `${COMMENTS_SQL} WHERE e.goal_id = ? ORDER BY c.created_at`,
       )
       .bind(goalId),
   ])).slice(refresh.length)
   const goal = (access.results[0] as GoalRow | undefined) ?? notFound()
-  const commentsByEntry = new Map<string, Comment[]>()
-  for (const { entryId, ...comment } of comments.results as (Comment & { entryId: string })[]) {
-    const list = commentsByEntry.get(entryId) ?? []
-    list.push(comment)
-    commentsByEntry.set(entryId, list)
-  }
+  const commentsByEntry = threads(comments.results as CommentRow[])
   const amountsByEntry = new Map<string, EntryAmount[]>()
   for (const { entryId, ...line } of amounts.results as (EntryAmount & { entryId: string })[]) {
     const list = amountsByEntry.get(entryId) ?? []
@@ -515,13 +527,17 @@ type SocialEntryRow = {
   id: string
   user_id: string
   owner_name: string
+  goal_id: string
+  timezone: string
+  session: string | null
   group_id: string
 }
 
 async function memberEntry(db: D1Database, entryId: string, uid: string): Promise<SocialEntryRow> {
   const row = await db
     .prepare(
-      `SELECT e.id, e.user_id, u.name AS owner_name, g.id AS group_id
+      `SELECT e.id, e.user_id, u.name AS owner_name, g.id AS group_id, go.id AS goal_id, g.timezone,
+        (SELECT session FROM commissioner_groups WHERE group_id=g.id) AS session
        FROM entries e
        JOIN users u ON u.id = e.user_id
        JOIN goals go ON go.id = e.goal_id
@@ -534,6 +550,12 @@ async function memberEntry(db: D1Database, entryId: string, uid: string): Promis
   return row ?? notFound()
 }
 
+api.get('/entries/:entryId/comments', async (c) => {
+  const entry = await memberEntry(c.env.DB, c.req.param('entryId'), userId(c))
+  const { results } = await c.env.DB.prepare(`${COMMENTS_SQL} WHERE e.id=? ORDER BY c.created_at`).bind(entry.id).all<CommentRow>()
+  return c.json(threads(results).get(entry.id) ?? [])
+})
+
 api.post('/entries/:entryId/comments', async (c) => {
   const entry = await memberEntry(c.env.DB, c.req.param('entryId'), userId(c))
   const body = parseComment(await c.req.json())
@@ -542,6 +564,19 @@ api.post('/entries/:entryId/comments', async (c) => {
     .bind(comment.id, entry.id, comment.userId, comment.body, comment.createdAt)
     .run()
   inBackground(c, notifyComment(c, entry, body))
+  if (entry.session && mentionsCommissioner(body)) {
+    const scope = { groupId: entry.group_id, goalId: entry.goal_id, timezone: entry.timezone, actor: userId(c), session: entry.session }
+    try {
+      const id = await startMention(c.env.DB, comment.id, scope)
+      if (id) {
+        comment.commissionerStatus = 'pending'
+        c.executionCtx.waitUntil(answerMention(c.env, scope, id, { entryId: entry.id, message: body }))
+      }
+    } catch {
+      // A Commissioner failure must never encourage a duplicate human comment.
+      comment.commissionerStatus = 'unavailable'
+    }
+  }
   return c.json(comment, 201)
 })
 
@@ -584,7 +619,13 @@ api.delete('/comments/:commentId', async (c) => {
   )
     .bind(userId(c), c.req.param('commentId'))
     .first<{ id: string; user_id: string; role: Role }>()
-  if (!row) notFound()
+  if (!row) {
+    const result = await c.env.DB.prepare(`DELETE FROM commissioner_replies WHERE id=? AND EXISTS (
+      SELECT 1 FROM memberships WHERE group_id=commissioner_replies.group_id AND user_id=? AND role='admin')`)
+      .bind(c.req.param('commentId'), userId(c)).run()
+    if (!result.meta.changes) notFound()
+    return c.body(null, 204)
+  }
   if (row.user_id !== userId(c) && row.role !== 'admin') forbidden()
   await c.env.DB.prepare('DELETE FROM comments WHERE id = ?').bind(row.id).run()
   return c.body(null, 204)

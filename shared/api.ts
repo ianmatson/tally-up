@@ -39,6 +39,7 @@ export type GroupDetail = {
   inviteCode: string | null
   members: Member[]
   goals: GoalSummary[]
+  commissionerEnabled?: boolean
   achievementsEnabled?: boolean
   earnedTitles?: EarnedTitle[]
 }
@@ -84,7 +85,9 @@ export type Reaction = {
 
 export type Comment = {
   id: string
-  userId: string
+  userId: string | null
+  replyTo?: string
+  commissionerStatus?: 'pending' | 'limited' | 'unavailable'
   body: string
   createdAt: number
 }

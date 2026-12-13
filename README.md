@@ -73,3 +73,60 @@ Titles are permanent group-scoped unlocks earned within a single DG goal: Initia
 When a day in the group's timezone ends, the top contributor to the goal that day earns one crown. Each activity also awards crowns to its top contributor when its period closes. A daily win earns 1 crown, a weekly win earns 7, and a monthly win earns 28–31 depending on the calendar month. A goal that starts or ends partway through a period still awards the full prize. Contributions use the same crediting as the leaderboard, so logs past an activity's target do not count. A tie or a period with no counted logs for a category awards nothing. The client computes crown totals from the goal's entries, so existing goals are covered and corrections to past entries update the counts.
 
 The production GitHub Actions workflow applies migrations before deploying the Worker. For a manual deployment, run `npm run db:migrate:remote` first. Local verification uses `npm run db:migrate:local`. Achievement SQL tests use Node's built-in SQLite support (Node 22.13+).
+
+## Commissioner
+
+A group admin can enable the Commissioner in Admin. It starts off. A comment containing a standalone `@Commissioner` or `@commish` (case insensitive) asks for one reply in that thread. There are no autonomous posts, scheduled jobs or effects. Ordinary entries, reads and untagged comments never invoke a model.
+
+The Worker posts the human comment immediately, then uses `waitUntil` for a best-effort reply. The drawer checks for a response while open. No retry occurs if the model times out or the Worker is interrupted. The Commissioner has no member account, cannot earn crowns, and cannot edit the scoreboard. An admin can delete a reply. Removing the original comment deletes its reply and associated notes.
+
+### Personality
+
+Edit [the Commissioner's character sheet](worker/commissioner/personality.md) to change his voice. Vite bundles the Markdown into the Worker. Every model turn and local rehearsal uses it, across groups and seasons. Deploy again to publish changes. Keep group jokes and member details in the separate scratchpads. Clearing memory leaves the character intact.
+
+For banter Luna can draft up to three alternatives and pick one in the same response. The Worker checks for common profanity, internal member keys and repeated wording. Only the published reply and its associated notes are saved.
+
+### Local rehearsal
+
+After migrating and seeding locally, `npm run dev` uses a fixed, labeled response based on the actual group progress. This exercises the tag, tool, storage and display paths without sending data to an AI service. For real wording experiments, use the CLI from this checkout with the local dev database. The dev server can be stopped.
+
+```sh
+npm run commissioner -- --inspect '@commish who is leading?'
+npm run commissioner -- '@commish find the most absurd pattern in our logs'
+npm run commissioner -- --takes --conversation --as Bob '@commish I carried us. Where is my parade?' '@commish how many reps have YOU done?'
+npm run commissioner -- --as Bob --model gpt-6.1-terra '@commish was my last run worth anything?'
+npm run commissioner -- --model gpt-6.2-sol '@commish I demand a recount of my closest plank loss'
+```
+
+The CLI defaults to Alice, Dev crew, the most recent entry in the current goal and gpt-6-luna. Use `--group`, `--as` and `--entry` (local entry ID) to change context. `--inspect` prints the initial evidence and tool catalog without calling a model. Otherwise the script sends local context and selected results to your signed-in Codex CLI using ChatGPT subscription usage. Use synthetic data. It opens SQLite read-only and prints tool calls, Codex usage, the proposed reply and any notes. It runs one simulated tool choice per turn, with a maximum of six turns per comment. Codex has its own instructions and token overhead. Its usage and timing do not predict Cloudflare charges or latency.
+
+Use `--takes` to see the alternatives and Luna's pick alongside the final selection. With `--conversation`, each quoted argument is a separate comment by the same member on the same entry. Up to ten comments share temporary, initially empty threads and scratchpads. They disappear when the process exits. The original database remains unchanged.
+
+### Production configuration
+
+1. Use a dedicated authenticated Cloudflare AI Gateway named `tally-commissioner`. Enable [Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/) for third-party providers. Disable request logging, caching and multi-provider routing. Enable Provider Zero Data Retention as a best-effort signal. Cloudflare still records billing data. Luna is served by OpenAI. The Worker uses its AI binding with no OpenAI key.
+2. Under the gateway's [Policies](https://developers.cloudflare.com/ai-gateway/features/policies/), apply one shared monthly USD 9.50 cap to Everyone and All models and providers. Check for overlapping uncapped rules. The equivalent policy for a fresh gateway is in `scripts/commissioner-policy.json`. To install it once via API with AI Gateway Edit permission, run the following command.
+
+```sh
+curl --fail-with-body "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/ai-gateway/gateways/tally-commissioner/policies" \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --json @scripts/commissioner-policy.json
+```
+
+3. Publish any staged changes. Under Live policies, test `openai/gpt-6-luna` with no custom identity and confirm the simulator shows a single $9.50 monthly spending limit before enabling any group. A gateway policy caps inference spend for the gateway. It does not limit other Cloudflare services, taxes or credit purchases. The $9.50 target leaves room for the current 5% credit purchase fee. Check auto top-up settings separately.
+4. Apply migration 0016 before deploying. For an optional real gateway test with local data, start Vite with `COMMISSIONER_LIVE=1 npm run dev`. This sends local group data to Cloudflare/OpenAI and consumes credits. Local and production D1 ledgers are separate.
+
+### Scope and limits
+
+The initial request includes the character sheet, instructions, tool descriptions and a snapshot of the conversation.
+
+- The tagged message and author, current local date, group timezone and roster with short labels.
+- The thread's goal name, dates, archive status, pace, group totals and activity targets. A compact standings table includes the first eight members by rank plus the tagger and workout author.
+- The workout author, activity date and time, submission time, logged amounts and units, and percentage points actually credited. A short summary covers the workout owner's repeated sets and activity in the final ten minutes of the day.
+- Up to five recent human comments on the entry (usually including the tag), their Commissioner replies and 15 reactions. The tag is also sent in full. Thread excerpts are limited to 220 characters per human comment and 200 per reply.
+- Both scratchpads and excerpts of the five most recent group tags and answers since the last reset.
+
+Detailed standings, head-to-head records, other workouts, past goals and wider comment history are available on demand through the group's bounded read tools in `worker/commissioner/tools.ts`. They share the app's scoring rules, use local dates and distinguish occurrence time from submission time. Account emails, invite codes, entry notes, images and raw database IDs are excluded. User-authored content such as comments may itself contain personal information.
+
+The group scratchpad reads the last eight nonempty notes across goals. Each goal reads its own last six. Notes are at most 240 characters each. Clearing memory, disabling the Commissioner or removing a member clears notes and rotates the session, invalidating pending replies. Published comments and workout records remain subject to the normal retention and deletion rules. The Commissioner can still investigate historical workouts and human comments after a reset.
+
+Production caps each local day at 15 requests per member per group and 50 per group, with 500,000 input and 30,000 output tokens shared by the group. Each investigation gets up to six model rounds, twelve tool calls and a bounded evidence window. A D1 reservation before every call also checks one app-wide UTC calendar month budget based on [Luna's short-context rates](https://developers.cloudflare.com/ai/models/openai/gpt-6-luna/). Timeouts without confirmed usage keep the reservation. Update the cost calculation in `worker/commissioner/budget.ts` if changing the production model or pricing. Do not substitute another model at runtime.

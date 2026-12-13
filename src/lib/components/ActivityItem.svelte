@@ -2,8 +2,10 @@
   import { describeActivity } from '$shared/units'
   import MessageCircleIcon from '@lucide/svelte/icons/message-circle'
   import type { Component, Entry, Member } from '$shared/api'
+  import { COMMISSIONER_NAME, commissionerNote, isCommissioner } from '$lib/commissioner'
   import { activityLines, formatDateTime, formatTime, formatWhen, memberLabel } from '$lib/format'
   import { cn } from '$lib/utils'
+  import AiBadge from './AiBadge.svelte'
   import EntryAmounts from './EntryAmounts.svelte'
   import ReactionBar from './ReactionBar.svelte'
   import UserAvatar from './UserAvatar.svelte'
@@ -86,9 +88,16 @@
           </button>
         {/if}
         {#each shownComments as comment (comment.id)}
+          {@const note = commissionerNote(comment, entry.comments)}
           <p class="text-sm break-words">
-            <span class="font-semibold">{authorName(comment.userId)}</span>
+            {#if isCommissioner(comment)}
+              <span class="font-semibold">{COMMISSIONER_NAME}</span>
+              <AiBadge />
+            {:else}
+              <span class="font-semibold">{authorName(comment.userId!)}</span>
+            {/if}
             <span class="text-foreground/90">{comment.body}</span>
+            {#if note}<span class="block text-xs text-muted-foreground">{note}</span>{/if}
           </p>
         {/each}
       </div>

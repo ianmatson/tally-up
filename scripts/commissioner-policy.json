@@ -1,0 +1,13 @@
+{
+  "name": "Tally Up monthly inference cap",
+  "enabled": true,
+  "actor": "company:all",
+  "resource": {},
+  "condition": "true",
+  "action": {
+    "type": "limit",
+    "amount": 9.5,
+    "period": "monthly",
+    "technique": "named-interval"
+  }
+}

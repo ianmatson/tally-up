@@ -39,11 +39,6 @@ export function crownStatus(places: Standing[], userId: string, nameOf: (id: str
   return second ? `You lead ${names(second)} by ${format(first.contribution - second.contribution)}` : 'You lead'
 }
 
-const soleLeader = (entries: CreditedEntry[]) => {
-  const [first] = dayPlaces(entries)
-  return first?.userIds.length === 1 ? first.userIds[0] : null
-}
-
 type CrownGoal = Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'entries'>
 
 /** Today's overall race, and each activity's race over its own period (day, Monday-based week or month) so far. */
@@ -64,7 +59,7 @@ export function currentStandings(goal: CrownGoal, today: string) {
  * Each day's top contributor earns one overall crown. An activity's sole leader earns one crown per day
  * in its calendar period once the period or goal ends.
  */
-export function crownTallies(goal: CrownGoal, today: string): Map<string, CrownTally> {
+export function crownHistory(goal: CrownGoal, today: string) {
   const lastAwardedDay = lastLoggableDate(goal.endDate, addDays(today, -1))
   const counted = creditEntries(goal).filter((e) => e.contribution > 0)
 
@@ -77,17 +72,10 @@ export function crownTallies(goal: CrownGoal, today: string): Map<string, CrownT
     return groups
   }
 
-  const tallies = new Map<string, CrownTally>()
-  const awardCrowns = (userId: string, amount: number) => {
-    const tally = tallies.get(userId) ?? { total: 0, overall: 0, byComponent: new Map<string, number>() }
-    tallies.set(userId, tally)
-    tally.total += amount
-    return tally
-  }
-
+  const awards: { userId: string; componentId: string | null; start: string; count: number; places: Standing[] }[] = []
   for (const day of groupBy(counted, (e) => (e.date <= lastAwardedDay ? e.date : null)).values()) {
-    const leader = soleLeader(day)
-    if (leader) awardCrowns(leader, 1).overall++
+    const places = dayPlaces(day)
+    if (places[0]?.userIds.length === 1) awards.push({ userId: places[0].userIds[0], componentId: null, start: day[0].date, count: 1, places })
   }
   for (const component of goal.components) {
     const periodOf = (e: CreditedEntry) => {
@@ -96,12 +84,23 @@ export function crownTallies(goal: CrownGoal, today: string): Map<string, CrownT
       return lastDay <= lastAwardedDay ? start : null
     }
     for (const [start, period] of groupBy(counted.filter((e) => e.componentId === component.id), periodOf)) {
-      const leader = soleLeader(period)
-      if (!leader) continue
+      const places = dayPlaces(period)
+      if (places[0]?.userIds.length !== 1) continue
       const { days } = componentPeriodRange(component.period, start)
-      const { byComponent } = awardCrowns(leader, days)
-      byComponent.set(component.id, (byComponent.get(component.id) ?? 0) + days)
+      awards.push({ userId: places[0].userIds[0], componentId: component.id, start, count: days, places })
     }
+  }
+  return awards
+}
+
+export function crownTallies(goal: CrownGoal, today: string): Map<string, CrownTally> {
+  const tallies = new Map<string, CrownTally>()
+  for (const { userId, componentId, count } of crownHistory(goal, today)) {
+    const tally = tallies.get(userId) ?? { total: 0, overall: 0, byComponent: new Map<string, number>() }
+    tally.total += count
+    if (componentId === null) tally.overall += count
+    else tally.byComponent.set(componentId, (tally.byComponent.get(componentId) ?? 0) + count)
+    tallies.set(userId, tally)
   }
   return tallies
 }
