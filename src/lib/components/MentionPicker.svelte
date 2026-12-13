@@ -26,7 +26,7 @@
   {id}
   role="listbox"
   aria-label="Tag someone"
-  class="absolute inset-x-4 bottom-full z-10 mb-2 max-h-[min(11.5rem,35dvh)] overflow-y-auto overscroll-contain rounded-2xl border bg-popover p-1 text-popover-foreground shadow-lg"
+  class="absolute inset-x-4 bottom-full z-10 mb-2 max-h-[min(12.75rem,40dvh)] overflow-y-auto overscroll-contain rounded-2xl border bg-popover p-1 text-popover-foreground shadow-lg"
   onmousedown={(event) => event.preventDefault()}
 >
   {#each options as option, index (option.handle)}
