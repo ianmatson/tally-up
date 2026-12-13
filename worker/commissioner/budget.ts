@@ -1,10 +1,10 @@
 import { addDays, todayIn } from '../../shared/dates'
 
-// At Luna's short-context rates one input token costs 0.1 microdollars and one
+// At Sol's short-context rates one input token costs 2 microdollars and one
 // output token costs five times that. $9.50 × 1.05 leaves room under $10.
 export const LIMITS = {
   memberRuns: 15, groupRuns: 50, inputPerDay: 500_000, outputPerDay: 30_000,
-  monthlyUnits: 95_000_000, rounds: 6, tools: 12, outputPerRound: 650,
+  monthlyUnits: 4_750_000, rounds: 6, tools: 12, outputPerRound: 2_048,
 } as const
 
 export type Scope = { groupId: string; goalId: string; actor: string; session: string; timezone: string }

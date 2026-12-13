@@ -92,7 +92,7 @@ The Worker posts the human comment immediately, then uses `waitUntil` for a best
 
 Edit [the Commissioner's character sheet](worker/commissioner/personality.md) to change his voice. Vite bundles the Markdown into the Worker. Every model turn and local rehearsal uses it, across groups and seasons. Deploy again to publish changes. Keep group jokes and member details in the separate scratchpads. Clearing memory leaves the character intact.
 
-For banter Luna can draft up to three alternatives and pick one in the same response. The Worker checks for common profanity, internal member keys and repeated wording. Only the published reply and its associated notes are saved.
+The Commissioner uses GPT-6.2 Sol with medium reasoning. For banter it can draft up to three alternatives and pick one in the same response. The Worker checks for common profanity, internal member keys and repeated wording. Only the published reply and its associated notes are saved.
 
 ### Local rehearsal
 
@@ -103,16 +103,16 @@ npm run commissioner -- --inspect '@commish who is leading?'
 npm run commissioner -- '@commish find the most absurd pattern in our logs'
 npm run commissioner -- --takes --conversation --as Bob '@commish I carried us. Where is my parade?' '@commish how many reps have YOU done?'
 npm run commissioner -- --as Bob --model gpt-6.1-terra '@commish was my last run worth anything?'
-npm run commissioner -- --model gpt-6.2-sol '@commish I demand a recount of my closest plank loss'
+npm run commissioner -- --model gpt-6-luna '@commish I demand a recount of my closest plank loss'
 ```
 
-The CLI defaults to Alice, Dev crew, the most recent entry in the current goal and gpt-6-luna. Use `--group`, `--as` and `--entry` (local entry ID) to change context. `--inspect` prints the initial evidence and tool catalog without calling a model. Otherwise the script sends local context and selected results to your signed-in Codex CLI using ChatGPT subscription usage. Use synthetic data. It opens SQLite read-only and prints tool calls, Codex usage, the proposed reply and any notes. It runs one simulated tool choice per turn, with a maximum of six turns per comment. Codex has its own instructions and token overhead. Its usage and timing do not predict Cloudflare charges or latency.
+The CLI defaults to Alice, Dev crew, the most recent entry in the current goal and gpt-6.2-sol with medium reasoning. Use `--group`, `--as` and `--entry` (local entry ID) to change context. `--inspect` prints the initial evidence and tool catalog without calling a model. Otherwise the script sends local context and selected results to your signed-in Codex CLI using ChatGPT subscription usage. Use synthetic data. It opens SQLite read-only and prints tool calls, Codex usage, the proposed reply and any notes. It runs one simulated tool choice per turn, with a maximum of six turns per comment. Codex has its own instructions and token overhead. Its usage and timing do not predict Cloudflare charges or latency.
 
-Use `--takes` to see the alternatives and Luna's pick alongside the final selection. With `--conversation`, each quoted argument is a separate comment by the same member on the same entry. Up to ten comments share temporary, initially empty threads and scratchpads. They disappear when the process exits. The original database remains unchanged.
+Use `--takes` to see the alternatives and Sol's pick alongside the final selection. With `--conversation`, each quoted argument is a separate comment by the same member on the same entry. Up to ten comments share temporary, initially empty threads and scratchpads. They disappear when the process exits. The original database remains unchanged.
 
 ### Production configuration
 
-1. Use a dedicated authenticated Cloudflare AI Gateway named `tally-commissioner`. Enable [Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/) for third-party providers. Disable request logging, caching and multi-provider routing. Enable Provider Zero Data Retention as a best-effort signal. Cloudflare still records billing data. Luna is served by OpenAI. The Worker uses its AI binding with no OpenAI key.
+1. Use a dedicated authenticated Cloudflare AI Gateway named `tally-commissioner`. Enable [Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/) for third-party providers. Disable request logging, caching and multi-provider routing. Enable Provider Zero Data Retention as a best-effort signal. Cloudflare still records billing data. Sol is served by OpenAI. The Worker uses its AI binding with no OpenAI key.
 2. Under the gateway's [Policies](https://developers.cloudflare.com/ai-gateway/features/policies/), apply one shared monthly USD 9.50 cap to Everyone and All models and providers. Check for overlapping uncapped rules. The equivalent policy for a fresh gateway is in `scripts/commissioner-policy.json`. To install it once via API with AI Gateway Edit permission, run the following command.
 
 ```sh
@@ -120,7 +120,7 @@ curl --fail-with-body "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE
   -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --json @scripts/commissioner-policy.json
 ```
 
-3. Publish any staged changes. Under Live policies, test `openai/gpt-6-luna` with no custom identity and confirm the simulator shows a single $9.50 monthly spending limit before enabling any group. A gateway policy caps inference spend for the gateway. It does not limit other Cloudflare services, taxes or credit purchases. The $9.50 target leaves room for the current 5% credit purchase fee. Check auto top-up settings separately.
+3. Publish any staged changes. Under Live policies, test `openai/gpt-6.2-sol` with no custom identity and confirm the simulator shows a single $9.50 monthly spending limit before enabling any group. A gateway policy caps inference spend for the gateway. It does not limit other Cloudflare services, taxes or credit purchases. The $9.50 target leaves room for the current 5% credit purchase fee. Check auto top-up settings separately.
 4. Apply migration 0016 before deploying. For an optional real gateway test with local data, start Vite with `COMMISSIONER_LIVE=1 npm run dev`. This sends local group data to Cloudflare/OpenAI and consumes credits. Local and production D1 ledgers are separate.
 
 ### Scope and limits
@@ -137,4 +137,4 @@ Detailed standings, head-to-head records, other workouts, past goals and wider c
 
 The group scratchpad reads the last eight nonempty notes across goals. Each goal reads its own last six. Notes are at most 240 characters each. Clearing memory, disabling the Commissioner or removing a member clears notes and rotates the session, invalidating pending replies. Published comments and workout records remain subject to the normal retention and deletion rules. The Commissioner can still investigate historical workouts and human comments after a reset.
 
-Production caps each local day at 15 requests per member per group and 50 per group, with 500,000 input and 30,000 output tokens shared by the group. Each investigation gets up to six model rounds, twelve tool calls and a bounded evidence window. A D1 reservation before every call also checks one app-wide UTC calendar month budget based on [Luna's short-context rates](https://developers.cloudflare.com/ai/models/openai/gpt-6-luna/). Timeouts without confirmed usage keep the reservation. Update the cost calculation in `worker/commissioner/budget.ts` if changing the production model or pricing. Do not substitute another model at runtime.
+Production caps each local day at 15 requests per member per group and 50 per group, with 500,000 input and 30,000 output tokens shared by the group. Each investigation gets up to six model rounds, twelve tool calls and a bounded evidence window. Each round reserves up to 2,048 output tokens, including any reasoning tokens. Confirmed usage releases the unused portion. A D1 reservation before every call also checks one app-wide UTC calendar month budget based on [Sol's short-context rates](https://developers.cloudflare.com/ai/models/openai/gpt-6.2-sol/). Timeouts without confirmed usage keep the reservation. Update the cost calculation in `worker/commissioner/budget.ts` if changing the production model or pricing. Do not substitute another model at runtime.
