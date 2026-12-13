@@ -246,7 +246,11 @@ describe('Commissioner publication', () => {
     const id = await run()
     await answerMention(env, scope, id, mention, cloudflareModel(env, scope, id, new AbortController().signal))
     expect(call).toHaveBeenCalledTimes(2)
-    expect(call.mock.calls[1][0]).toBe('openai/gpt-6-luna')
+    for (const [model, request] of call.mock.calls) {
+      expect(model).toBe('openai/gpt-6.2-sol')
+      expect(request.reasoning).toEqual({ effort: 'medium' })
+      expect(request.max_output_tokens).toBe(LIMITS.outputPerRound)
+    }
     expect(call.mock.calls[1][1].input.at(-1)).toMatchObject({ type: 'function_call_output', call_id: 'c1' })
     expect(call.mock.calls[1][2].gateway.id).toBe('tally-commissioner')
     expect(getThread()?.[1].body).toBe(draft.reply)
@@ -256,15 +260,22 @@ describe('Commissioner publication', () => {
 
 describe('Commissioner reservations', () => {
   it('meters all groups together and resets at the UTC month boundary', async () => {
-    sqlite.exec("INSERT INTO commissioner_usage VALUES ('old',0,'outside','u3','2026-12-12','2026-12-12',94999999,0)")
-    await expect(reserve(db, scope, 'new', 0, 1, now)).rejects.toThrow(BudgetExceeded)
+    // Sol costs $2/M input and $10/M output, including reasoning.
+    const usedUnits = 4_750_000 - 5 * LIMITS.outputPerRound - 100
+    sqlite.prepare("INSERT INTO commissioner_usage VALUES ('old',0,'outside','u3','2026-12-12','2026-12-12',?,100)")
+      .run(usedUnits - 500)
+    await expect(reserve(db, scope, 'new', 0, 101, now)).rejects.toThrow(BudgetExceeded)
+    await reserve(db, scope, 'last', 0, 100, now)
     await reserve(db, scope, 'new', 0, 1, new Date('2027-01-01T00:00:01Z'))
   })
   it('limits member and group starts even after deleting comments, and rejects duplicate calls', async () => {
     await reserve(db, scope, 'a', 0, 200, now)
     await expect(reserve(db, scope, 'a', 0, 200, now)).rejects.toThrow(BudgetExceeded)
     await settle(db, 'a', 0, 100, 50)
-    for (let i = 1; i < LIMITS.memberRuns; i++) await reserve(db, scope, 'a'+i, 0, 200, now)
+    for (let i = 1; i < LIMITS.memberRuns; i++) {
+      await reserve(db, scope, 'a'+i, 0, 200, now)
+      await settle(db, 'a'+i, 0, 100, 50)
+    }
     sqlite.exec('DELETE FROM comments')
     await expect(reserve(db, scope, 'more', 0, 10, now)).rejects.toThrow(BudgetExceeded)
     for (let i = LIMITS.memberRuns; i < LIMITS.groupRuns; i++) {
@@ -281,6 +292,8 @@ describe('Commissioner reservations', () => {
     sqlite.prepare("INSERT INTO commissioner_usage VALUES ('earlier',0,'team','u2','2026-12-13','2026-12-13',100,?)")
       .run(LIMITS.outputPerDay - LIMITS.outputPerRound)
     await reserve(db, scope, 'last', 0, 100, now)
+    expect(sqlite.prepare("SELECT output_tokens FROM commissioner_usage WHERE run_id='last'").get()?.output_tokens)
+      .toBe(2_048)
     await settle(db, 'last', 0, 50, 1)
     await expect(reserve(db, scope, 'last', 1, 100, now)).rejects.toThrow(BudgetExceeded)
   })

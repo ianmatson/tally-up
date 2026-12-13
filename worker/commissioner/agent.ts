@@ -2,12 +2,14 @@ import { definitions, investigation } from './tools'
 import { instructions, parseDraft, replySchema } from './prompt'
 import { LIMITS, reserve, settle, type Scope } from './budget'
 
+export const MODEL = 'gpt-6.2-sol'
+
 export type Request = {
   instructions: string
   input: Record<string, unknown>[]
   tools: typeof definitions
   text: { format: { type: 'json_schema'; name: string; strict: boolean; schema: typeof replySchema } }
-  reasoning: { effort: 'none' }
+  reasoning: { effort: 'medium' }
   max_output_tokens: number
   store: false
 }
@@ -27,7 +29,7 @@ export function cloudflareModel(env: Env, scope: Scope, runId: string, signal: A
     const input = new TextEncoder().encode(JSON.stringify(request)).byteLength + 1024
     if (input > 42_000 || signal.aborted) throw new Error('Request limit')
     await reserve(env.DB, scope, runId, round, input)
-    const result = await env.AI.run('openai/gpt-6-luna', request, {
+    const result = await env.AI.run(`openai/${MODEL}`, request, {
       signal,
       gateway: { id: 'tally-commissioner', skipCache: true, collectLog: false, retries: { maxAttempts: 1 } },
     })
@@ -56,7 +58,7 @@ export async function investigate(db: D1Database, scope: Scope, mention: Mention
     const canQuery = remaining > 0 && evidenceBytes < 10_000 && round + 1 < LIMITS.rounds
     const request: Request = {
       instructions,
-      input: [...input], tools: canQuery ? definitions : [], reasoning: { effort: 'none' }, store: false,
+      input: [...input], tools: canQuery ? definitions : [], reasoning: { effort: 'medium' }, store: false,
       max_output_tokens: LIMITS.outputPerRound,
       text: { format: { type: 'json_schema', name: 'commissioner', strict: true, schema: replySchema } },
     }
