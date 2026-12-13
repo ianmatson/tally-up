@@ -83,9 +83,13 @@ export type Reaction = {
   userIds: string[]
 }
 
+/** UTF-16 offsets into the posted body, including @ and excluding end. */
+export type CommentMention = { userId: string; start: number; end: number }
+
 export type Comment = {
   id: string
   userId: string | null
+  mentions?: CommentMention[]
   replyTo?: string
   commissionerStatus?: 'pending' | 'limited' | 'unavailable'
   body: string

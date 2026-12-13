@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Comment } from '$shared/api'
 import { mentionsCommissioner } from '$shared/social'
-import { commissionerNote, insertTag, isCommissioner, pendingCommentIds, withoutComment } from './commissioner'
+import { commissionerNote, isCommissioner, pendingCommentIds, withoutComment } from './commissioner'
 
 const comment = (id: string, extra: Partial<Comment> = {}): Comment => ({ id, userId: 'a', body: 'hi', createdAt: 0, ...extra })
 
@@ -39,20 +39,5 @@ describe('withoutComment', () => {
     const comments = [comment('1'), comment('2', { userId: null, replyTo: '1' }), comment('3')]
     expect(withoutComment(comments, '1').map((c) => c.id)).toEqual(['3'])
     expect(withoutComment(comments, '2').map((c) => c.id)).toEqual(['1', '3'])
-  })
-})
-
-describe('insertTag', () => {
-  it('inserts a tag the server detects, spaced from the text around it', () => {
-    expect(insertTag('', 0, 0, 500)).toEqual({ text: '@Commissioner ', caret: 14 })
-    expect(insertTag('nice run', 8, 8, 500)).toEqual({ text: 'nice run @Commissioner ', caret: 23 })
-    expect(insertTag('nice run', 0, 0, 500)?.text).toBe('@Commissioner nice run')
-    expect(insertTag('nice  run', 5, 5, 500)?.text).toBe('nice @Commissioner run')
-    expect(insertTag('who won?', 0, 3, 500)?.text).toBe('@Commissioner won?')
-    for (const draft of ['', 'nice run', 'a\nb']) expect(mentionsCommissioner(insertTag(draft, draft.length, draft.length, 500)!.text)).toBe(true)
-  })
-
-  it('refuses when the comment would get too long', () => {
-    expect(insertTag('x'.repeat(490), 490, 490, 500)).toBeNull()
   })
 })

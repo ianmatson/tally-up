@@ -24,7 +24,7 @@ import { todayIn } from '../shared/dates'
 import { firstName } from '../shared/format'
 import { type ActivityLine, describeActivity } from '../shared/units'
 import { answerMention, configure, startMention } from './commissioner'
-import { COMMENTS_SQL, threads, type CommentRow } from './commissioner/comments'
+import { COMMENTS_SQL, createComment, threads, type CommentRow } from './comments'
 import { mentionsCommissioner, normalizeReaction } from '../shared/social'
 import { type AppEnv, currentUser } from './auth'
 import { notifyUsers, type PushPayload } from './notifications'
@@ -559,11 +559,8 @@ api.get('/entries/:entryId/comments', async (c) => {
 api.post('/entries/:entryId/comments', async (c) => {
   const entry = await memberEntry(c.env.DB, c.req.param('entryId'), userId(c))
   const body = parseComment(await c.req.json())
-  const comment: Comment = { id: crypto.randomUUID(), userId: userId(c), body, createdAt: Date.now() }
-  await c.env.DB.prepare('INSERT INTO comments (id, entry_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(comment.id, entry.id, comment.userId, comment.body, comment.createdAt)
-    .run()
-  inBackground(c, notifyComment(c, entry, body))
+  const comment = await createComment(c.env.DB, entry.id, entry.group_id, userId(c), body)
+  inBackground(c, notifyComment(c, entry, comment))
   if (entry.session && mentionsCommissioner(body)) {
     const scope = { groupId: entry.group_id, goalId: entry.goal_id, timezone: entry.timezone, actor: userId(c), session: entry.session }
     try {
@@ -580,7 +577,7 @@ api.post('/entries/:entryId/comments', async (c) => {
   return c.json(comment, 201)
 })
 
-async function notifyComment(c: Context<AppEnv>, entry: SocialEntryRow, body: string) {
+async function notifyComment(c: Context<AppEnv>, entry: SocialEntryRow, comment: Comment) {
   const actor = c.get('user')!
   const db = c.env.DB
   const [commenters, lines] = await db.batch([
@@ -588,21 +585,27 @@ async function notifyComment(c: Context<AppEnv>, entry: SocialEntryRow, body: st
     db.prepare(ENTRY_ACTIVITY_SQL).bind(entry.id),
   ])
   const results = commenters.results as { user_id: string }[]
+  const mentioned = new Set(comment.mentions?.map(m => m.userId))
+  mentioned.delete(actor.id)
   const activity = describeActivity(lines.results as ActivityLine[])
   const payload = (title: string): PushPayload => ({
     title,
-    body,
-    url: `/g/${entry.group_id}?entry=${entry.id}`,
+    body: comment.body,
+    url: `/g/${entry.group_id}?goal=${entry.goal_id}&entry=${entry.id}`,
     tag: `comments-${entry.id}`,
   })
   await Promise.all([
-    entry.user_id === actor.id
+    notifyUsers(c.env, 'comments', [...mentioned], {
+      ...payload(`${firstName(actor.name)} mentioned you in a comment`),
+      tag: `mentions-${entry.id}`,
+    }),
+    entry.user_id === actor.id || mentioned.has(entry.user_id)
       ? null
       : notifyUsers(c.env, 'comments', [entry.user_id], payload(`${firstName(actor.name)} commented on your ${activity}`)),
     notifyUsers(
       c.env,
       'comments',
-      results.map((r) => r.user_id),
+      results.map((r) => r.user_id).filter(id => !mentioned.has(id)),
       payload(`${firstName(actor.name)} commented on ${entry.user_id === actor.id ? 'their' : `${firstName(entry.owner_name)}'s`} ${activity}`),
     ),
   ])
