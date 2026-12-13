@@ -1,5 +1,6 @@
 <script lang="ts">
   import ArrowUpIcon from '@lucide/svelte/icons/arrow-up'
+  import AtSignIcon from '@lucide/svelte/icons/at-sign'
   import BotIcon from '@lucide/svelte/icons/bot'
   import PencilIcon from '@lucide/svelte/icons/pencil'
   import Trash2Icon from '@lucide/svelte/icons/trash-2'
@@ -7,28 +8,29 @@
   import { tick, untrack } from 'svelte'
   import type { Comment, Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import { LIMITS } from '$shared/limits'
-  import { mentionsCommissioner } from '$shared/social'
+  import { memberHandles, mentionsCommissioner } from '$shared/social'
   import { api } from '$lib/api'
   import {
     COMMISSIONER_NAME,
-    COMMISSIONER_TAG,
     POLL_INTERVAL_MS,
     POLL_TIMEOUT_MS,
     commissionerNote,
-    insertTag,
     isCommissioner,
     pendingCommentIds,
     withoutComment,
   } from '$lib/commissioner'
   import { activityLines, formatDateTime, formatWhen, memberLabel } from '$lib/format'
   import { describeActivity } from '$shared/units'
+  import { activeMention, completeMention, mentionOptions, startMention, type MentionOption } from '$lib/mentions'
   import { goalQuery } from '$lib/queries'
   import { cn } from '$lib/utils'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
   import AiBadge from './AiBadge.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import CommentText from './CommentText.svelte'
   import DrawerCloseButton from './DrawerCloseButton.svelte'
+  import MentionPicker from './MentionPicker.svelte'
   import ReactionBar from './ReactionBar.svelte'
   import UserAvatar from './UserAvatar.svelte'
 
@@ -132,16 +134,48 @@
 
   const scrollToEnd = () => tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }))
 
-  const tagged = $derived(mentionsCommissioner(draft))
+  const tagged = $derived(group.commissionerEnabled && mentionsCommissioner(draft))
 
-  async function tagCommissioner() {
-    const start = composer?.selectionStart ?? draft.length
-    const result = insertTag(draft, start, composer?.selectionEnd ?? start, LIMITS.comment)
-    if (!result) return
-    draft = result.text
+  const PICKER_ID = 'mention-picker'
+  const handles = $derived(memberHandles(group.members))
+  const canTag = $derived(group.commissionerEnabled || group.members.some((m) => m.id !== user.id))
+  // Where the caret sits while the composer has focus and nothing is selected.
+  let caret = $state<number | null>(null)
+  let dismissedAt = $state<number | null>(null)
+  let activeOption = $state(0)
+  const mention = $derived(caret === null ? null : activeMention(draft, caret))
+  const options = $derived(
+    mention && mention.start !== dismissedAt
+      ? mentionOptions(group.members, handles, mention.query, { exclude: user.id, commissioner: group.commissionerEnabled })
+      : [],
+  )
+
+  function syncCaret() {
+    const el = composer
+    caret = el && document.activeElement === el && el.selectionStart === el.selectionEnd ? el.selectionStart : null
+    if (caret === null || !activeMention(el!.value, caret)) dismissedAt = null
+  }
+
+  async function applyEdit(edit: { text: string; caret: number } | null) {
+    if (!edit) return
+    draft = edit.text
+    dismissedAt = null
+    activeOption = 0
     await tick()
     composer?.focus()
-    composer?.setSelectionRange(result.caret, result.caret)
+    composer?.setSelectionRange(edit.caret, edit.caret)
+    caret = edit.caret
+  }
+
+  const pickOption = (option: MentionOption) =>
+    mention && caret !== null && applyEdit(completeMention(draft, mention.start, caret, option.handle, LIMITS.comment))
+
+  function startTag() {
+    const start = composer?.selectionStart ?? draft.length
+    const end = composer?.selectionEnd ?? start
+    // Already on a tag: bring its suggestions back rather than typing a second @.
+    if (start === end && activeMention(draft, start)) return applyEdit({ text: draft, caret: start })
+    return applyEdit(startMention(draft, start, end, LIMITS.comment))
   }
 
   const authorName = (id: string) => memberLabel(membersById, id, user.id)
@@ -152,7 +186,28 @@
   }
 
   function onComposerKeydown(event: KeyboardEvent) {
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+    if (event.isComposing) return
+    if (options.length && mention) {
+      const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+      if (step) {
+        event.preventDefault()
+        activeOption = (activeOption + step + options.length) % options.length
+        return
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey) {
+        event.preventDefault()
+        void pickOption(options[activeOption] ?? options[0])
+        return
+      }
+      if (event.key === 'Escape') {
+        // Closes the suggestions only, not the drawer.
+        event.preventDefault()
+        event.stopPropagation()
+        dismissedAt = mention.start
+        return
+      }
+    }
+    if (event.key !== 'Enter' || event.shiftKey) return
     event.preventDefault()
     ;(event.currentTarget as HTMLTextAreaElement).form?.requestSubmit()
   }
@@ -216,7 +271,7 @@
                     {/if}
                     <span class="text-muted-foreground">{formatWhen(comment.createdAt, now)}</span>
                   </div>
-                  <p class="text-sm break-words whitespace-pre-line">{comment.body}</p>
+                  <p class="text-sm break-words whitespace-pre-line"><CommentText {comment} userId={user.id} /></p>
                   {#if note}
                     <p class="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
                       <BotIcon class={cn('size-3.5 shrink-0', comment.commissionerStatus === 'pending' && !replyTimedOut && 'animate-pulse')} />
@@ -245,37 +300,61 @@
           </section>
         </div>
 
-        <form class="flex flex-col gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onsubmit={submit}>
-          {#if group.commissionerEnabled}
-            {#if tagged}
-              <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <BotIcon class="size-3.5 shrink-0" />
-                {COMMISSIONER_NAME} is AI. It reads this group's workouts and comments to reply.
-              </p>
-            {:else}
-              <button
-                type="button"
-                class="flex h-7 w-fit items-center gap-1 rounded-full bg-secondary px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60"
-                aria-label="Tag {COMMISSIONER_NAME}, the group's AI"
-                disabled={draft.length + COMMISSIONER_TAG.length + 2 > LIMITS.comment}
-                onclick={tagCommissioner}
-              >
-                <BotIcon class="size-3.5" />
-                {COMMISSIONER_TAG}
-              </button>
-            {/if}
+        <form class="relative flex flex-col gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onsubmit={submit}>
+          {#if options.length}
+            <MentionPicker id={PICKER_ID} {options} active={activeOption} onSelect={pickOption} onHover={(index) => (activeOption = index)} />
+          {/if}
+          <p class="sr-only" role="status">
+            {#if options.length}{options.length} {options.length === 1 ? 'suggestion' : 'suggestions'}. Use the arrow keys, then Enter to tag.{/if}
+          </p>
+          {#if tagged}
+            <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <BotIcon class="size-3.5 shrink-0" />
+              {COMMISSIONER_NAME} is AI. It reads this group's workouts and comments to reply.
+            </p>
           {/if}
           <div class="flex items-end gap-2">
-            <textarea
-              bind:this={composer}
-              bind:value={draft}
-              rows="1"
-              maxlength={LIMITS.comment}
-              placeholder="Add a comment"
-              aria-label="Add a comment"
-              class="field-sizing-content max-h-32 min-h-10 flex-1 resize-none rounded-[20px] bg-secondary px-4 py-2 outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-              onkeydown={onComposerKeydown}
-            ></textarea>
+            <div class="flex min-w-0 flex-1 items-end rounded-[20px] bg-secondary focus-within:ring-3 focus-within:ring-ring/50">
+              <textarea
+                bind:this={composer}
+                bind:value={draft}
+                rows="1"
+                maxlength={LIMITS.comment}
+                placeholder="Add a comment"
+                aria-label="Add a comment"
+                role={options.length ? 'combobox' : undefined}
+                aria-autocomplete={options.length ? 'list' : undefined}
+                aria-expanded={options.length ? true : undefined}
+                aria-controls={options.length ? PICKER_ID : undefined}
+                aria-activedescendant={options.length ? `${PICKER_ID}-${activeOption}` : undefined}
+                class={cn(
+                  'field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 pl-4 outline-none placeholder:text-muted-foreground',
+                  canTag ? 'pr-1' : 'pr-4',
+                )}
+                onkeydown={onComposerKeydown}
+                oninput={() => {
+                  activeOption = 0
+                  syncCaret()
+                }}
+                onkeyup={syncCaret}
+                onclick={syncCaret}
+                onselect={syncCaret}
+                onfocus={syncCaret}
+                onblur={syncCaret}
+              ></textarea>
+              {#if canTag}
+                <button
+                  type="button"
+                  class="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+                  aria-label="Tag someone"
+                  disabled={draft.length + 2 > LIMITS.comment}
+                  onmousedown={(event) => event.preventDefault()}
+                  onclick={startTag}
+                >
+                  <AtSignIcon class="size-[1.125rem]" />
+                </button>
+              {/if}
+            </div>
             <Button type="submit" size="icon" class="size-10 shrink-0 rounded-full" aria-label="Send comment" disabled={!draft.trim() || post.isPending}>
               <ArrowUpIcon class="size-5" />
             </Button>

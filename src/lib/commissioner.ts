@@ -24,13 +24,3 @@ export function commissionerNote(comment: Comment, comments: Comment[], timedOut
 /** Deleting a tagged comment also deletes the reply it got. */
 export const withoutComment = (comments: Comment[], commentId: string) =>
   comments.filter((c) => c.id !== commentId && c.replyTo !== commentId)
-
-/** Puts the tag over the selection, spaced from its neighbours. Null when it would not fit. */
-export function insertTag(draft: string, start: number, end: number, limit: number): { text: string; caret: number } | null {
-  const before = draft.slice(0, start)
-  const after = draft.slice(end)
-  const lead = before && !/\s$/.test(before) ? ' ' : ''
-  const inserted = `${lead}${COMMISSIONER_TAG}${/^\s/.test(after) ? '' : ' '}`
-  const text = before + inserted + after
-  return text.length > limit ? null : { text, caret: before.length + inserted.length }
-}

@@ -10,6 +10,7 @@ export function localD1(sqlite: DatabaseSync) {
       : args
     return {
       bind: (...values: SQLInputValue[]) => prepare(sql, values),
+      first: () => statement.get(...params) ?? null,
       all: () => ({ results: statement.all(...params) }),
       run: () => ({ meta: statement.run(...params) }),
     }

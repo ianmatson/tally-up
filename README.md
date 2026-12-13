@@ -74,6 +74,14 @@ When a day in the group's timezone ends, the top contributor to the goal that da
 
 The production GitHub Actions workflow applies migrations before deploying the Worker. For a manual deployment, run `npm run db:migrate:remote` first. Local verification uses `npm run db:migrate:local`. Achievement SQL tests use Node's built-in SQLite support (Node 22.13+).
 
+## Member mentions
+
+Type `@` in a workout comment and choose a group member, or type their exact handle. The picker uses first names and adds an initial or number to distinguish duplicates. Handles are case-insensitive. `@Commissioner` and `@commish` are reserved for the optional bot.
+
+Member tags work in every group and never invoke AI on their own. A tagged member with comment notifications enabled gets a single mention notification for that comment, even if they own the workout or have already commented. You won't receive a push for tagging yourself. The link opens the workout thread, including for past goals.
+
+Migration `0017_comment_mentions.sql` stores the tagged member and text positions when the comment is posted. A name change leaves previous tags intact. Leaving a group removes the link to that member and keeps the original comment text.
+
 ## Commissioner
 
 A group admin can enable the Commissioner in Admin. It starts off. A comment containing a standalone `@Commissioner` or `@commish` (case insensitive) asks for one reply in that thread. There are no autonomous posts, scheduled jobs or effects. Ordinary entries, reads and untagged comments never invoke a model.

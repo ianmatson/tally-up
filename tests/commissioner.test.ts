@@ -6,7 +6,7 @@ import { mentionsCommissioner } from '../shared/social'
 import { answerMention, configure, startMention } from '../worker/commissioner'
 import { cloudflareModel, investigate, type Model, type Turn } from '../worker/commissioner/agent'
 import { BudgetExceeded, LIMITS, reserve, settle } from '../worker/commissioner/budget'
-import { COMMENTS_SQL, threads, type CommentRow } from '../worker/commissioner/comments'
+import { COMMENTS_SQL, threads, type CommentRow } from '../worker/comments'
 import { investigation } from '../worker/commissioner/tools'
 import { parseDraft } from '../worker/commissioner/prompt'
 

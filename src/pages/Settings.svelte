@@ -247,7 +247,7 @@
           {/if}
         </li>
         <li class="py-4">{@render toggleRow('contributions', 'Group activity', 'When someone in your group logs progress.')}</li>
-        <li class="pt-4">{@render toggleRow('comments', 'Comments', 'When someone comments on your logs or on a log you commented on.')}</li>
+        <li class="pt-4">{@render toggleRow('comments', 'Comments', 'When someone tags you, or comments on your logs or a log you commented on.')}</li>
       </ul>
     {/if}
   </section>

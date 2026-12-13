@@ -34,12 +34,11 @@ async function sendToSubscriptions(env: Env, subscriptions: SubscriptionRow[], p
 
 export async function notifyUsers(env: Env, kind: NotificationKind | null, userIds: string[], payload: PushPayload): Promise<number> {
   if (userIds.length === 0) return 0
-  const placeholders = userIds.map(() => '?').join(', ')
   const optIn = kind ? `AND EXISTS (SELECT 1 FROM notification_settings s WHERE s.user_id = p.user_id AND s.${kind} = 1)` : ''
   const { results } = await env.DB.prepare(
-    `SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p WHERE p.user_id IN (${placeholders}) ${optIn}`,
+    `SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p WHERE p.user_id IN (SELECT value FROM json_each(?)) ${optIn}`,
   )
-    .bind(...userIds)
+    .bind(JSON.stringify(userIds))
     .all<SubscriptionRow>()
   return sendToSubscriptions(env, results, payload)
 }

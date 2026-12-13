@@ -6,6 +6,7 @@
   import { activityLines, formatDateTime, formatTime, formatWhen, memberLabel } from '$lib/format'
   import { cn } from '$lib/utils'
   import AiBadge from './AiBadge.svelte'
+  import CommentText from './CommentText.svelte'
   import EntryAmounts from './EntryAmounts.svelte'
   import ReactionBar from './ReactionBar.svelte'
   import UserAvatar from './UserAvatar.svelte'
@@ -96,7 +97,7 @@
             {:else}
               <span class="font-semibold">{authorName(comment.userId!)}</span>
             {/if}
-            <span class="text-foreground/90">{comment.body}</span>
+            <span class="text-foreground/90"><CommentText {comment} {userId} /></span>
             {#if note}<span class="block text-xs text-muted-foreground">{note}</span>{/if}
           </p>
         {/each}
