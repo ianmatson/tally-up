@@ -29,18 +29,20 @@ export type CommentRow = Comment & {
   botId: string | null
   answer: string | null
   answeredAt: number
+  reaction: string | null
   status: Comment['commissionerStatus'] | 'answered'
 }
 
 export const COMMENTS_SQL = `SELECT c.id, c.entry_id AS entryId, c.user_id AS userId, c.body, c.created_at AS createdAt,
   (SELECT json_group_array(json_object('userId', user_id, 'start', start_offset, 'end', end_offset))
    FROM (SELECT user_id, start_offset, end_offset FROM comment_mentions WHERE comment_id=c.id ORDER BY start_offset)) AS mentionsJson,
-  r.id AS botId, r.status, r.body AS answer, r.created_at AS answeredAt
-  FROM comments c JOIN entries e ON e.id=c.entry_id LEFT JOIN commissioner_replies r ON r.comment_id=c.id`
+  r.id AS botId, r.status, r.body AS answer, r.created_at AS answeredAt, f.emoji AS reaction
+  FROM comments c JOIN entries e ON e.id=c.entry_id LEFT JOIN commissioner_replies r ON r.comment_id=c.id
+  LEFT JOIN commissioner_effects f ON f.reply_id=r.id AND f.kind='reaction'`
 
 export function threads(rows: CommentRow[], now = Date.now()) {
   const byEntry = new Map<string, Comment[]>()
-  for (const { entryId, id, userId, body, createdAt, mentionsJson, status, botId, answer, answeredAt } of rows) {
+  for (const { entryId, id, userId, body, createdAt, mentionsJson, status, botId, answer, answeredAt, reaction } of rows) {
     const list = byEntry.get(entryId) ?? []
     const comment: Comment = { id, userId, body, createdAt }
     if (mentionsJson !== '[]') comment.mentions = JSON.parse(mentionsJson)
@@ -48,7 +50,7 @@ export function threads(rows: CommentRow[], now = Date.now()) {
       comment.commissionerStatus = status === 'pending' && now - createdAt > 30_000 ? 'unavailable' : status
     }
     list.push(comment)
-    if (botId && answer) list.push({ id: botId, replyTo: id, userId: null, body: answer, createdAt: answeredAt })
+    if (botId && answer) list.push({ id: botId, replyTo: id, userId: null, body: answer, createdAt: answeredAt, ...(reaction && { commissionerReaction: reaction }) })
     byEntry.set(entryId, list)
   }
   for (const list of byEntry.values()) list.sort((a, b) => a.createdAt - b.createdAt)

@@ -4,6 +4,7 @@ import { firstName } from '../../shared/format'
 import { crownHistory, crownTallies } from '../../src/lib/crowns'
 import { componentShares, creditEntries, goalProgress, memberScores, rankBy } from '../../src/lib/progress'
 import type { Scope } from './budget'
+import { effectFor, GROUP_EFFECTS_SQL, groupEffects } from './effects'
 
 // Short identifiers are local to one investigation. No database IDs or unrestricted SQL.
 const tools = {
@@ -83,13 +84,17 @@ async function loadGoal(db: D1Database, groupId: string, summary: GoalSummary) {
 export async function investigation(db: D1Database, scope: Scope, now: Date) {
   const { groupId, goalId, timezone, session } = scope
   const today = todayIn(timezone, now)
-  const [roster, seasons, groupNotes, goalNotes] = await db.batch([
+  const [roster, seasons, groupNotes, goalNotes, active, banner] = await db.batch([
     db.prepare(`SELECT u.id,u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=? ORDER BY m.joined_at,u.id LIMIT 101`).bind(groupId),
     db.prepare(`SELECT id,name,start_date AS startDate,end_date AS endDate,archived_at IS NOT NULL AS archived
       FROM goals WHERE group_id=? ORDER BY id=? DESC,created_at DESC LIMIT 30`).bind(groupId, goalId),
     db.prepare(`SELECT group_note AS note FROM commissioner_replies WHERE group_id=? AND session=? AND group_note IS NOT NULL ORDER BY created_at DESC LIMIT 8`).bind(groupId, session),
     db.prepare(`SELECT goal_note AS note FROM commissioner_replies WHERE group_id=? AND goal_id=? AND session=? AND goal_note IS NOT NULL ORDER BY created_at DESC LIMIT 6`).bind(groupId, goalId, session),
+    db.prepare(GROUP_EFFECTS_SQL).bind(groupId, now.getTime()),
+    db.prepare('SELECT body FROM commissioner_banners WHERE group_id=?').bind(groupId),
   ])
+  const effects = groupEffects(active.results)
+  const pin = effects.commissionerPin
   const members = roster.results as Member[]
   const goals = seasons.results as GoalSummary[]
   if (goals[0]?.id !== goalId || members.length > 100) throw new Error('Unavailable group')
@@ -115,20 +120,28 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
     if (!keys.has(id)) keys.set(id, 'e' + keys.size)
     return keys.get(id)!
   }
-  async function thread(entryId: string) {
-    const [messages, reactions] = await db.batch<Record<string, unknown>>([
-      db.prepare(`SELECT c.user_id AS author,c.body,r.body AS answer FROM comments c JOIN entries e ON e.id=c.entry_id
+  const recipients = new Map(members.map(m => [who(m.id), m.id]))
+  const comments = new Map<string, { id: string; userId: string }>()
+  async function thread(entryId: string, current = false) {
+    const [messages, reactions, bot] = await db.batch<Record<string, unknown>>([
+      db.prepare(`SELECT c.id,c.user_id AS author,c.body,r.body AS answer FROM comments c JOIN entries e ON e.id=c.entry_id
         JOIN goals g ON g.id=e.goal_id LEFT JOIN commissioner_replies r ON r.comment_id=c.id AND r.session=?
-        WHERE g.group_id=? AND e.id=? ORDER BY c.created_at DESC LIMIT 5`).bind(session, groupId, entryId),
+        WHERE g.group_id=? AND e.id=? ORDER BY c.created_at DESC,c.id DESC LIMIT 5`).bind(session, groupId, entryId),
       db.prepare(`SELECT r.emoji,r.user_id AS author FROM reactions r JOIN entries e ON e.id=r.entry_id
         JOIN goals g ON g.id=e.goal_id WHERE g.group_id=? AND e.id=? ORDER BY r.created_at DESC LIMIT 15`).bind(groupId, entryId),
+      db.prepare("SELECT emoji FROM commissioner_effects WHERE kind='reaction' AND group_id=? AND entry_id=?").bind(groupId, entryId),
     ])
-    const show = (row: Record<string, unknown>) => ({
-      ...row, author: who(String(row.author)),
-      body: row.body ? compact(String(row.body), 220) : undefined,
-      answer: row.answer ? compact(String(row.answer), 200) : undefined,
-    })
-    return { lastFiveComments: messages.results.reverse().map(show), reactions: reactions.results.map(show) }
+    const show = (row: Record<string, unknown>, index: number) => {
+      const key = current && row.id ? 'c' + (index + 1) : undefined
+      if (key) comments.set(key, { id: String(row.id), userId: String(row.author) })
+      return {
+        comment: key, emoji: row.emoji, author: who(String(row.author)),
+        body: row.body ? compact(String(row.body), 220) : undefined,
+        answer: row.answer ? compact(String(row.answer), 200) : undefined,
+      }
+    }
+    return { lastFiveComments: messages.results.reverse().map(show), reactions: reactions.results.map(show),
+      commissionerReaction: bot.results[0]?.emoji }
   }
   async function history(goal?: string, offset = 0, phrase = '') {
     const res = await db.prepare(`SELECT r.body,r.created_at,r.goal_id,c.body AS tag,c.user_id FROM commissioner_replies r
@@ -170,10 +183,14 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
       combinations: frequent(sets).map(row => ({ ...row, value: compact(row.value, 240) })),
     }
   }
-  async function context(entryId: string, message: string) {
+  let currentEntry: Entry | undefined
+  async function context(entryId: string, message: string, tagId?: string) {
     const goal = await data(goals[0])
     const entry = goal.entries.find(e => e.id === entryId)
     if (!entry) throw new Error('Entry unavailable')
+    currentEntry = entry
+    comments.clear()
+    if (tagId) comments.set('tag', { id: tagId, userId: scope.actor })
     const progress = goalProgress(goal, timezone, now)
     const ranked = rankBy(memberScores(members, goal.components, goal.lines), s => s.contribution)
     // Keep all small leagues in view. In larger groups retain the podium and
@@ -183,7 +200,11 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
     const habits = patterns(goal.entries.filter(e => e.userId === entry.userId), goal)
     return {
       today, timezone, goal: goalList[0], members: [...labels.values()], author: who(scope.actor),
-      entry: describe(entry, goal), thread: await thread(entryId), message,
+      entry: describe(entry, goal), thread: await thread(entryId, true), message,
+      badges: effects.commissionerBadges.map(b => [b.userId === null ? 'self' : who(b.userId), b.emoji, b.label,
+        b.expiresAt ? todayIn(timezone, new Date(b.expiresAt)) : null]),
+      pinnedComment: pin && { author: who(pin.userId), body: compact(pin.body, 220) },
+      currentBanner: (banner.results[0] as { body: string } | undefined)?.body ?? null,
       workoutOwnerHabits: {
         member: who(entry.userId), entries: habits.matchingEntries, activeDays: habits.activeDays,
         repeatedSets: habits.combinations.filter(row => row.entries > 1).slice(0, 2),
@@ -321,5 +342,9 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
         logged: components.map(c => [c.name, round(item.byComponent[c.id].amount), c.unit]),
       })), offset)
   }
-  return { context, query }
+  function propose(name: string, fields: unknown) {
+    if (!currentEntry) throw new Error('Missing entry')
+    return effectFor(name, fields, effects, recipients, comments, currentEntry)
+  }
+  return { context, query, propose }
 }

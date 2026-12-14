@@ -1,20 +1,21 @@
 <script lang="ts">
   import { describeActivity } from '$shared/units'
   import MessageCircleIcon from '@lucide/svelte/icons/message-circle'
-  import type { Component, Entry, Member } from '$shared/api'
-  import { COMMISSIONER_NAME, commissionerNote, isCommissioner } from '$lib/commissioner'
+  import type { Component, Entry, GroupDetail, Member } from '$shared/api'
+  import { COMMISSIONER_NAME, badgeFor, commissionerNote, isCommissioner } from '$lib/commissioner'
   import { activityLines, formatDateTime, formatTime, formatWhen, memberLabel } from '$lib/format'
   import { cn } from '$lib/utils'
-  import AiBadge from './AiBadge.svelte'
   import CommentText from './CommentText.svelte'
+  import CommissionerBadgeChip from './CommissionerBadgeChip.svelte'
   import EntryAmounts from './EntryAmounts.svelte'
   import ReactionBar from './ReactionBar.svelte'
   import UserAvatar from './UserAvatar.svelte'
 
   const INLINE_COMMENTS = 2
 
-  let { entry, componentsById, goalId, userId, membersById, now, showComments = false, compact = false, timeZone, onOpen }: {
+  let { entry, group, componentsById, goalId, userId, membersById, now, showComments = false, compact = false, timeZone, onOpen }: {
     entry: Entry
+    group: GroupDetail
     componentsById: Map<string, Component>
     goalId: string
     userId: string
@@ -28,6 +29,7 @@
 
   const member = $derived(membersById.get(entry.userId))
   const isMine = $derived(entry.userId === userId)
+  const badge = $derived(badgeFor(group, entry.userId, now))
   const authorName = (id: string) => memberLabel(membersById, id, userId)
   const shownComments = $derived(entry.comments.slice(-INLINE_COMMENTS))
 
@@ -46,6 +48,7 @@
       <span class="flex items-baseline justify-between gap-3">
         <span class="min-w-0 text-sm">
           <span class="font-medium">{authorName(entry.userId)}</span>
+          {#if badge}<CommissionerBadgeChip {badge} compact />{/if}
           <span class="text-muted-foreground">logged</span>
           <EntryAmounts {lines} />
         </span>
@@ -68,7 +71,7 @@
 
     {#if !compact || entry.reactions.length > 0 || entry.comments.length > 0}
       <div class="mt-2 flex items-center justify-between gap-2">
-        <ReactionBar {entry} {goalId} {userId} {membersById} />
+        <ReactionBar {entry} {group} {goalId} {userId} {membersById} />
         <button
           type="button"
           class="flex h-7 shrink-0 items-center gap-1 self-start rounded-full px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
@@ -90,13 +93,14 @@
         {/if}
         {#each shownComments as comment (comment.id)}
           {@const note = commissionerNote(comment, entry.comments)}
+          {@const commentBadge = badgeFor(group, comment.userId, now)}
           <p class="text-sm break-words">
             {#if isCommissioner(comment)}
               <span class="font-semibold">{COMMISSIONER_NAME}</span>
-              <AiBadge />
             {:else}
               <span class="font-semibold">{authorName(comment.userId!)}</span>
             {/if}
+            {#if commentBadge}<CommissionerBadgeChip badge={commentBadge} compact />{/if}
             <span class="text-foreground/90"><CommentText {comment} {userId} /></span>
             {#if note}<span class="block text-xs text-muted-foreground">{note}</span>{/if}
           </p>

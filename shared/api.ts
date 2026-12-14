@@ -31,6 +31,31 @@ export type GoalSummary = {
   archived: boolean
 }
 
+export type CommissionerBadge = {
+  id: string
+  userId: string | null // null is the Commissioner
+  label: string
+  emoji: string
+  color: 'gold' | 'blue' | 'green' | 'purple' | 'red'
+  expiresAt: number | null
+}
+
+export type CommissionerPin = {
+  id: string
+  goalId: string
+  entryId: string
+  commentId: string
+  userId: string
+  body: string
+  expiresAt: number
+}
+
+export type CommissionerBanner = {
+  id: string
+  body: string
+  dismissed: boolean
+}
+
 export type GroupDetail = {
   id: string
   name: string
@@ -40,6 +65,9 @@ export type GroupDetail = {
   members: Member[]
   goals: GoalSummary[]
   commissionerEnabled?: boolean
+  commissionerBadges?: CommissionerBadge[]
+  commissionerPin?: CommissionerPin | null
+  commissionerBanner?: CommissionerBanner | null
   achievementsEnabled?: boolean
   earnedTitles?: EarnedTitle[]
 }
@@ -92,6 +120,7 @@ export type Comment = {
   mentions?: CommentMention[]
   replyTo?: string
   commissionerStatus?: 'pending' | 'limited' | 'unavailable'
+  commissionerReaction?: string
   body: string
   createdAt: number
 }

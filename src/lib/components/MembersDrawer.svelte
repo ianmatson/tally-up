@@ -4,12 +4,12 @@
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
   import { toast } from 'svelte-sonner'
   import { api } from '$lib/api'
+  import { badgeFor } from '$lib/commissioner'
   import { crownTallies } from '$lib/crowns'
   import { groupQuery, groupsQuery } from '$lib/queries'
   import { navigate } from '$lib/router.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
-  import AdminShield from './AdminShield.svelte'
-  import CrownBadge from './CrownBadge.svelte'
+  import CommissionerBadgeChip from './CommissionerBadgeChip.svelte'
   import MemberHonors from './MemberHonors.svelte'
   import { expand } from '$lib/motion'
   import { cn } from '$lib/utils'
@@ -20,7 +20,7 @@
   import DrawerCloseButton from './DrawerCloseButton.svelte'
   import UserAvatar from './UserAvatar.svelte'
 
-  let { open = $bindable(false), group, user, goal, today }: { open: boolean; group: GroupDetail; user: User; goal: GoalDetail | null; today: string } = $props()
+  let { open = $bindable(false), group, user, goal, today, now }: { open: boolean; group: GroupDetail; user: User; goal: GoalDetail | null; today: string; now: Date } = $props()
 
   let expanded = $state<string | null>(null)
   let confirmLeave = $state(false)
@@ -53,32 +53,32 @@
       </Drawer.Header>
       <ul class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
         {#each group.members as member (member.id)}
-          {@const crownCount = crowns.get(member.id)?.total ?? 0}
-          {@const isOpen = hasHonors && expanded === member.id}
+          {@const badge = badgeFor(group, member.id, now)}
+          {@const canExpand = hasHonors || !!badge}
+          {@const isOpen = canExpand && expanded === member.id}
           <li>
             <button
               type="button"
               class="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors enabled:hover:bg-accent"
-              aria-expanded={hasHonors ? isOpen : undefined}
-              disabled={!hasHonors}
+              aria-expanded={canExpand ? isOpen : undefined}
+              disabled={!canExpand}
               onclick={() => (expanded = isOpen ? null : member.id)}
             >
               <UserAvatar name={member.name} avatarUrl={member.avatarUrl} size="lg" tone={member.id === user.id ? 'highlight' : 'muted'} />
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
                   <span class="truncate font-medium">{member.name}{member.id === user.id ? ' (you)' : ''}</span>
-                  {#if member.isAdmin}<AdminShield />{/if}
-                  {#if crownCount}<CrownBadge count={crownCount} />{/if}
+                  {#if badge}<CommissionerBadgeChip {badge} class="max-w-[40%] shrink" />{/if}
                 </div>
                 <div class="truncate text-xs text-muted-foreground">
                   {[group.achievementsEnabled && titleName(member.selectedTitle), `Joined ${joined.format(member.joinedAt)}`].filter(Boolean).join(' · ')}
                 </div>
               </div>
-              {#if hasHonors}
+              {#if canExpand}
                 <ChevronDownIcon class={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200', isOpen && 'rotate-180')} />
               {/if}
             </button>
-            {#if isOpen}<div class="pt-1 pb-2" transition:expand><MemberHonors {member} {group} {goal} tally={crowns.get(member.id)} {today} userId={user.id} /></div>{/if}
+            {#if isOpen}<div class="pt-1 pb-2" transition:expand><MemberHonors {member} {group} {goal} tally={crowns.get(member.id)} {today} {now} userId={user.id} /></div>{/if}
           </li>
         {/each}
       </ul>

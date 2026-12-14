@@ -1,9 +1,9 @@
 <script lang="ts">
   import { toast } from 'svelte-sonner'
   import { titleName } from '$shared/achievements'
-  import { createQuery } from '@tanstack/svelte-query'
+  import { createQuery, useQueryClient } from '@tanstack/svelte-query'
   import { untrack } from 'svelte'
-  import type { Entry, User } from '$shared/api'
+  import type { CommissionerPin, Entry, User } from '$shared/api'
   import { todayIn } from '$shared/dates'
   import EntryDrawer from '$lib/components/EntryDrawer.svelte'
   import EntryThreadDrawer from '$lib/components/EntryThreadDrawer.svelte'
@@ -11,7 +11,10 @@
   import AppHeader from '$lib/components/AppHeader.svelte'
   import AppShell from '$lib/components/AppShell.svelte'
   import BottomNav from '$lib/components/BottomNav.svelte'
+  import CommissionerBanner from '$lib/components/CommissionerBanner.svelte'
   import { isNotFound } from '$lib/api'
+  import { commissionerSignature } from '$lib/commissioner'
+  import { refreshEffects } from '$lib/commissioner-effects'
   import LoadError from '$lib/components/LoadError.svelte'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import { rememberLastGroup } from '$lib/last-group'
@@ -30,7 +33,8 @@
 
   let { groupId, tab, user }: { groupId: string; tab: GroupTab; user: User } = $props()
 
-  const group = createQuery(() => groupQuery(groupId))
+  // Always refetched on opening or coming back to the app, so a new banner shows up even over fresh cached data.
+  const group = createQuery(() => ({ ...groupQuery(groupId), refetchOnMount: 'always' as const, refetchOnWindowFocus: 'always' as const }))
   const currentGoalId = $derived(group.data?.goals.find((g) => !g.archived)?.id)
   const viewedGoalId = $derived(tab === 'you' ? currentGoalId : router.url.searchParams.get('goal') ?? currentGoalId)
   const currentGoal = createQuery(() => ({ ...goalQuery(currentGoalId ?? ''), enabled: !!currentGoalId }))
@@ -56,6 +60,7 @@
   let threadOpen = $state(false)
   let threadEntryId = $state<string | null>(null)
   let threadFocus = $state(false)
+  let threadJump = $state<string | null>(null)
   let membersOpen = $state(false)
 
   const threadEntry = $derived(viewedGoal.data?.entries.find((e) => e.id === threadEntryId) ?? null)
@@ -65,11 +70,32 @@
     drawerOpen = true
   }
 
-  function openThread(entry: Entry, focusComposer: boolean) {
+  function openThread(entry: Entry, focusComposer: boolean, jumpToCommentId: string | null = null) {
     threadEntryId = entry.id
     threadFocus = focusComposer
+    threadJump = jumpToCommentId
     threadOpen = true
   }
+
+  function openPin(pin: CommissionerPin) {
+    const entry = pin.goalId === viewedGoalId ? viewedGoal.data?.entries.find((e) => e.id === pin.entryId) : undefined
+    if (entry) return openThread(entry, false, pin.commentId)
+    // Pinned on another goal, or not loaded here yet: go through the entry link, which refetches first.
+    const params = new URLSearchParams({ goal: pin.goalId, entry: pin.entryId, comment: pin.commentId })
+    navigate(`${router.url.pathname}?${params}`)
+  }
+
+  // The Commissioner hands out badges and pins while it replies, so a change in its replies means the
+  // group may have changed too, whether the reply arrived by polling, a refetch or a deletion.
+  const queryClient = useQueryClient()
+  let repliesSeen: { goalId: string; signature: string } | undefined
+  $effect(() => {
+    const goal = viewedGoal.data
+    if (!goal) return
+    const signature = commissionerSignature(goal)
+    if (repliesSeen?.goalId === goal.id && repliesSeen.signature !== signature) refreshEffects(queryClient, groupId)
+    repliesSeen = { goalId: goal.id, signature }
+  })
 
   function editFromThread(entry: Entry) {
     threadOpen = false
@@ -82,9 +108,15 @@
     untrack(() => viewedGoal.refetch()).then(({ data, isSuccess }) => {
       if (!isSuccess) return
       const entry = data.entries.find((e) => e.id === linkedEntryId)
-      if (entry) openThread(entry, false)
+      const linkedCommentId = router.url.searchParams.get('comment')
+      if (entry) openThread(entry, false, linkedCommentId)
+      else if (linkedCommentId) {
+        toast.error('That comment is no longer there')
+        refreshEffects(queryClient, groupId)
+      }
       const url = new URL(router.url)
       url.searchParams.delete('entry')
+      url.searchParams.delete('comment')
       navigate(url.pathname + url.search, { replace: true })
     })
   })
@@ -143,6 +175,7 @@
   <!-- Clip sideways so a page dragged by a swipe never widens the viewport. -->
   <div class="overflow-x-clip">
     <main class="mx-auto max-w-6xl [touch-action:pan-y_pinch-zoom] px-4 pt-2 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6" {@attach swipeTabs}>
+      {#if group.data}<CommissionerBanner group={group.data} class="mx-auto mb-3 max-w-xl" />{/if}
       {#if !group.data || (tabGoalId && tabGoal?.isPending)}
         <div class="mx-auto flex max-w-xl flex-col gap-3 pt-4" aria-busy="true" aria-label="Loading">
           <Skeleton class="h-8 w-48 rounded-full" />
@@ -160,18 +193,19 @@
           {user}
           {canLog}
           onOpen={openThread}
+          onOpenPin={openPin}
           onShowMembers={() => (membersOpen = true)}
         />
       {:else if tab === 'feed'}
-        <Feed group={group.data} goal={viewedGoal.data ?? null} {now} {user} {canLog} onOpen={openThread} />
+        <Feed group={group.data} goal={viewedGoal.data ?? null} {now} {user} {canLog} onOpen={openThread} onOpenPin={openPin} />
       {:else if tab === 'leaderboard'}
-        <Leaderboard group={group.data} goal={viewedGoal.data ?? null} {today} {user} />
+        <Leaderboard group={group.data} goal={viewedGoal.data ?? null} {today} {now} {user} />
       {:else if tab === 'you'}
         <You group={group.data} goal={currentGoal.data ?? null} {now} {user} onOpen={openThread} />
       {:else if tab === 'history'}
         <History group={group.data} />
       {:else if tab === 'admin' && group.data.isAdmin}
-        <Admin group={group.data} goal={currentGoal.data ?? null} {today} {user} />
+        <Admin group={group.data} goal={currentGoal.data ?? null} {today} {now} {user} />
       {:else}
         <NotFound />
       {/if}
@@ -195,10 +229,11 @@
       {user}
       {now}
       focusComposer={threadFocus}
+      jumpToCommentId={threadJump}
       onEdit={editFromThread}
     />
   {/if}
   {#if group.data}
-    <MembersDrawer bind:open={membersOpen} group={group.data} goal={viewedGoal.data ?? null} {today} {user} />
+    <MembersDrawer bind:open={membersOpen} group={group.data} goal={viewedGoal.data ?? null} {today} {now} {user} />
   {/if}
 {/if}

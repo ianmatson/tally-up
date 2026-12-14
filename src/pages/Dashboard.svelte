@@ -1,9 +1,10 @@
 <script lang="ts">
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import XIcon from '@lucide/svelte/icons/x'
-  import type { Entry, GoalDetail, GroupDetail, User } from '$shared/api'
+  import type { CommissionerPin, Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import { addDays, daysBetween, msUntil } from '$shared/dates'
   import FeedList from '$lib/components/FeedList.svelte'
+  import PinnedComment from '$lib/components/PinnedComment.svelte'
   import GoalProgressCard from '$lib/components/GoalProgressCard.svelte'
   import ProgressCard from '$lib/components/ProgressCard.svelte'
   import ChallengeRecap from '$lib/components/ChallengeRecap.svelte'
@@ -19,13 +20,14 @@
 
   const MEMBER_STACK = 4
 
-  let { group, goal, now, user, canLog, onOpen, onShowMembers }: {
+  let { group, goal, now, user, canLog, onOpen, onOpenPin, onShowMembers }: {
     group: GroupDetail
     goal: GoalDetail | null
     now: Date
     user: User
     canLog: boolean
     onOpen: (entry: Entry, focusComposer: boolean) => void
+    onOpenPin: (pin: CommissionerPin) => void
     onShowMembers: () => void
   } = $props()
 
@@ -99,6 +101,8 @@
       </button>
     </div>
   {/if}
+
+  <PinnedComment {group} {now} {user} onOpen={onOpenPin} class="mb-3" />
 
   {#if !goal || !progress}
     <section class="rise-in rounded-card bg-card p-6">

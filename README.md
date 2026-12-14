@@ -84,15 +84,28 @@ Migration `0017_comment_mentions.sql` stores the tagged member and text position
 
 ## Commissioner
 
-A group admin can enable the Commissioner in Admin. It starts off. A comment containing a standalone `@Commissioner` or `@commish` (case insensitive) asks for one reply in that thread. There are no autonomous posts, scheduled jobs or effects. Ordinary entries, reads and untagged comments never invoke a model.
+A group admin can enable the Commissioner in Admin. It starts off. A comment containing a standalone `@Commissioner` or `@commish` (case insensitive) asks for one reply in that thread. The Commissioner only acts when tagged. There are no scheduled jobs. Ordinary entries, reads and untagged comments never invoke a model.
 
-The Worker posts the human comment immediately, then uses `waitUntil` for a best-effort reply. The drawer checks for a response while open. No retry occurs if the model times out or the Worker is interrupted. The Commissioner has no member account, cannot earn crowns, and cannot edit the scoreboard. An admin can delete a reply. Removing the original comment deletes its reply and associated notes.
+The Worker posts the human comment immediately, then uses `waitUntil` for a best-effort reply. The drawer checks for a response while open. No retry occurs if the model times out or the Worker is interrupted. The Commissioner has no member account, cannot earn crowns, and cannot edit the scoreboard. An admin can delete a reply. Removing the original comment deletes its reply and associated notes. Deleting a reply also removes any badge, reaction, pin or banner it still owns.
+
+When any group member tags the Commissioner on a workout with a photo, the Commissioner can view that photo once for this reply. No owner approval is required. The Worker looks up the photo on the server and only sends the JPEG to Cloudflare and OpenAI if the model requests it. Replacing or removing the photo before retrieval finishes invalidates access. The tool cannot see other entries' photos.
+
+Each reply can include at most one of these actions.
+
+- Give, replace or remove a group badge for a member or the Commissioner. A badge lasts until removed or replaced unless a duration of 1–168 hours is specified. It is separate from earned titles.
+- React to the workout with a single emoji, replacing any previous Commissioner reaction there.
+- Pin the tagged comment or one of the five most recent human comments in this thread, or unpin the group's current pin. There is one pin per group. It lasts 24 hours by default, configurable from 1–168 hours. Unpinning leaves the comment intact.
+- Use `post_banner` to show a short message (up to 160 characters) across the group's tabs. It stays visible until each member dismisses it. Dismissal is saved to the member's account across devices. A new banner replaces the old one for everyone, with no backlog. Admins can take it down for the entire group even after dismissing it personally.
+
+Names show at most one badge. The leaderboard shows crown counts, Admin shows role shields, and the Members drawer, feed and comments show Commissioner badges. Expand a member in the drawer or leaderboard to see both their badge and crown breakdown.
+
+Members can remove their own badge, unpin their own comment and remove the Commissioner's reaction from their workout. Admins can remove individual effects or clear them all. Disabling the Commissioner clears all effects. Clearing memory alone preserves them.
 
 ### Personality
 
 Edit [the Commissioner's character sheet](worker/commissioner/personality.md) to change his voice. Vite bundles the Markdown into the Worker. Every model turn and local rehearsal uses it, across groups and seasons. Deploy again to publish changes. Keep group jokes and member details in the separate scratchpads. Clearing memory leaves the character intact.
 
-The Commissioner uses GPT-6.2 Sol with medium reasoning. For banter it can draft up to three alternatives and pick one in the same response. The Worker checks for common profanity, internal member keys and repeated wording. Only the published reply and its associated notes are saved.
+The Commissioner uses GPT-6.2 Sol with medium reasoning. For banter it can draft up to three alternatives and pick one in the same response. The Worker checks for common profanity, internal member keys and repeated wording. Unused drafts are discarded.
 
 ### Local rehearsal
 
@@ -108,7 +121,7 @@ npm run commissioner -- --model gpt-6-luna '@commish I demand a recount of my cl
 
 The CLI defaults to Alice, Dev crew, the most recent entry in the current goal and gpt-6.2-sol with medium reasoning. Use `--group`, `--as` and `--entry` (local entry ID) to change context. `--inspect` prints the initial evidence and tool catalog without calling a model. Otherwise the script sends local context and selected results to your signed-in Codex CLI using ChatGPT subscription usage. Use synthetic data. It opens SQLite read-only and prints tool calls, Codex usage, the proposed reply and any notes. It runs one simulated tool choice per turn, with a maximum of six turns per comment. Codex has its own instructions and token overhead. Its usage and timing do not predict Cloudflare charges or latency.
 
-Use `--takes` to see the alternatives and Sol's pick alongside the final selection. With `--conversation`, each quoted argument is a separate comment by the same member on the same entry. Up to ten comments share temporary, initially empty threads and scratchpads. They disappear when the process exits. The original database remains unchanged.
+Use `--takes` to see the alternatives and Sol's pick alongside the final selection. With `--conversation`, each quoted argument is a separate comment by the same member on the same entry. Up to ten comments share a temporary thread, scratchpads and effects. They start empty and disappear when the process exits. The CLI never sends photos or changes the original database.
 
 ### Production configuration
 
@@ -121,7 +134,7 @@ curl --fail-with-body "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE
 ```
 
 3. Publish any staged changes. Under Live policies, test `openai/gpt-6.2-sol` with no custom identity and confirm the simulator shows a single $9.50 monthly spending limit before enabling any group. A gateway policy caps inference spend for the gateway. It does not limit other Cloudflare services, taxes or credit purchases. The $9.50 target leaves room for the current 5% credit purchase fee. Check auto top-up settings separately.
-4. Apply migration 0016 before deploying. For an optional real gateway test with local data, start Vite with `COMMISSIONER_LIVE=1 npm run dev`. This sends local group data to Cloudflare/OpenAI and consumes credits. Local and production D1 ledgers are separate.
+4. Apply all migrations through `0019_commissioner_banners.sql` before deploying. For an optional real gateway test with local data, start Vite with `COMMISSIONER_LIVE=1 npm run dev`. This sends local group data to Cloudflare/OpenAI and consumes credits. Local and production D1 ledgers are separate.
 
 ### Scope and limits
 
@@ -131,9 +144,10 @@ The initial request includes the character sheet, instructions, tool description
 - The thread's goal name, dates, archive status, pace, group totals and activity targets. A compact standings table includes the first eight members by rank plus the tagger and workout author.
 - The workout author, activity date and time, submission time, logged amounts and units, and percentage points actually credited. A short summary covers the workout owner's repeated sets and activity in the final ten minutes of the day.
 - Up to five recent human comments on the entry (usually including the tag), their Commissioner replies and 15 reactions. The tag is also sent in full. Thread excerpts are limited to 220 characters per human comment and 200 per reply.
+- The active group badges, pin and banner text, and any Commissioner reaction on this workout. The model never gets dismissal records.
 - Both scratchpads and excerpts of the five most recent group tags and answers since the last reset.
 
-Detailed standings, head-to-head records, other workouts, past goals and wider comment history are available on demand through the group's bounded read tools in `worker/commissioner/tools.ts`. They share the app's scoring rules, use local dates and distinguish occurrence time from submission time. Account emails, invite codes, entry notes, images and raw database IDs are excluded. User-authored content such as comments may itself contain personal information.
+Detailed standings, head-to-head records, other workouts, past goals and wider comment history are available on demand through the group's bounded read tools in `worker/commissioner/tools.ts`. They share the app's scoring rules, use local dates and distinguish occurrence time from submission time. Account emails, invite codes, entry notes and raw database IDs are excluded. Photos are excluded from these reads and the initial request. User-authored content such as comments may itself contain personal information.
 
 The group scratchpad reads the last eight nonempty notes across goals. Each goal reads its own last six. Notes are at most 240 characters each. Clearing memory, disabling the Commissioner or removing a member clears notes and rotates the session, invalidating pending replies. Published comments and workout records remain subject to the normal retention and deletion rules. The Commissioner can still investigate historical workouts and human comments after a reset.
 

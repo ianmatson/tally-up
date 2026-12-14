@@ -2,7 +2,6 @@
   import BotIcon from '@lucide/svelte/icons/bot'
   import type { MentionOption } from '$lib/mentions'
   import { cn } from '$lib/utils'
-  import AiBadge from './AiBadge.svelte'
   import UserAvatar from './UserAvatar.svelte'
 
   let { id, options, active, onSelect, onHover }: {
@@ -46,7 +45,7 @@
       {:else}
         <UserAvatar name={option.name} avatarUrl={option.avatarUrl} size="sm" />
       {/if}
-      <span class="min-w-0 flex-1 truncate font-medium">{option.name}{#if option.ai}&nbsp;<AiBadge />{/if}</span>
+      <span class="min-w-0 flex-1 truncate font-medium">{option.name}</span>
       <span class="shrink-0 text-xs text-muted-foreground">{option.handle}</span>
     </li>
   {/each}

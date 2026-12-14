@@ -15,5 +15,16 @@ export function localD1(sqlite: DatabaseSync) {
       run: () => ({ meta: statement.run(...params) }),
     }
   }
-  return { prepare, batch: (items: ReturnType<typeof prepare>[]) => items.map(s => s.all()) } as unknown as D1Database
+  function batch(items: ReturnType<typeof prepare>[]) {
+    sqlite.exec('BEGIN')
+    try {
+      const results = items.map(s => s.all())
+      sqlite.exec('COMMIT')
+      return results
+    } catch (error) {
+      sqlite.exec('ROLLBACK')
+      throw error
+    }
+  }
+  return { prepare, batch } as unknown as D1Database
 }

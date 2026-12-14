@@ -1,10 +1,13 @@
 <script lang="ts">
+  import BotIcon from '@lucide/svelte/icons/bot'
   import PlusIcon from '@lucide/svelte/icons/plus'
   import SmilePlusIcon from '@lucide/svelte/icons/smile-plus'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
-  import type { Entry, GoalDetail, Member } from '$shared/api'
+  import type { Entry, GoalDetail, GroupDetail, Member } from '$shared/api'
   import { normalizeReaction, QUICK_REACTIONS } from '$shared/social'
   import { api } from '$lib/api'
+  import { COMMISSIONER_NAME, canRemoveEffect, reactionChips } from '$lib/commissioner'
+  import { removeEffects } from '$lib/commissioner-effects'
   import { memberLabel } from '$lib/format'
   import { goalQuery } from '$lib/queries'
   import { withReaction } from '$lib/social'
@@ -12,8 +15,9 @@
   import EmojiPicker from './EmojiPicker.svelte'
   import { cn } from '$lib/utils'
 
-  let { entry, goalId, userId, membersById }: {
+  let { entry, group, goalId, userId, membersById }: {
     entry: Entry
+    group: GroupDetail
     goalId: string
     userId: string
     membersById: Map<string, Member>
@@ -45,6 +49,11 @@
     onError: () => queryClient.invalidateQueries({ queryKey: goalQuery(goalId).queryKey }),
   }))
 
+  // The Commissioner's reactions sit beside everyone else's. Admins and the workout's owner can take them back.
+  const chips = $derived(reactionChips(entry, !!group.commissionerEnabled))
+  const canRemoveCommissioner = $derived(canRemoveEffect(group, entry.userId, userId))
+  const removeCommissioner = createMutation(() => removeEffects(queryClient, group.id))
+
   const mine = (emoji: string) => entry.reactions.some((r) => r.emoji === emoji && r.userIds.includes(userId))
   const react = (emoji: string) => toggle.mutate({ emoji, on: !mine(emoji) })
 
@@ -53,7 +62,8 @@
     pickerOpen = false
   }
   const nameList = (ids: string[]) => ids.map((id) => memberLabel(membersById, id, userId))
-  const names = (ids: string[]) => nameList(ids).join(', ')
+  const names = (chip: { userIds: string[]; commissionerIds: string[] }) =>
+    [...(chip.commissionerIds.length ? [COMMISSIONER_NAME] : []), ...nameList(chip.userIds)].join(', ')
 
   function startHold(event: PointerEvent, emoji: string) {
     clearTimeout(holdTimer)
@@ -85,8 +95,9 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-1.5">
-  {#each entry.reactions as reaction (reaction.emoji)}
+  {#each chips as reaction (reaction.emoji)}
     {@const pressed = reaction.userIds.includes(userId)}
+    {@const fromCommissioner = reaction.commissionerIds.length > 0}
     <Popover.Root bind:open={() => heldEmoji === reaction.emoji, (open) => !open && (heldEmoji = null)}>
       <Popover.Trigger
         class={cn(
@@ -94,8 +105,8 @@
           pressed ? 'bg-highlight text-highlight-foreground' : 'bg-secondary hover:bg-accent',
         )}
         aria-pressed={pressed}
-        aria-label="{reaction.emoji} from {names(reaction.userIds)}"
-        title={names(reaction.userIds)}
+        aria-label="{reaction.emoji} from {names(reaction)}"
+        title={names(reaction)}
         onpointerdown={(event) => startHold(event, reaction.emoji)}
         onpointermove={moveHold}
         onpointerup={endHold}
@@ -106,11 +117,31 @@
         onclick={(event) => tapReaction(event, reaction.emoji)}
       >
         <span class="text-[0.95rem] leading-none">{reaction.emoji}</span>
-        <span class="tabular text-xs font-semibold">{reaction.userIds.length}</span>
+        {#if fromCommissioner}<BotIcon class="size-3.5 opacity-70" aria-hidden="true" />{/if}
+        {#if reaction.userIds.length}<span class="tabular text-xs font-semibold">{reaction.userIds.length + (fromCommissioner ? 1 : 0)}</span>{/if}
       </Popover.Trigger>
       <Popover.Content align="start" side="top" collisionPadding={12} class="w-auto max-w-64 gap-1 rounded-2xl px-3.5 py-2.5" onOpenAutoFocus={(event) => event.preventDefault()}>
         <p class="text-xs text-muted-foreground">Reacted with {reaction.emoji}</p>
         <ul class="flex flex-col gap-0.5">
+          {#if fromCommissioner}
+            <li class="flex items-center gap-1 font-medium">
+              {COMMISSIONER_NAME}
+              {#if canRemoveCommissioner}
+                <button
+                  type="button"
+                  class="-my-1 -mr-2 ml-3 h-7 rounded-full px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-destructive disabled:opacity-60"
+                  aria-label="Remove the {COMMISSIONER_NAME} reaction"
+                  disabled={removeCommissioner.isPending}
+                  onclick={() => {
+                    heldEmoji = null
+                    removeCommissioner.mutate(reaction.commissionerIds)
+                  }}
+                >
+                  Remove
+                </button>
+              {/if}
+            </li>
+          {/if}
           {#each nameList(reaction.userIds) as name, i (i)}<li class="font-medium">{name}</li>{/each}
         </ul>
       </Popover.Content>
