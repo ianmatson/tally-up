@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { api } from '../worker/api'
+import type { AppEnv } from '../worker/auth'
 import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { localD1 } from '../scripts/local-d1'
 import { mentionsCommissioner } from '../shared/social'
 import { answerMention, configure, startMention } from '../worker/commissioner'
-import { cloudflareModel, investigate, type Model, type Turn } from '../worker/commissioner/agent'
+import { cloudflareModel, investigate, type Model, type Request as ModelRequest, type Turn } from '../worker/commissioner/agent'
 import { BudgetExceeded, LIMITS, reserve, settle } from '../worker/commissioner/budget'
 import { COMMENTS_SQL, threads, type CommentRow } from '../worker/comments'
+import { GROUP_EFFECTS_SQL, groupEffects } from '../worker/commissioner/effects'
+import { readSharedPhoto } from '../worker/commissioner/photo'
 import { investigation } from '../worker/commissioner/tools'
 import { parseDraft } from '../worker/commissioner/prompt'
 
@@ -302,5 +307,305 @@ describe('Commissioner reservations', () => {
     await expect(reserve(db, scope, 'b', 0, 2, now)).rejects.toThrow(BudgetExceeded)
     await configure(db, 'team', false)
     await expect(reserve(db, scope, 'next', 0, 1, new Date('2026-12-14T12:00Z'))).rejects.toThrow(BudgetExceeded)
+  })
+})
+
+describe('Commissioner tools', () => {
+  const badge = { member: 'm2', label: 'One Ahead', color: 'blue', emoji: '💪' }
+  const act = (name: string, args: object = {}): Turn => ({
+    ...ask, output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: name }],
+  })
+  const state = (at = Date.now()) => groupEffects(sqlite.prepare(GROUP_EFFECTS_SQL).all('team', at))
+  const pending = () => {
+    const commentId = crypto.randomUUID()
+    sqlite.prepare('INSERT INTO comments VALUES (?,?,?,?,?)').run(commentId, 'late', 'u1', mention.message, Date.now())
+    return { ...mention, commentId }
+  }
+  async function send(name: string, args: object = {}, end: Model = async () => final) {
+    const tag = pending()
+    const id = (await startMention(db, tag.commentId, scope))!
+    await answerMention({ DB: db } as Env, scope, id, tag, async (req, round) =>
+      round ? end(req, round) : act(name, args))
+    return id
+  }
+
+  function asMember(userId: string) {
+    const app = new Hono<AppEnv>()
+    app.use(async (c, next) => {
+      c.set('user', { id: userId, name: 'Sam', email: 'test@example.org', avatarUrl: null })
+      await next()
+    })
+    app.route('/', api)
+    return app
+  }
+  const bindings = () => ({ DB: db, WRITE_RATE_LIMITER: { limit: () => ({ success: true }) } })
+  const request = (userId: string, path: string, method = 'GET') => asMember(userId).request(path, { method }, bindings())
+
+  const bannerFor = async (user: string) => (await (await request(user, '/groups/team')).json()).commissionerBanner
+  const dismiss = (user: string, id: string) => request(user, '/groups/team/commissioner/banners/' + id + '/dismiss', 'POST')
+
+  it('keeps the banner across visits until each member dismisses it independently', async () => {
+    const message = 'Ian is running a mile in jeans. Bring a folding chair.'
+    const id = await send('post_banner', { message })
+    const visible = { id, body: message, dismissed: false }
+    expect(await bannerFor('u1')).toEqual(visible)
+    expect(await bannerFor('u2')).toEqual(visible)
+    expect(await bannerFor('u2')).toEqual(visible)
+    expect((await dismiss('u3', id)).status).toBe(404)
+    expect((await dismiss('u2', id)).status).toBe(204)
+    expect((await dismiss('u2', id)).status).toBe(204)
+    expect(await bannerFor('u2')).toEqual({ ...visible, dismissed: true })
+    expect(await bannerFor('u1')).toEqual(visible)
+    const context = await (await ctx()).context('late', 'hello')
+    expect(context.currentBanner).toBe(message)
+    expect(JSON.stringify(context)).not.toContain(id)
+  })
+
+  it('replaces the banner for everyone, ignores late dismissals and never resurfaces old messages', async () => {
+    const first = await send('post_banner', { message: 'First' })
+    await dismiss('u1', first)
+    const id = await send('post_banner', { message: 'Second' })
+    await dismiss('u2', first)
+    for (const user of ['u1', 'u2']) expect(await bannerFor(user)).toEqual({ id, body: 'Second', dismissed: false })
+    expect(sqlite.prepare('SELECT * FROM commissioner_banner_dismissals').all()).toHaveLength(0)
+    const path = '/groups/team/commissioner/effects/' + id
+    expect((await request('u2', path, 'DELETE')).status).toBe(404)
+    await dismiss('u1', id)
+    expect((await bannerFor('u1')).dismissed).toBe(true)
+    expect((await request('u1', path, 'DELETE')).status).toBe(204)
+    expect(await bannerFor('u2')).toBeNull()
+    expect(sqlite.prepare('SELECT * FROM commissioner_banner_dismissals').all()).toHaveLength(0)
+    expect(getThread()?.some(c => c.id === id)).toBe(true)
+  })
+
+  it('only publishes with the reply and clears banners with their source, all effects or opt-out', async () => {
+    const id = await send('post_banner', { message: 'Original' })
+    await send('post_banner', { message: 'Discard me' }, async () => ({ ...final, output: [] }))
+    expect((await bannerFor('u2')).id).toBe(id)
+    sqlite.prepare('DELETE FROM commissioner_replies WHERE id=?').run(id)
+    expect(await bannerFor('u2')).toBeNull()
+    await send('post_banner', { message: 'Second' })
+    await request('u1', '/groups/team/commissioner/effects', 'DELETE')
+    expect(await bannerFor('u2')).toBeNull()
+    await send('post_banner', { message: 'Third' })
+    await configure(db, 'team', false)
+    expect(await bannerFor('u2')).toBeNull()
+  })
+
+  it('limits banners to one clean, bounded, plain-text message', async () => {
+    const tools = await ctx()
+    await tools.context('late', 'hello')
+    for (const message of ['', '   ', 4, 'a'.repeat(161), 'hello\nworld', 'shit', 'm1', '@Sam', 'https://example.org', '<b>Hi</b>']) {
+      expect(typeof tools.propose('post_banner', { message })).toBe('string')
+    }
+    expect(typeof tools.propose('post_banner', { message: 'hello', groupId: 'outside' })).toBe('string')
+    expect(tools.propose('post_banner', { message: '  🪿 he hired a coach  ' })).toEqual({ kind: 'banner', body: '🪿 he hired a coach' })
+  })
+
+  it('offers the entry photo to any tagging member and ignores client-supplied photo URLs', async () => {
+    sqlite.exec("INSERT INTO photos VALUES ('photo','late',1)")
+    const offered: boolean[] = []
+    const env = { ...bindings(), AI: { run: (_model: string, request: ModelRequest) => {
+      offered.push(request.tools.some(t => t.name === 'view_photo'))
+      return final
+    } } }
+    const post = async (user: string, entry = 'late', extra = {}) => {
+      const tasks: Promise<unknown>[] = []
+      const body = JSON.stringify({ body: mention.message, ...extra })
+      const response = await asMember(user).request('/entries/' + entry + '/comments', { method: 'POST', body }, env,
+        { waitUntil: (task: Promise<unknown>) => tasks.push(task) } as ExecutionContext)
+      expect(response.status).toBe(201)
+      await Promise.all(tasks)
+    }
+    vi.stubEnv('COMMISSIONER_LIVE', '1')
+    try {
+      await post('u1')
+      await post('u2')
+      await post('u2', 'early', { commissionerPhotoUrl: '/api/photos/photo' })
+      sqlite.exec("UPDATE photos SET entry_id='early' WHERE key='photo'")
+      await post('u2', 'early')
+      expect(offered).toEqual([true, true, false, true])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('serves group effects and allows recipients and admins to dismiss them', async () => {
+    const base = '/groups/team/commissioner/effects'
+    const remove = (user: string, id: string) => request(user, base + '/' + id, 'DELETE')
+    const mine = await send('award_badge', badge)
+    const bot = await send('award_badge', { ...badge, member: 'self' })
+    const pin = await send('pin_comment')
+    const reaction = await send('react', { emoji: '👀' })
+    const group = await (await request('u2', '/groups/team')).json()
+    expect(group.commissionerBadges).toHaveLength(2)
+    expect(group.commissionerPin).toMatchObject({ id: pin, userId: 'u1', entryId: 'late' })
+    const comments = await (await request('u2', '/entries/late/comments')).json()
+    expect(comments).toContainEqual(expect.objectContaining({ id: reaction, commissionerReaction: '👀' }))
+    expect((await request('u3', '/groups/team')).status).toBe(404)
+    expect((await remove('u3', mine)).status).toBe(404)
+    expect((await remove('u2', bot)).status).toBe(404)
+    expect((await remove('u2', pin)).status).toBe(404)
+    expect((await request('u2', base, 'DELETE')).status).toBe(403)
+    expect((await remove('u2', mine)).status).toBe(204)
+    expect((await remove('u2', reaction)).status).toBe(204)
+    expect((await remove('u1', bot)).status).toBe(204)
+    expect((await request('u1', base, 'DELETE')).status).toBe(204)
+    expect(sqlite.prepare('SELECT * FROM commissioner_effects').all()).toHaveLength(0)
+    expect(getThread()?.filter(c => c.userId === null)).toHaveLength(4)
+  })
+
+  it('lets a pinned author unpin without admin rights or deleting their comment', async () => {
+    sqlite.exec("INSERT INTO comments VALUES ('promise','late','u2','I will win',0)")
+    const pin = await send('pin_comment', { comment: 'c1' })
+    expect(state().commissionerPin?.commentId).toBe('promise')
+    expect((await request('u2', '/groups/team/commissioner/effects/' + pin, 'DELETE')).status).toBe(204)
+    expect(state().commissionerPin).toBeNull()
+    expect(getThread()?.some(c => c.id === 'promise')).toBe(true)
+  })
+
+  it('keeps a badge until removed, supports self, and honors optional expiration', async () => {
+    const id = await send('award_badge', badge)
+    await send('award_badge', { ...badge, member: 'self', hours: 1 })
+    const current = state().commissionerBadges
+    expect(current).toHaveLength(2)
+    expect(current).toContainEqual({ id, userId: 'u2', label: badge.label, color: badge.color, emoji: badge.emoji, expiresAt: null })
+    const expires = current.find(b => b.userId === null)!.expiresAt!
+    expect(expires).toBeGreaterThan(Date.now())
+    expect(state(expires).commissionerBadges.map(b => b.id)).toEqual([id])
+    const context = await (await ctx()).context('late', 'hello')
+    expect(context.badges).toContainEqual(['m2','💪','One Ahead',null])
+    expect(JSON.stringify(context)).not.toContain(id)
+    await send('remove_badge', { member: 'self' })
+    await send('remove_badge', { member: 'm2' })
+    expect(state().commissionerBadges).toEqual([])
+  })
+
+  it('pins only this thread’s human comments, supports unpin and deletes with either source', async () => {
+    const id = await send('pin_comment', { comment: 'c1', hours: 2 })
+    const pin = state().commissionerPin!
+    expect(pin).toMatchObject({ id, entryId: 'late', commentId: 'tag', userId: 'u1', goalId: 'current', body: mention.message })
+    expect(state(pin.expiresAt).commissionerPin).toBeNull()
+    await send('unpin_comment')
+    expect(state().commissionerPin).toBeNull()
+    await send('pin_comment', { comment: 'c1' })
+    sqlite.exec("DELETE FROM comments WHERE id='tag'")
+    expect(state().commissionerPin).toBeNull()
+    const own = await send('pin_comment')
+    expect(state().commissionerPin?.id).toBe(own)
+    sqlite.prepare('DELETE FROM commissioner_replies WHERE id=?').run(own)
+    expect(state().commissionerPin).toBeNull()
+  })
+
+  it('keeps the first live pin when tags race and frees its slot after expiration', async () => {
+    let first: string | undefined
+    const late = await send('pin_comment', {}, async () => {
+      first = await send('pin_comment')
+      return final
+    })
+    expect(state().commissionerPin?.id).toBe(first)
+    expect(getThread()?.some(c => c.id === late)).toBe(false)
+    sqlite.exec("UPDATE commissioner_effects SET expires_at=1 WHERE kind='pin'")
+    const next = await send('pin_comment')
+    expect(state().commissionerPin?.id).toBe(next)
+  })
+
+  it('replaces reactions for this workout without impersonating a member', async () => {
+    await send('react', { emoji: '🔥' })
+    const id = await send('react', { emoji: '🐢' })
+    expect(getThread()!.filter(c => c.commissionerReaction)).toMatchObject([{ id, userId: null, commissionerReaction: '🐢' }])
+    expect(sqlite.prepare('SELECT user_id,emoji FROM reactions').all()).toEqual([{ user_id: 'u1', emoji: '😂' }])
+    expect((await (await ctx()).context('late','hello')).thread.commissionerReaction).toBe('🐢')
+    await configure(db, 'team', false)
+    expect(getThread()!.some(c => c.commissionerReaction)).toBe(false)
+  })
+
+  it('rejects unsafe labels, unknown keys, invalid expiry and extra fields', async () => {
+    const tools = await ctx()
+    await tools.context('late', 'hello')
+    for (const props of [{ label: 'shit' }, { label: 'a'.repeat(37) }, { label: 'm1' }, { label: '   ' }, { member: 'u2' },
+      { member: 'm3' }, { emoji: '🔥🔥' }, { color: 'pink' }, { hours: 0 }, { hours: 169 }, { hours: 1.5 }, { group: 'outside' }]) {
+      expect(typeof tools.propose('award_badge', { ...badge, ...props })).toBe('string')
+    }
+    expect(typeof tools.propose('pin_comment', { comment: 'away' })).toBe('string')
+    expect(typeof tools.propose('react', { emoji: 'hi' })).toBe('string')
+  })
+
+  it('commits at most one action and only alongside a validated reply in the same session', async () => {
+    await send('award_badge', badge, async () => ({ ...final, output: [] }))
+    expect(state().commissionerBadges).toEqual([])
+    const rejected = { ...audition, takes: ['m1 got it', 'maybe next time'] }
+    await send('award_badge', badge, async () => ({ ...final, output: [
+      { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(rejected) }] },
+    ] }))
+    expect(getThread()?.some(c => c.body === 'maybe next time')).toBe(true)
+    expect(state().commissionerBadges).toEqual([])
+    await send('award_badge', badge, async () => {
+      await configure(db,'team',true,true)
+      return final
+    })
+    expect(state().commissionerBadges).toEqual([])
+    const tools: Model = async (req, round) => {
+      if (!round) return { ...ask, output: [...act('react', { emoji: '😂' }).output, ...act('award_badge', badge).output] }
+      expect(req.tools.some(t => t.name === 'react')).toBe(false)
+      expect(req.input.at(-1)?.output).toContain('Only one action')
+      return final
+    }
+    expect(await investigate(db, scope, mention, tools, now)).toMatchObject({ effect: { kind: 'reaction', emoji: '😂' } })
+  })
+
+  it('protects replacement badges from a delayed removal of the old one', async () => {
+    await send('award_badge', badge)
+    await send('remove_badge', { member: 'm2' }, async () => {
+      await send('award_badge', { ...badge, label: 'New' })
+      return final
+    })
+    expect(state().commissionerBadges.map(b => b.label)).toEqual(['New'])
+    sqlite.exec("DELETE FROM memberships WHERE user_id='u2'")
+    expect(state().commissionerBadges).toEqual([])
+  })
+
+  it('lets a non-owner request only the tagged workout photo once, without exposing keys', async () => {
+    sqlite.exec("INSERT INTO photos VALUES ('secret-photo','late',1),('another','other',1)")
+    const id = await run()
+    const tag = { ...mention, commentId: 'tag', photoKey: 'secret-photo' }
+    const get = vi.fn(async () => ({ size: 60000, arrayBuffer: async () => new Uint8Array([255,216,...new Array(59998).fill(0)]).buffer }))
+    const env = { DB: db, PHOTOS: { get } } as unknown as Env
+    for (const [actor, input] of [[{ ...scope, actor: 'u2' }, tag], [scope, mention], [scope, { ...tag, photoKey: 'another' }]] as const)
+      expect(await readSharedPhoto(env, actor, id, input)).toBeNull()
+    expect(get).not.toHaveBeenCalled()
+    const call = vi.fn(async (_model: string, request: ModelRequest) => {
+      const round = call.mock.calls.length - 1
+      expect(request.tools.some(t => t.name === 'view_photo')).toBe(round === 0)
+      expect(JSON.stringify(request)).not.toContain('secret-photo')
+      expect(JSON.stringify(request).includes('data:image/jpeg;base64,')).toBe(round === 1)
+      return round === 0 ? act('view_photo') : round === 1 ? act('react', { emoji: '🐢' }) : final
+    })
+    env.AI = { run: call } as unknown as Ai
+    await answerMention(env, scope, id, tag, cloudflareModel(env, scope, id, new AbortController().signal))
+    expect(call).toHaveBeenCalledTimes(3)
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(getThread()?.[1].commissionerReaction).toBe('🐢')
+  })
+
+  it('omits the tool on photo-less entries and skips a replaced or detached photo', async () => {
+    const reader = vi.fn(async () => 'private')
+    await investigate(db, scope, mention, async (req, round) => {
+      expect(req.tools.some(t => t.name === 'view_photo')).toBe(false)
+      return round === 0 ? act('view_photo') : final
+    }, now, reader)
+    expect(reader).not.toHaveBeenCalled()
+    sqlite.exec("INSERT INTO photos VALUES ('changed','late',1); UPDATE comments SET user_id='u2' WHERE id='tag'")
+    const owner = { ...scope, actor: 'u2' }
+    const id = (await startMention(db, 'tag', owner))!
+    const get = vi.fn(async () => {
+      sqlite.exec("UPDATE photos SET entry_id=NULL WHERE key='changed'")
+      return { size: 2, arrayBuffer: async () => new Uint8Array([255, 216]).buffer }
+    })
+    const env = { DB: db, PHOTOS: { get } } as unknown as Env
+    expect(await readSharedPhoto(env, owner, id, { ...mention, photoKey: 'original' })).toBeNull()
+    expect(get).not.toHaveBeenCalled()
+    expect(await readSharedPhoto(env, owner, id, { ...mention, photoKey: 'changed' })).toBeNull()
+    expect(get).toHaveBeenCalledTimes(1)
   })
 })

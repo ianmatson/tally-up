@@ -2,6 +2,8 @@
   import CheckIcon from '@lucide/svelte/icons/check'
   import CopyIcon from '@lucide/svelte/icons/copy'
   import EllipsisIcon from '@lucide/svelte/icons/ellipsis'
+  import MegaphoneIcon from '@lucide/svelte/icons/megaphone'
+  import PinIcon from '@lucide/svelte/icons/pin'
   import ShieldIcon from '@lucide/svelte/icons/shield'
   import UserMinusIcon from '@lucide/svelte/icons/user-minus'
   import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw'
@@ -12,7 +14,10 @@
   import type { GoalDetail, GoalInput, GroupDetail, Member, User } from '$shared/api'
   import { LIMITS } from '$shared/limits'
   import { api } from '$lib/api'
+  import { COMMISSIONER_NAME, activeBadges, activePin, formatExpiry, groupBanner } from '$lib/commissioner'
+  import { forgetEffects, refreshEffects, removeEffects } from '$lib/commissioner-effects'
   import AdminShield from '$lib/components/AdminShield.svelte'
+  import CommissionerBadgeChip from '$lib/components/CommissionerBadgeChip.svelte'
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
   import GoalForm from '$lib/components/GoalForm.svelte'
   import UserAvatar from '$lib/components/UserAvatar.svelte'
@@ -27,7 +32,7 @@
   import { navigate } from '$lib/router.svelte'
   import { cn } from '$lib/utils'
 
-  let { group, goal, today, user }: { group: GroupDetail; goal: GoalDetail | null; today: string; user: User } = $props()
+  let { group, goal, today, now, user }: { group: GroupDetail; goal: GoalDetail | null; today: string; now: Date; user: User } = $props()
 
   const queryClient = useQueryClient()
   const inviteUrl = $derived(`${window.location.origin}/join/${group.inviteCode}`)
@@ -41,6 +46,7 @@
   let memberToRemove = $state<Member | null>(null)
   let confirmResetInvite = $state(false)
   let confirmClearMemory = $state(false)
+  let confirmClearEffects = $state(false)
 
   const refreshGroup = () => queryClient.invalidateQueries({ queryKey: groupQuery(group.id).queryKey })
 
@@ -109,8 +115,27 @@
     onError: (_error, enabled, context) => {
       if (context) queryClient.setQueryData(context.queryKey, (data) => data && { ...data, commissionerEnabled: !enabled })
     },
-    onSuccess: (_, enabled) => toast.success(enabled ? 'Commissioner turned on' : 'Commissioner turned off'),
-    onSettled: (_data, _error, _enabled, context) => context && queryClient.invalidateQueries({ queryKey: context.queryKey }),
+    onSuccess: (_, enabled) => {
+      // Turning it off takes back every badge, pin and reaction it gave.
+      if (!enabled) forgetEffects(queryClient, group.id)
+      toast.success(enabled ? 'Commissioner turned on' : 'Commissioner turned off')
+    },
+    onSettled: () => refreshEffects(queryClient, group.id, true),
+  }))
+
+  const badges = $derived(activeBadges(group, now))
+  const pin = $derived(activePin(group, now))
+  const banner = $derived(groupBanner(group))
+  const memberName = (id: string | null) =>
+    id === null ? COMMISSIONER_NAME : (group.members.find((m) => m.id === id)?.name ?? 'Former member')
+
+  const removeEffect = createMutation(() => removeEffects(queryClient, group.id))
+  const clearEffects = createMutation(() => ({
+    ...removeEffects(queryClient, group.id),
+    onSuccess: () => {
+      forgetEffects(queryClient, group.id)
+      toast.success('Badges, pin, banner and reactions removed')
+    },
   }))
 
   const clearMemory = createMutation(() => ({
@@ -257,7 +282,10 @@
   <Card.Root>
     <Card.Header>
       <Card.Title>Commissioner</Card.Title>
-      <Card.Description>An AI that answers in comment threads when a member tags it.</Card.Description>
+      <Card.Description>
+        An AI that answers in comment threads when a member tags it. While replying it can also give someone a badge, pin a comment, put
+        up a banner for the whole group or react to the workout.
+      </Card.Description>
     </Card.Header>
     <Card.Content class="flex flex-col gap-4">
       <label class="flex items-start justify-between gap-4">
@@ -274,10 +302,91 @@
         />
       </label>
       <p id="commissioner-disclosure" class="text-xs text-muted-foreground">
-        Each tag shares members' display names, workout records, group comments and reactions with AI through Cloudflare and OpenAI. The
-        Commissioner also keeps a memory of this group and its goals.
+        Each tag shares members' display names, workout records, group comments and reactions with AI through Cloudflare and OpenAI. When
+        any member tags it on a workout that has a photo, it can see that photo too, whoever logged the workout. The Commissioner also keeps
+        a memory of this group and its goals. Turning it off removes every badge, pin, banner and reaction it gave.
       </p>
       {#if group.commissionerEnabled}
+        <div class="flex flex-col gap-3 border-t pt-4">
+          {#if badges.length || pin || banner}
+            <ul class="flex flex-col gap-3" aria-label="Badges, pin and banner from the Commissioner">
+              {#each badges as badge (badge.id)}
+                <li class="flex items-center gap-2 text-sm">
+                  <span class="flex min-w-0 flex-1 flex-col items-start gap-1">
+                    <CommissionerBadgeChip {badge} class="max-w-full shrink" />
+                    <span class="max-w-full truncate text-xs text-muted-foreground">
+                      {memberName(badge.userId)} · {formatExpiry(badge.expiresAt, now)}
+                    </span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
+                    aria-label="Remove the {badge.label} badge from {memberName(badge.userId)}"
+                    disabled={removeEffect.isPending}
+                    onclick={() => removeEffect.mutate([badge.id])}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              {/each}
+              {#if pin}
+                <li class="flex items-center gap-2 text-sm">
+                  <span class="flex min-w-0 flex-1 flex-col gap-1">
+                    <span class="flex items-center gap-1.5">
+                      <span class="grid size-5 shrink-0 place-items-center rounded-full bg-highlight text-highlight-foreground" aria-hidden="true">
+                        <PinIcon class="size-3" />
+                      </span>
+                      <span class="truncate text-xs font-medium">{pin.body}</span>
+                    </span>
+                    <span class="truncate text-xs text-muted-foreground">
+                      Pinned comment from {memberName(pin.userId)} · {formatExpiry(pin.expiresAt, now)}
+                    </span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
+                    aria-label="Unpin the comment from {memberName(pin.userId)}"
+                    disabled={removeEffect.isPending}
+                    onclick={() => removeEffect.mutate([pin.id])}
+                  >
+                    Unpin
+                  </Button>
+                </li>
+              {/if}
+              {#if banner}
+                <li class="flex items-center gap-2 text-sm">
+                  <span class="flex min-w-0 flex-1 flex-col gap-1">
+                    <span class="flex items-center gap-1.5">
+                      <span class="grid size-5 shrink-0 place-items-center rounded-full bg-highlight text-highlight-foreground" aria-hidden="true">
+                        <MegaphoneIcon class="size-3" />
+                      </span>
+                      <span class="truncate text-xs font-medium">{banner.body}</span>
+                    </span>
+                    <span class="truncate text-xs text-muted-foreground">Banner · up until each member closes it</span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
+                    aria-label="Remove the banner for everyone"
+                    disabled={removeEffect.isPending}
+                    onclick={() => removeEffect.mutate([banner.id])}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              {/if}
+            </ul>
+          {/if}
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-xs text-muted-foreground">Take back every badge, pin, banner and reaction it has given. Its replies stay.</span>
+            <Button variant="outline" size="sm" class="shrink-0" disabled={clearEffects.isPending} onclick={() => (confirmClearEffects = true)}>
+              Remove all
+            </Button>
+          </div>
+        </div>
         <div class="flex items-center justify-between gap-3 border-t pt-4">
           <span class="text-xs text-muted-foreground">Make it forget what it remembers about this group and its goals.</span>
           <Button variant="outline" size="sm" class="shrink-0" disabled={clearMemory.isPending} onclick={() => (confirmClearMemory = true)}>
@@ -303,6 +412,14 @@
   description="The current link stops working. Current members stay in the group."
   confirmLabel="Create new link"
   onConfirm={() => resetInvite.mutate()}
+/>
+
+<ConfirmDialog
+  bind:open={confirmClearEffects}
+  title="Remove everything the Commissioner gave?"
+  description="Every badge, the pinned comment, the banner and its reactions to workouts go away for the whole group. Its replies stay. You cannot undo this."
+  confirmLabel="Remove all"
+  onConfirm={() => clearEffects.mutate(undefined)}
 />
 
 <ConfirmDialog

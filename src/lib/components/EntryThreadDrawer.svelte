@@ -3,22 +3,28 @@
   import AtSignIcon from '@lucide/svelte/icons/at-sign'
   import BotIcon from '@lucide/svelte/icons/bot'
   import PencilIcon from '@lucide/svelte/icons/pencil'
+  import PinIcon from '@lucide/svelte/icons/pin'
   import Trash2Icon from '@lucide/svelte/icons/trash-2'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
   import { tick, untrack } from 'svelte'
   import type { Comment, Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import { LIMITS } from '$shared/limits'
-  import { memberHandles, mentionsCommissioner } from '$shared/social'
+  import { memberHandles } from '$shared/social'
   import { api } from '$lib/api'
   import {
     COMMISSIONER_NAME,
     POLL_INTERVAL_MS,
     POLL_TIMEOUT_MS,
+    activePin,
+    badgeFor,
+    canRemoveEffect,
     commissionerNote,
+    formatExpiry,
     isCommissioner,
     pendingCommentIds,
     withoutComment,
   } from '$lib/commissioner'
+  import { refreshEffects, removeEffects } from '$lib/commissioner-effects'
   import { activityLines, formatDateTime, formatWhen, memberLabel } from '$lib/format'
   import { describeActivity } from '$shared/units'
   import { activeMention, completeMention, mentionOptions, startMention, type MentionOption } from '$lib/mentions'
@@ -26,15 +32,15 @@
   import { cn } from '$lib/utils'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
-  import AiBadge from './AiBadge.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import CommentText from './CommentText.svelte'
+  import CommissionerBadgeChip from './CommissionerBadgeChip.svelte'
   import DrawerCloseButton from './DrawerCloseButton.svelte'
   import MentionPicker from './MentionPicker.svelte'
   import ReactionBar from './ReactionBar.svelte'
   import UserAvatar from './UserAvatar.svelte'
 
-  let { open = $bindable(false), entry, goal, group, user, now, focusComposer, onEdit }: {
+  let { open = $bindable(false), entry, goal, group, user, now, focusComposer, jumpToCommentId = null, onEdit }: {
     open: boolean
     entry: Entry | null
     goal: GoalDetail
@@ -42,6 +48,8 @@
     user: User
     now: Date
     focusComposer: boolean
+    /** Bring this comment into view when the drawer opens. */
+    jumpToCommentId?: string | null
     onEdit: (entry: Entry) => void
   } = $props()
 
@@ -58,6 +66,21 @@
   $effect(() => {
     if (open && focusComposer) requestAnimationFrame(() => composer?.focus())
   })
+
+  $effect(() => {
+    if (!open || !jumpToCommentId || !scroller) return
+    const list = scroller
+    const target = list.querySelector(`[data-comment-id="${CSS.escape(jumpToCommentId)}"]`)
+    if (!target) return
+    // Scroll the thread itself: scrollIntoView would also drag the drawer while it slides in.
+    requestAnimationFrame(() => {
+      const [outer, inner] = [list.getBoundingClientRect(), target.getBoundingClientRect()]
+      list.scrollTop += inner.top - outer.top - (outer.height - inner.height) / 2
+    })
+  })
+
+  const pin = $derived(activePin(group, now))
+  const removeEffect = createMutation(() => removeEffects(queryClient, group.id))
 
   let draftEntryId = $state<string | null>(null)
   $effect.pre(() => {
@@ -89,6 +112,8 @@
     onSuccess: (_result, { entryId, commentId }) => {
       commentsEdited++
       updateComments(entryId, (comments) => withoutComment(comments, commentId))
+      // A deleted comment takes its pin with it, and a deleted reply takes whatever it handed out.
+      refreshEffects(queryClient, group.id)
     },
   }))
 
@@ -133,8 +158,6 @@
   })
 
   const scrollToEnd = () => tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }))
-
-  const tagged = $derived(group.commissionerEnabled && mentionsCommissioner(draft))
 
   const PICKER_ID = 'mention-picker'
   const handles = $derived(memberHandles(group.members))
@@ -182,7 +205,8 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
-    if (entry && draft.trim() && !post.isPending) post.mutate({ entryId: entry.id, body: draft.trim() })
+    if (!entry || !draft.trim() || post.isPending) return
+    post.mutate({ entryId: entry.id, body: draft.trim() })
   }
 
   function onComposerKeydown(event: KeyboardEvent) {
@@ -217,6 +241,7 @@
   <Drawer.Content>
     {#if entry}
       {@const owner = membersById.get(entry.userId)}
+      {@const ownerBadge = badgeFor(group, entry.userId, now)}
       <div class="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col">
         <Drawer.Header class="relative px-4 pt-3 pb-3 text-left">
           <div class="flex items-center gap-3 pr-10">
@@ -225,7 +250,10 @@
               <Drawer.Title class="text-base font-semibold tracking-tight">
                 {authorName(entry.userId)} logged {describeActivity(activityLines(entry.amounts, componentsById))}
               </Drawer.Title>
-              <Drawer.Description>{formatDateTime(entry.occurredAt)}</Drawer.Description>
+              <Drawer.Description class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {formatDateTime(entry.occurredAt)}
+                {#if ownerBadge}<CommissionerBadgeChip badge={ownerBadge} />{/if}
+              </Drawer.Description>
             </div>
           </div>
           <DrawerCloseButton />
@@ -239,7 +267,7 @@
             <img src={entry.photoUrl} alt="Attached to this entry" class="max-h-[50vh] max-w-full self-start rounded-2xl" />
           {/if}
           <div class="flex items-center justify-between gap-2">
-            <ReactionBar {entry} goalId={goal.id} userId={user.id} {membersById} />
+            <ReactionBar {entry} {group} goalId={goal.id} userId={user.id} {membersById} />
             {#if canEdit}
               <Button variant="ghost" size="sm" class="text-muted-foreground" onclick={() => onEdit(entry)}>
                 <PencilIcon /> Edit
@@ -254,7 +282,9 @@
             {#each entry.comments as comment (comment.id)}
               {@const author = comment.userId === null ? undefined : membersById.get(comment.userId)}
               {@const note = commissionerNote(comment, entry.comments, replyTimedOut)}
-              <div class="group flex gap-2.5">
+              {@const badge = badgeFor(group, comment.userId, now)}
+              {@const pinned = pin?.commentId === comment.id}
+              <div class={cn('group flex gap-2.5', pinned && '-mx-2 rounded-2xl bg-highlight/20 px-2 py-2')} data-comment-id={comment.id}>
                 {#if isCommissioner(comment)}
                   <span class="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground" aria-hidden="true">
                     <BotIcon class="size-3.5" />
@@ -263,15 +293,49 @@
                   <UserAvatar name={author?.name ?? '?'} avatarUrl={author?.avatarUrl ?? null} size="sm" tone={comment.userId === user.id ? 'highlight' : 'muted'} />
                 {/if}
                 <div class="min-w-0 flex-1">
-                  <div class="flex items-baseline gap-2 text-xs">
+                  <div class="flex flex-wrap items-baseline gap-x-2 text-xs">
                     {#if comment.userId === null}
-                      <span class="flex items-baseline gap-1 font-medium">{COMMISSIONER_NAME} <AiBadge /></span>
+                      <span class="font-medium">{COMMISSIONER_NAME}</span>
                     {:else}
                       <span class="font-medium">{authorName(comment.userId)}</span>
                     {/if}
+                    {#if badge}<CommissionerBadgeChip {badge} class="-mx-0.5 self-center" />{/if}
                     <span class="text-muted-foreground">{formatWhen(comment.createdAt, now)}</span>
                   </div>
+                  {#if pinned && pin}
+                    <p class="mt-0.5 mb-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                      <PinIcon class="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>Pinned by {COMMISSIONER_NAME} · {formatExpiry(pin.expiresAt, now)}</span>
+                      {#if canRemoveEffect(group, pin.userId, user.id)}
+                        <button
+                          type="button"
+                          class="font-medium text-foreground underline-offset-2 hover:underline disabled:opacity-60"
+                          disabled={removeEffect.isPending}
+                          onclick={() => removeEffect.mutate([pin.id])}
+                        >
+                          Unpin
+                        </button>
+                      {/if}
+                    </p>
+                  {/if}
                   <p class="text-sm break-words whitespace-pre-line"><CommentText {comment} userId={user.id} /></p>
+                  {#if group.commissionerEnabled && isCommissioner(comment) && comment.commissionerReaction}
+                    <p class="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span class="grid h-6 min-w-6 place-items-center rounded-full bg-secondary px-1 text-sm leading-none" aria-hidden="true">{comment.commissionerReaction}</span>
+                      <span>Reacted <span class="sr-only">with {comment.commissionerReaction}</span> to this workout</span>
+                      {#if canRemoveEffect(group, entry.userId, user.id)}
+                        <button
+                          type="button"
+                          class="font-medium text-foreground underline-offset-2 hover:underline disabled:opacity-60"
+                          aria-label="Remove the {COMMISSIONER_NAME} reaction"
+                          disabled={removeEffect.isPending}
+                          onclick={() => removeEffect.mutate([comment.id])}
+                        >
+                          Remove
+                        </button>
+                      {/if}
+                    </p>
+                  {/if}
                   {#if note}
                     <p class="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
                       <BotIcon class={cn('size-3.5 shrink-0', comment.commissionerStatus === 'pending' && !replyTimedOut && 'animate-pulse')} />
@@ -307,12 +371,6 @@
           <p class="sr-only" role="status">
             {#if options.length}{options.length} {options.length === 1 ? 'suggestion' : 'suggestions'}. Use the arrow keys, then Enter to tag.{/if}
           </p>
-          {#if tagged}
-            <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <BotIcon class="size-3.5 shrink-0" />
-              {COMMISSIONER_NAME} is AI. It reads this group's workouts and comments to reply.
-            </p>
-          {/if}
           <div class="flex items-end gap-2">
             <div class="flex min-w-0 flex-1 items-end rounded-[20px] bg-secondary focus-within:ring-3 focus-within:ring-ring/50">
               <textarea

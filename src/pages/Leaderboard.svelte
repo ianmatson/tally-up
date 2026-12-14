@@ -29,7 +29,7 @@
   const VISIBLE_ROWS = 10
   const MIN_SHARE_SCALE = 0.01
 
-  let { group, goal, today, user }: { group: GroupDetail; goal: GoalDetail | null; today: string; user: User } = $props()
+  let { group, goal, today, now, user }: { group: GroupDetail; goal: GoalDetail | null; today: string; now: Date; user: User } = $props()
 
   let view = $state(OVERALL)
   let expanded = $state<string | null>(null)
@@ -179,7 +179,7 @@
                   <dd class="tabular text-right font-medium">{formatShare(part.contribution)}</dd>
                 {/each}
               </dl>
-              <div class="mx-3"><MemberHonors {member} {group} {goal} tally={crowns.get(member.id)} {today} userId={user.id} /></div>
+              <div class="mx-3"><MemberHonors {member} {group} {goal} tally={crowns.get(member.id)} {today} {now} userId={user.id} /></div>
             </div>
           {/if}
         </li>

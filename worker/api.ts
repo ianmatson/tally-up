@@ -23,6 +23,7 @@ import type {
 import { todayIn } from '../shared/dates'
 import { firstName } from '../shared/format'
 import { type ActivityLine, describeActivity } from '../shared/units'
+import { GROUP_EFFECTS_SQL, groupEffects } from './commissioner/effects'
 import { answerMention, configure, startMention } from './commissioner'
 import { COMMENTS_SQL, createComment, threads, type CommentRow } from './comments'
 import { mentionsCommissioner, normalizeReaction } from '../shared/social'
@@ -203,7 +204,7 @@ api.post('/groups', async (c) => {
 api.get('/groups/:groupId', async (c) => {
   const groupId = c.req.param('groupId')
   const db = c.env.DB
-  const [access, members, goals, titles] = await db.batch([
+  const [access, members, goals, titles, effects, banners] = await db.batch([
     db.prepare(MEMBER_GROUP_SQL).bind(userId(c), groupId),
     db
       .prepare(
@@ -213,8 +214,13 @@ api.get('/groups/:groupId', async (c) => {
       .bind(groupId),
     db.prepare('SELECT * FROM goals WHERE group_id = ? ORDER BY created_at DESC').bind(groupId),
     db.prepare(GROUP_TITLES_SQL).bind(groupId),
+    db.prepare(GROUP_EFFECTS_SQL).bind(groupId, Date.now()),
+    db.prepare(`SELECT b.reply_id AS id, b.body, d.user_id IS NOT NULL AS dismissed
+      FROM commissioner_banners b LEFT JOIN commissioner_banner_dismissals d
+        ON d.reply_id=b.reply_id AND d.user_id=? WHERE b.group_id=?`).bind(userId(c), groupId),
   ])
   const group = (access.results[0] as GroupRow | undefined) ?? notFound()
+  const banner = banners.results[0] as { id: string; body: string; dismissed: number } | undefined
   const isAdmin = group.role === 'admin'
   const detail: GroupDetail = {
     id: group.id,
@@ -228,6 +234,8 @@ api.get('/groups/:groupId', async (c) => {
       selectedTitle: group.achievements_enabled === 1 ? (titles.results as EarnedTitle[]).find((t) => t.userId === m.id)?.titleId ?? null : null,
     })),
     commissionerEnabled: group.commissioner_enabled === 1,
+    commissionerBanner: banner ? { ...banner, dismissed: !!banner.dismissed } : null,
+    ...groupEffects(effects.results),
     achievementsEnabled: group.achievements_enabled === 1,
     earnedTitles: group.achievements_enabled === 1 ? titles.results as EarnedTitle[] : [],
     goals: (goals.results as GoalRow[]).map(toGoalSummary),
@@ -253,6 +261,42 @@ api.put('/groups/:groupId/commissioner', async (c) => {
 api.delete('/groups/:groupId/commissioner/memory', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
   await configure(c.env.DB, group.id, true, true)
+  return c.body(null, 204)
+})
+
+api.post('/groups/:groupId/commissioner/banners/:id/dismiss', async (c) => {
+  const { groupId, id } = c.req.param()
+  const actor = userId(c)
+  await memberGroup(c.env.DB, groupId, actor)
+  // A retry or a tap on an already replaced banner succeeds without hiding its successor.
+  await c.env.DB.prepare(`INSERT OR IGNORE INTO commissioner_banner_dismissals (reply_id,user_id)
+    SELECT reply_id,? FROM commissioner_banners WHERE group_id=? AND reply_id=?`)
+    .bind(actor, groupId, id).run()
+  return c.body(null, 204)
+})
+
+api.delete('/groups/:groupId/commissioner/effects/:id', async (c) => {
+  const { groupId, id } = c.req.param()
+  const result = await c.env.DB.prepare(`DELETE FROM commissioner_effects WHERE group_id=? AND reply_id=?
+    AND EXISTS (SELECT 1 FROM memberships m WHERE m.group_id=commissioner_effects.group_id
+      AND m.user_id=? AND (m.role='admin' OR m.user_id=commissioner_effects.user_id))`)
+    .bind(groupId, id, userId(c)).run()
+  if (!result.meta.changes) {
+    const banner = await c.env.DB.prepare(`DELETE FROM commissioner_banners WHERE group_id=? AND reply_id=?
+      AND EXISTS (SELECT 1 FROM memberships WHERE group_id=commissioner_banners.group_id AND user_id=? AND role='admin')`)
+      .bind(groupId, id, userId(c)).run()
+    if (!banner.meta.changes) notFound()
+  }
+  return c.body(null, 204)
+})
+
+api.delete('/groups/:groupId/commissioner/effects', async (c) => {
+  const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM commissioner_effects WHERE group_id=?').bind(group.id),
+    c.env.DB.prepare('DELETE FROM commissioner_banners WHERE group_id=?').bind(group.id),
+    c.env.DB.prepare("UPDATE commissioner_replies SET status='unavailable' WHERE group_id=? AND status='pending'").bind(group.id),
+  ])
   return c.body(null, 204)
 })
 
@@ -527,6 +571,7 @@ type SocialEntryRow = {
   id: string
   user_id: string
   owner_name: string
+  photo_key: string | null
   goal_id: string
   timezone: string
   session: string | null
@@ -537,6 +582,7 @@ async function memberEntry(db: D1Database, entryId: string, uid: string): Promis
   const row = await db
     .prepare(
       `SELECT e.id, e.user_id, u.name AS owner_name, g.id AS group_id, go.id AS goal_id, g.timezone,
+        (SELECT key FROM photos WHERE entry_id=e.id) AS photo_key,
         (SELECT session FROM commissioner_groups WHERE group_id=g.id) AS session
        FROM entries e
        JOIN users u ON u.id = e.user_id
@@ -567,7 +613,9 @@ api.post('/entries/:entryId/comments', async (c) => {
       const id = await startMention(c.env.DB, comment.id, scope)
       if (id) {
         comment.commissionerStatus = 'pending'
-        c.executionCtx.waitUntil(answerMention(c.env, scope, id, { entryId: entry.id, message: body }))
+        c.executionCtx.waitUntil(answerMention(c.env, scope, id, {
+          entryId: entry.id, message: body, commentId: comment.id, photoKey: entry.photo_key,
+        }))
       }
     } catch {
       // A Commissioner failure must never encourage a duplicate human comment.

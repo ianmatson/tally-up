@@ -1,15 +1,17 @@
 <script lang="ts">
-  import type { Entry, GoalDetail, GroupDetail, User } from '$shared/api'
+  import type { CommissionerPin, Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import FeedList from '$lib/components/FeedList.svelte'
   import PillTabs from '$lib/components/PillTabs.svelte'
+  import PinnedComment from '$lib/components/PinnedComment.svelte'
 
-  let { group, goal, now, user, canLog, onOpen }: {
+  let { group, goal, now, user, canLog, onOpen, onOpenPin }: {
     group: GroupDetail
     goal: GoalDetail | null
     now: Date
     user: User
     canLog: boolean
     onOpen: (entry: Entry, focusComposer: boolean) => void
+    onOpenPin: (pin: CommissionerPin) => void
   } = $props()
 
   let scope = $state<'everyone' | 'mine'>('everyone')
@@ -26,6 +28,8 @@
       <PillTabs bind:value={scope} label="Feed filter" options={[{ value: 'everyone', label: 'Everyone' }, { value: 'mine', label: 'Mine' }]} />
     {/if}
   </div>
+
+  <PinnedComment {group} {now} {user} onOpen={onOpenPin} />
 
   {#if !goal}
     <p class="rounded-card bg-card px-5 py-8 text-center text-sm text-muted-foreground">There is no goal yet, so there is nothing in the feed.</p>

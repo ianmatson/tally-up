@@ -1,3 +1,5 @@
+import { effectStatements } from './effects'
+import { readSharedPhoto } from './photo'
 import { BudgetExceeded, type Scope } from './budget'
 import { cloudflareModel, investigate, type Mention, type Model } from './agent'
 
@@ -41,13 +43,17 @@ export async function answerMention(env: Env, scope: Scope, id: string, mention:
   try {
     const signal = AbortSignal.timeout(24_000)
     const provider = import.meta.env.DEV && !import.meta.env.COMMISSIONER_LIVE ? fixture : cloudflareModel(env, scope, id, signal)
-    const draft = await investigate(env.DB, scope, mention, model ?? provider)
+    const draft = await investigate(env.DB, scope, mention, model ?? provider, new Date(),
+      () => readSharedPhoto(env, scope, id, mention))
     if (signal.aborted) throw new Error('Timeout')
-    await env.DB.prepare(`UPDATE commissioner_replies SET body=?,group_note=?,goal_note=?,created_at=?,status='answered'
+    const now = Date.now()
+    const publish = env.DB.prepare(`UPDATE commissioner_replies SET body=?,group_note=?,goal_note=?,created_at=?,status='answered'
       WHERE id=? AND status='pending' AND EXISTS (
         SELECT 1 FROM commissioner_groups b JOIN memberships m ON b.group_id=m.group_id
         WHERE b.group_id=? AND b.session=? AND m.user_id=?)`)
-      .bind(draft.reply, draft.groupNote, draft.goalNote, Date.now(), id, scope.groupId, scope.session, scope.actor).run()
+      .bind(draft.reply, draft.groupNote, draft.goalNote, now, id, scope.groupId, scope.session, scope.actor)
+    if (draft.effect) await env.DB.batch([publish, ...effectStatements(env.DB, draft.effect, id, scope.groupId, now)])
+    else await publish.run()
   } catch (err) {
     const limited = err instanceof BudgetExceeded || (err instanceof Error && /\b429\b/.test(err.message))
     if (!limited) console.warn('Commissioner reply unavailable', id, err instanceof Error ? err.name : 'unknown')

@@ -54,6 +54,7 @@
         <li class="py-3.5">
           <ActivityItem
             {entry}
+            {group}
             {componentsById}
             goalId={goal.id}
             userId={user.id}

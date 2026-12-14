@@ -6,6 +6,7 @@
   import GoalArc from '$lib/components/you/GoalArc.svelte'
   import GroupBreakdown from '$lib/components/you/GroupBreakdown.svelte'
   import ShareCard from '$lib/components/you/ShareCard.svelte'
+  import { badgeFor } from '$lib/commissioner'
   import { crownTallies } from '$lib/crowns'
   import { formatDate } from '$lib/format'
   import { creditEntries, goalProgress, memberScores } from '$lib/progress'
@@ -26,6 +27,7 @@
   const scores = $derived(goal && started ? memberScores(group.members, goal.components, creditEntries(goal)) : [])
   const log = $derived(goal && progress && started ? trainingLog(goal, user.id, group.members.length, progress.today) : null)
   const month = $derived(!!goal && isCalendarMonth(goal.startDate, goal.endDate))
+  const badge = $derived(badgeFor(group, user.id, now))
   const tally = $derived(goal && progress && started ? crownTallies(goal, progress.today).get(user.id) : undefined)
 </script>
 
@@ -68,10 +70,10 @@
             See the challenge recap <ChevronRightIcon class="size-4 text-muted-foreground" />
           </a>
         {/if}
-        {#if tally || group.achievementsEnabled}
+        {#if tally || group.achievementsEnabled || badge}
           <section class="flex flex-col gap-3" aria-label="Crowns and titles">
             <h2 class="px-1 pt-2 font-semibold tracking-tight">Crowns and titles</h2>
-            <MemberHonors {member} {group} {goal} {tally} today={progress.today} userId={user.id} class="rounded-card bg-card p-4 sm:p-5 [&_li]:bg-secondary" />
+            <MemberHonors {member} {group} {goal} {tally} today={progress.today} {now} userId={user.id} class="rounded-card bg-card p-4 sm:p-5 [&_li]:bg-secondary" />
           </section>
         {/if}
         <section class="flex flex-col gap-3" aria-label="Your activity">

@@ -2,12 +2,16 @@
   import CrownIcon from '@lucide/svelte/icons/crown'
   import type { GoalDetail, GroupDetail, Member } from '$shared/api'
   import { TITLES, currentStreak } from '$shared/achievements'
+  import { createMutation, useQueryClient } from '@tanstack/svelte-query'
+  import { COMMISSIONER_NAME, badgeFor, canRemoveEffect, formatExpiry } from '$lib/commissioner'
+  import { removeEffects } from '$lib/commissioner-effects'
   import type { CrownTally } from '$lib/crowns'
+  import CommissionerBadgeChip from './CommissionerBadgeChip.svelte'
   import HatchTrack from './HatchTrack.svelte'
   import { cn } from '$lib/utils'
 
-  let { member, group, goal, tally, today, class: className = 'rounded-[14px] bg-secondary/60 px-4 py-3.5' }: {
-    member: Member; group: GroupDetail; goal: GoalDetail | null; tally: CrownTally | undefined; today: string; userId: string; class?: string
+  let { member, group, goal, tally, today, now, userId, class: className = 'rounded-[14px] bg-secondary/60 px-4 py-3.5' }: {
+    member: Member; group: GroupDetail; goal: GoalDetail | null; tally: CrownTally | undefined; today: string; now: Date; userId: string; class?: string
   } = $props()
   const crowns = $derived(
     tally && goal
@@ -17,12 +21,35 @@
         ].filter((crown) => crown.count > 0)
       : [],
   )
+  const queryClient = useQueryClient()
+  const badge = $derived(badgeFor(group, member.id, now))
+  const removeBadge = createMutation(() => removeEffects(queryClient, group.id))
   const current = $derived(TITLES.find((t) => t.id === member.selectedTitle))
   const streak = $derived(currentStreak(goal?.entries.filter((e) => e.userId === member.id && e.date >= goal.startDate && e.date <= goal.endDate).map((e) => e.date) ?? [], today))
   const next = $derived(TITLES.find((t) => t.days > (current?.days ?? 0)))
 </script>
 
 <div class={cn('space-y-4 text-sm', className)}>
+  {#if badge}
+    <section aria-label="Badge from {COMMISSIONER_NAME}">
+      <h3 class="text-xs font-medium text-muted-foreground">From {COMMISSIONER_NAME}</h3>
+      <div class="mt-2 flex min-h-7 items-center gap-2">
+        <CommissionerBadgeChip {badge} class="h-7 max-w-full shrink px-2.5 text-xs" />
+        <span class="shrink-0 text-xs text-muted-foreground">{formatExpiry(badge.expiresAt, now)}</span>
+        {#if canRemoveEffect(group, badge.userId, userId)}
+          <button
+            type="button"
+            class="ml-auto h-7 shrink-0 rounded-full px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-destructive disabled:opacity-60"
+            aria-label="Remove the {badge.label} badge"
+            disabled={removeBadge.isPending}
+            onclick={() => removeBadge.mutate([badge.id])}
+          >
+            Remove
+          </button>
+        {/if}
+      </div>
+    </section>
+  {/if}
   {#if goal}
     <section aria-label="Crowns">
       <h3 class="text-xs font-medium text-muted-foreground">Crowns</h3>
