@@ -293,13 +293,13 @@
                   <UserAvatar name={author?.name ?? '?'} avatarUrl={author?.avatarUrl ?? null} size="sm" tone={comment.userId === user.id ? 'highlight' : 'muted'} />
                 {/if}
                 <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-baseline gap-x-2 text-xs">
+                  <div class="flex flex-wrap items-center gap-x-2 text-xs">
                     {#if comment.userId === null}
                       <span class="font-medium">{COMMISSIONER_NAME}</span>
                     {:else}
                       <span class="font-medium">{authorName(comment.userId)}</span>
                     {/if}
-                    {#if badge}<CommissionerBadgeChip {badge} class="-mx-0.5 self-center" />{/if}
+                    {#if badge}<CommissionerBadgeChip {badge} class="-mx-0.5 -my-0.5" />{/if}
                     <span class="text-muted-foreground">{formatWhen(comment.createdAt, now)}</span>
                   </div>
                   {#if pinned && pin}
