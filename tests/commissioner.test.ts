@@ -311,7 +311,7 @@ describe('Commissioner reservations', () => {
 })
 
 describe('Commissioner tools', () => {
-  const badge = { member: 'm2', label: 'One Ahead', color: 'blue', emoji: '💪' }
+  const badge = { member: 'm2', label: 'One Ahead', description: 'Led by a single rep and told everyone.', color: 'blue', emoji: '💪' }
   const act = (name: string, args: object = {}): Turn => ({
     ...ask, output: [{ type: 'function_call', name, arguments: JSON.stringify(args), call_id: name }],
   })
@@ -469,7 +469,7 @@ describe('Commissioner tools', () => {
     await send('award_badge', { ...badge, member: 'self', hours: 1 })
     const current = state().commissionerBadges
     expect(current).toHaveLength(2)
-    expect(current).toContainEqual({ id, userId: 'u2', label: badge.label, color: badge.color, emoji: badge.emoji, expiresAt: null })
+    expect(current).toContainEqual({ id, userId: 'u2', label: badge.label, description: badge.description, color: badge.color, emoji: badge.emoji, expiresAt: null })
     const expires = current.find(b => b.userId === null)!.expiresAt!
     expect(expires).toBeGreaterThan(Date.now())
     expect(state(expires).commissionerBadges.map(b => b.id)).toEqual([id])
@@ -524,6 +524,7 @@ describe('Commissioner tools', () => {
     const tools = await ctx()
     await tools.context('late', 'hello')
     for (const props of [{ label: 'shit' }, { label: 'a'.repeat(37) }, { label: 'm1' }, { label: '   ' }, { member: 'u2' },
+      { description: undefined }, { description: ' ' }, { description: 'a'.repeat(141) }, { description: 'see https://x.test' }, { description: 'damn' },
       { member: 'm3' }, { emoji: '🔥🔥' }, { color: 'pink' }, { hours: 0 }, { hours: 169 }, { hours: 1.5 }, { group: 'outside' }]) {
       expect(typeof tools.propose('award_badge', { ...badge, ...props })).toBe('string')
     }

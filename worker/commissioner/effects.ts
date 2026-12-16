@@ -4,7 +4,7 @@ import { hasProfanity } from './prompt'
 
 // An effect is owned by its source reply. Keep internal IDs out of model inputs.
 export const GROUP_EFFECTS_SQL = `SELECT f.reply_id AS id, f.kind, f.user_id AS userId,
-    f.label,f.emoji,f.color,f.expires_at AS expiresAt, c.id AS commentId,c.body,c.entry_id AS entryId,e.goal_id AS goalId
+    f.label,f.description,f.emoji,f.color,f.expires_at AS expiresAt, c.id AS commentId,c.body,c.entry_id AS entryId,e.goal_id AS goalId
   FROM commissioner_effects f LEFT JOIN comments c ON c.id=f.comment_id LEFT JOIN entries e ON e.id=c.entry_id
   WHERE f.group_id=? AND f.kind IN ('badge','pin') AND (f.expires_at IS NULL OR f.expires_at>?)`
 
@@ -14,8 +14,8 @@ export function groupEffects(rows: unknown[]) {
   let commissionerPin: CommissionerPin | null = null
   for (const row of rows as Row[]) {
     if (row.kind === 'badge') {
-      const { id, userId, label, emoji, color, expiresAt } = row
-      commissionerBadges.push({ id, userId, label, emoji, color, expiresAt })
+      const { id, userId, label, description, emoji, color, expiresAt } = row
+      commissionerBadges.push({ id, userId, label, description, emoji, color, expiresAt })
     } else {
       const { id, goalId, entryId, commentId, userId, body, expiresAt } = row
       commissionerPin = { id, goalId, entryId, commentId, userId, body, expiresAt }
@@ -37,8 +37,10 @@ export const effectTools = [
   tool('post_banner', 'Show one short message at the top of the group until each member dismisses it. Replaces the current banner for everyone.',
     { message: { type: 'string', maxLength: 160, description: 'Standalone plain text. No links or tags.' } }, ['message']),
   tool('award_badge', 'Give or replace one group badge. Short clean custom label. Omit hours for no expiration.',
-    { member, label: { type: 'string', maxLength: 36 }, emoji, color: { type: 'string', enum: colors }, hours },
-    ['member', 'label', 'emoji', 'color']),
+    { member, label: { type: 'string', maxLength: 36 },
+      description: { type: 'string', maxLength: 140, description: 'One line shown when someone taps the badge. Say what it is for, in your voice, so it lands without the thread.' },
+      emoji, color: { type: 'string', enum: colors }, hours },
+    ['member', 'label', 'description', 'emoji', 'color']),
   tool('remove_badge', 'Take back the current badge from this member or yourself.', { member }, ['member']),
   tool('react', 'React to this workout with one emoji as the Commissioner. Replaces your prior reaction.', { emoji }, ['emoji']),
   tool('pin_comment', 'Pin a human comment from this thread for the group. Defaults to the tag and 24 hours.',
@@ -48,7 +50,7 @@ export const effectTools = [
 
 export type Effect =
   | { kind: 'banner'; body: string }
-  | { kind: 'badge'; userId: string | null; label: string; color: CommissionerBadge['color']; emoji: string; hours?: number }
+  | { kind: 'badge'; userId: string | null; label: string; description: string; color: CommissionerBadge['color']; emoji: string; hours?: number }
   | { kind: 'pin'; userId: string; commentId: string; hours: number }
   | { kind: 'reaction'; userId: string; entryId: string; emoji: string }
   | { kind: 'remove'; id: string }
@@ -62,7 +64,7 @@ export function effectFor(
   const tool = effectTools.find(t => t.name === name)
   if (!tool || !fields || typeof fields !== 'object' || Array.isArray(fields) ||
       Object.keys(fields).some(k => !Object.hasOwn(tool.parameters.properties, k))) return 'Invalid arguments'
-  const { member, label, color, hours, emoji, message, comment = 'tag' } = fields as Record<string, unknown>
+  const { member, label, description, color, hours, emoji, message, comment = 'tag' } = fields as Record<string, unknown>
   if (name === 'post_banner') {
     if (typeof message !== 'string' || !message.trim() || message.length > 160 || hasProfanity(message) ||
         /[\p{Cc}\p{Bidi_Control}@<>]|\b[mcge]\d+\b|https?:|www\./iu.test(message))
@@ -88,7 +90,9 @@ export function effectFor(
   const shade = colors.find(c => c === color)
   if (!shade || typeof label !== 'string' || !label.trim() || label.length > 36 || hasProfanity(label) ||
       /[\p{C}@]|\b[mcge]\d+\b|https?:/iu.test(label)) return 'Use a palette color and a clean plain label of 1–36 characters.'
-  return { kind: 'badge', userId, label: label.trim(), color: shade, emoji, hours }
+  if (typeof description !== 'string' || !description.trim() || description.length > 140 || hasProfanity(description) ||
+      /[\p{C}@<>]|\b[mcge]\d+\b|https?:|www\./iu.test(description)) return 'Add a clean one-line description of 1–140 characters without links or tags.'
+  return { kind: 'badge', userId, label: label.trim(), description: description.trim(), color: shade, emoji, hours }
 }
 
 // Run only in the publication batch. A stale session, deleted tag or failed
@@ -109,10 +113,10 @@ export function effectStatements(db: D1Database, effect: Effect, id: string, gro
   // tags race, the unique index rolls back the second reply with its action.
   const insert = effect.kind === 'pin' ? 'INSERT' : 'INSERT OR REPLACE'
   const write = db.prepare(`${insert} INTO commissioner_effects
-    (reply_id,group_id,kind,user_id,entry_id,comment_id,label,color,emoji,expires_at)
-    SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS (${published})`)
+    (reply_id,group_id,kind,user_id,entry_id,comment_id,label,description,color,emoji,expires_at)
+    SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (${published})`)
     .bind(id, groupId, effect.kind, effect.userId, effect.kind === 'reaction' ? effect.entryId : null,
-      effect.kind === 'pin' ? effect.commentId : null, badge?.label ?? null, badge?.color ?? null,
+      effect.kind === 'pin' ? effect.commentId : null, badge?.label ?? null, badge?.description ?? null, badge?.color ?? null,
       effect.kind === 'pin' ? null : effect.emoji, expiresAt, id, groupId, now)
   if (effect.kind !== 'pin') return [write]
   return [
