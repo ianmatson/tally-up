@@ -48,7 +48,7 @@
       <span class="flex items-baseline justify-between gap-3">
         <span class="min-w-0 text-sm">
           <span class="font-medium">{authorName(entry.userId)}</span>
-          {#if badge}<CommissionerBadgeChip {badge} compact />{/if}
+          {#if badge}<CommissionerBadgeChip {badge} compact static />{/if}
           <span class="text-muted-foreground">logged</span>
           <EntryAmounts {lines} />
         </span>

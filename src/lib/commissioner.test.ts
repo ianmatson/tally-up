@@ -61,7 +61,7 @@ describe('withoutComment', () => {
 const NOW = new Date('2026-12-13T12:00:00Z')
 const at = (minutes: number) => NOW.getTime() + minutes * 60_000
 const badge = (id: string, userId: string | null, expiresAt: number | null = null): CommissionerBadge => ({
-  id, userId, label: 'Early bird', emoji: '🌅', color: 'gold', expiresAt,
+  id, userId, label: 'Early bird', description: 'Logged before sunrise.', emoji: '🌅', color: 'gold', expiresAt,
 })
 const pin = (expiresAt: number): CommissionerPin => ({
   id: 'p', goalId: 'g', entryId: 'e', commentId: 'c', userId: 'a', body: 'Leg day Friday', expiresAt,

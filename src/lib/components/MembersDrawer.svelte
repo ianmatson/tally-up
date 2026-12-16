@@ -68,7 +68,7 @@
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
                   <span class="truncate font-medium">{member.name}{member.id === user.id ? ' (you)' : ''}</span>
-                  {#if badge}<CommissionerBadgeChip {badge} class="max-w-[40%] shrink" />{/if}
+                  {#if badge}<CommissionerBadgeChip {badge} static class="max-w-[40%] shrink" />{/if}
                 </div>
                 <div class="truncate text-xs text-muted-foreground">
                   {[group.achievementsEnabled && titleName(member.selectedTitle), `Joined ${joined.format(member.joinedAt)}`].filter(Boolean).join(' · ')}

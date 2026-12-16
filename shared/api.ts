@@ -35,6 +35,7 @@ export type CommissionerBadge = {
   id: string
   userId: string | null // null is the Commissioner
   label: string
+  description: string | null // shown when the badge is tapped; null on badges from before descriptions
   emoji: string
   color: 'gold' | 'blue' | 'green' | 'purple' | 'red'
   expiresAt: number | null

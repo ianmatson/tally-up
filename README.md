@@ -92,7 +92,7 @@ When any group member tags the Commissioner on a workout with a photo, the Commi
 
 Each reply can include at most one of these actions.
 
-- Give, replace or remove a group badge for a member or the Commissioner. A badge lasts until removed or replaced unless a duration of 1–168 hours is specified. It is separate from earned titles.
+- Give, replace or remove a group badge for a member or the Commissioner. A badge lasts until removed or replaced unless a duration of 1–168 hours is specified. It is separate from earned titles. Each new badge carries a one-line description (up to 140 characters) that members see by tapping it.
 - React to the workout with a single emoji, replacing any previous Commissioner reaction there.
 - Pin the tagged comment or one of the five most recent human comments in this thread, or unpin the group's current pin. There is one pin per group. It lasts 24 hours by default, configurable from 1–168 hours. Unpinning leaves the comment intact.
 - Use `post_banner` to show a short message (up to 160 characters) across the group's tabs. It stays visible until each member dismisses it. Dismissal is saved to the member's account across devices. A new banner replaces the old one for everyone, with no backlog. Admins can take it down for the entire group even after dismissing it personally.
