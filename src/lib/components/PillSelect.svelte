@@ -2,11 +2,12 @@
   import * as Select from '$lib/components/ui/select'
   import { cn } from '$lib/utils'
 
-  let { value = $bindable(), options, label, size = 'md' }: {
+  let { value = $bindable(), options, label, size = 'md', portalTo }: {
     value: T
     options: { value: T; label: string }[]
     label: string
     size?: 'sm' | 'md'
+    portalTo?: Element
   } = $props()
 
   const selected = $derived(options.find((o) => o.value === value)?.label)
@@ -20,7 +21,7 @@
   >
     <span class="truncate">{selected}</span>
   </Select.Trigger>
-  <Select.Content align="end" class="rounded-2xl">
+  <Select.Content align="end" class="rounded-2xl" portalProps={{ to: portalTo }}>
     {#each options as option (option.value)}
       <Select.Item value={option.value} label={option.label} class="rounded-xl">{option.label}</Select.Item>
     {/each}
