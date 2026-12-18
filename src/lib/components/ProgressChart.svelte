@@ -6,7 +6,7 @@
   import { smoothPath } from '$lib/chart'
   import { formatDate } from '$lib/format'
 
-  let { days, series, reference, format, minScale, label, focusId, highlightId }: {
+  let { days, series, reference, format, minScale, label, focusId, highlightId, height = 232 }: {
     days: string[]
     series: ChartSeries[]
     reference: number[] | null
@@ -15,9 +15,9 @@
     label: string
     focusId: string | null
     highlightId: string
+    height?: number
   } = $props()
 
-  const HEIGHT = 232
   const PAD = { top: 14, right: 14, bottom: 26 }
   const TICK_CHAR_WIDTH = 6.5
   const TICK_GAP = 14
@@ -34,7 +34,7 @@
 
   const directLabels = $derived(series.length <= MAX_DIRECT_LABELS)
   const right = $derived(PAD.right + (directLabels ? LABEL_GUTTER : 0))
-  const plotHeight = HEIGHT - PAD.top - PAD.bottom
+  const plotHeight = $derived(height - PAD.top - PAD.bottom)
   const last = $derived(days.length - 1)
 
   const leader = $derived(Math.max(minScale, ...series.map((s) => s.values[last])))
@@ -95,7 +95,7 @@
   {#if width > 0}
     <svg
       width={width}
-      height={HEIGHT}
+      {height}
       role="slider"
       aria-label={label}
       aria-valuemin={0}
@@ -117,7 +117,7 @@
       {#each xTicks as i (i)}
         <text
           x={x(i)}
-          y={HEIGHT - 6}
+          y={height - 6}
           text-anchor={i === 0 && last > 0 ? 'start' : i === last && last > 0 ? 'end' : 'middle'}
           class="fill-muted-foreground text-[11px]">{formatDate(days[i])}</text
         >
