@@ -105,11 +105,22 @@
 {#snippet chartHeader(headingId: string, fullscreen: boolean)}
   {@const action = fullscreen ? 'Exit fullscreen' : 'View fullscreen'}
   <div class="mb-3 flex items-center justify-between gap-3">
-    <h2 id={headingId} class="font-semibold tracking-tight">Progress over time</h2>
+    <div class="min-w-0">
+      <h2 id={headingId} class="font-semibold tracking-tight">Progress over time</h2>
+      {#if fullscreen}
+        <p class="text-xs text-muted-foreground">
+          {selectedComponent ? unitPlural(selectedComponent.unit) : 'Share of goal'}
+        </p>
+      {/if}
+    </div>
     <div class="flex items-center gap-2">
-      <span class="text-right text-xs text-muted-foreground">
-        {selectedComponent ? `${selectedComponent.name} (${unitPlural(selectedComponent.unit)})` : 'Share of goal'}
-      </span>
+      {#if fullscreen}
+        <PillSelect bind:value={view} options={viewOptions} label="Ranking" size="sm" portalTo={chartDialog} />
+      {:else}
+        <span class="text-right text-xs text-muted-foreground">
+          {selectedComponent ? `${selectedComponent.name} (${unitPlural(selectedComponent.unit)})` : 'Share of goal'}
+        </span>
+      {/if}
       <Button
         type="button"
         variant="ghost"
