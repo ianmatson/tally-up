@@ -2,6 +2,8 @@
   import MemberHonors from '$lib/components/MemberHonors.svelte'
   import MemberNameLine from '$lib/components/MemberNameLine.svelte'
   import { formatAmount, unitPlural } from '$shared/units'
+  import MaximizeIcon from '@lucide/svelte/icons/maximize'
+  import MinimizeIcon from '@lucide/svelte/icons/minimize'
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down'
   import type { GoalDetail, GroupDetail, User } from '$shared/api'
   import ProgressChart from '$lib/components/ProgressChart.svelte'
@@ -37,6 +39,9 @@
   let showAllRows = $state(false)
   let list = $state<HTMLElement>()
   let showScoring = $state(false)
+  let chartDialog = $state<HTMLDialogElement>()
+  let chartDialogOpen = $state(false)
+  let fullscreenChartHeight = $state(0)
 
   const credited = $derived(goal ? creditEntries(goal) : [])
   const crowns = $derived(goal ? crownTallies(goal, today) : new Map())
@@ -97,6 +102,60 @@
   ])
 </script>
 
+{#snippet chartHeader(headingId: string, fullscreen: boolean)}
+  {@const action = fullscreen ? 'Exit fullscreen' : 'View fullscreen'}
+  <div class="mb-3 flex items-center justify-between gap-3">
+    <h2 id={headingId} class="font-semibold tracking-tight">Progress over time</h2>
+    <div class="flex items-center gap-2">
+      <span class="text-right text-xs text-muted-foreground">
+        {selectedComponent ? `${selectedComponent.name} (${unitPlural(selectedComponent.unit)})` : 'Share of goal'}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        class="shrink-0"
+        aria-label={action}
+        title={action}
+        onclick={() => {
+          if (!chartDialog) return
+          if (fullscreen) {
+            chartDialog.close()
+          } else {
+            chartDialog.showModal()
+            chartDialogOpen = true
+          }
+        }}
+      >
+        {#if fullscreen}<MinimizeIcon />{:else}<MaximizeIcon />{/if}
+      </Button>
+    </div>
+  </div>
+{/snippet}
+
+{#snippet chart(height?: number)}
+  <ProgressChart
+    {days}
+    series={chartSeries}
+    reference={evenShare}
+    format={chartFormat}
+    minScale={selectedComponent ? 1 : MIN_SHARE_SCALE}
+    label={chartLabel}
+    focusId={hovered ?? expanded}
+    highlightId={user.id}
+    {height}
+  />
+{/snippet}
+
+{#snippet chartLegend()}
+  {#if evenShare}
+    <p class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+      <span class="w-4 border-t-[1.5px] border-dashed border-muted-foreground"></span>
+      Even share if everyone does an equal part
+    </p>
+  {/if}
+{/snippet}
+
 <div class="mx-auto max-w-2xl">
   <div class="rise-in pt-4 pb-5">
     <div class="flex items-center justify-between gap-3">
@@ -113,29 +172,26 @@
   {:else}
     {#if days.length > 0}
       <section class="rise-in mb-3 rounded-card bg-card p-4 sm:p-5" aria-labelledby="chart-heading">
-        <div class="mb-3 flex items-baseline justify-between gap-3">
-          <h2 id="chart-heading" class="font-semibold tracking-tight">Progress over time</h2>
-          <span class="text-xs text-muted-foreground">
-            {selectedComponent ? `${selectedComponent.name} (${unitPlural(selectedComponent.unit)})` : 'Share of goal'}
-          </span>
-        </div>
-        <ProgressChart
-          {days}
-          series={chartSeries}
-          reference={evenShare}
-          format={chartFormat}
-          minScale={selectedComponent ? 1 : MIN_SHARE_SCALE}
-          label={chartLabel}
-          focusId={hovered ?? expanded}
-          highlightId={user.id}
-        />
-        {#if evenShare}
-          <p class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <span class="w-4 border-t-[1.5px] border-dashed border-muted-foreground"></span>
-            Even share if everyone does an equal part
-          </p>
-        {/if}
+        {@render chartHeader('chart-heading', false)}
+        {@render chart()}
+        {@render chartLegend()}
       </section>
+      <dialog
+        bind:this={chartDialog}
+        onclose={() => (chartDialogOpen = false)}
+        aria-labelledby="fullscreen-chart-heading"
+        class="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-card text-card-foreground"
+      >
+        <div class="flex h-full flex-col p-4 sm:p-5">
+          {@render chartHeader('fullscreen-chart-heading', true)}
+          <div class="min-h-[232px] flex-1" bind:clientHeight={fullscreenChartHeight}>
+            {#if chartDialogOpen}
+              {@render chart(fullscreenChartHeight || undefined)}
+            {/if}
+          </div>
+          {@render chartLegend()}
+        </div>
+      </dialog>
     {/if}
 
     <ol class="rise-in flex flex-col gap-2" bind:this={list}>
