@@ -8,11 +8,15 @@
   import type { GoalProgress, MemberScore } from '$lib/progress'
   import { cn } from '$lib/utils'
 
-  let { scores, progress, group, userId }: {
-    scores: MemberScore[]; progress: GoalProgress; group: GroupDetail; userId: string
+  let { scores, progress, group, userId, viewerId = userId }: {
+    scores: MemberScore[]; progress: GoalProgress; group: GroupDetail
+    /** The member the table leads with. */
+    userId: string
+    /** Who is looking, which decides the row labelled "You". */
+    viewerId?: string
   } = $props()
 
-  /** You plus this many others are listed before the rest fold into one average row. */
+  /** The lead member plus this many others are listed before the rest fold into one average row. */
   const TOP_OTHERS = 4
   const SCROLL_FROM = 5
   const NAME_WIDTH = 104
@@ -119,7 +123,7 @@
         <tbody>
           {#each visible as person (person.member.id)}
             <tr class={cn(person === me && 'font-semibold')}>
-              {@render nameCell(memberLabel(members, person.member.id, userId), colors.get(person.member.id) ?? null, person.member.name)}
+              {@render nameCell(memberLabel(members, person.member.id, viewerId), colors.get(person.member.id) ?? null, person.member.name)}
               {#each columns as { component: c } (c.id)}
                 {@const amount = person.byComponent[c.id].amount}
                 {@render cell(ratio(amount, evenShare(c.target)), `${c.name} · ${formatAmount(amount, c.unit)}`)}

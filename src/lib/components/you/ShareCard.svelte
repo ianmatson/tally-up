@@ -4,18 +4,22 @@
   import { formatAmount } from '$shared/units'
   import HatchTrack from '$lib/components/HatchTrack.svelte'
   import PillTabs from '$lib/components/PillTabs.svelte'
-  import { dayWord, formatCountdown, formatNumber, formatNumberDown, roundDays } from '$lib/format'
+  import { dayWord, formatCountdown, formatNumber, formatNumberDown, roundDays, whose } from '$lib/format'
   import { expand } from '$lib/motion'
   import { goalShares, periodsSpanGoal, personalGoals, sharedPeriodLabel, type PersonalScope } from '$lib/personal-goals'
   import type { GoalProgress } from '$lib/progress'
   import { prioritize, score } from '$lib/scorecard'
   import { cn } from '$lib/utils'
 
-  let { group, goal, userId, progress, now, month }: {
-    group: GroupDetail; goal: GoalDetail; userId: string; progress: GoalProgress; now: Date; month: boolean
+  let { group, goal, userId, who = null, progress, now, month }: {
+    group: GroupDetail; goal: GoalDetail; userId: string
+    /** The member's name when the card shows someone other than the viewer. */
+    who?: string | null
+    progress: GoalProgress; now: Date; month: boolean
   } = $props()
 
   const SHOWN = 5
+  const their = $derived(whose(who))
 
   let scope = $state<PersonalScope>('period')
   let all = $state(false)
@@ -40,9 +44,9 @@
   const daysAhead = $derived((score(whole) - progress.elapsedFraction) * progress.totalDays)
 
   const caption = $derived(
-    finished ? 'of your share of the goal, final'
-      : overall ? `of your share of the ${month ? 'month' : 'goal'}`
-      : period ? `of your targets for ${period}` : 'of your current targets',
+    finished ? `of ${their} share of the goal, final`
+      : overall ? `of ${their} share of the ${month ? 'month' : 'goal'}`
+      : period ? `of ${their} targets for ${period}` : `of ${their} current targets`,
   )
   const status = $derived.by(() => {
     if (finished) return todo ? null : { label: 'Share complete', good: true }
@@ -55,7 +59,7 @@
 
 {#snippet activity(row: (typeof rows)[number])}
   {@const c = row.component}
-  <li class="flex flex-col gap-2 py-3">
+  <li class="flex flex-col gap-1.5 py-2.5">
     <div class="flex items-baseline justify-between gap-3">
       <span class="min-w-0 truncate text-sm font-medium" title={c.name}>{c.name}</span>
       <span class="tabular max-w-[60%] shrink-0 truncate text-sm">
@@ -69,8 +73,9 @@
     <HatchTrack
       value={row.logged / row.target}
       expected={overall && !finished ? progress.elapsedFraction : null}
-      expectedLabel="Where an even pace puts you today"
+      expectedLabel="Where an even pace puts {who ?? 'you'} today"
       label="{c.name} progress"
+      size="sm"
     />
     <p class="flex justify-between gap-3 text-xs text-muted-foreground">
       <span class="tabular min-w-0 truncate">{row.done ? 'Done' : `${formatAmount(row.remaining, c.unit)} to go`}</span>
@@ -89,7 +94,7 @@
 
 <section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="share-heading">
   <div class="flex items-center justify-between gap-3">
-    <h2 id="share-heading" class="font-semibold tracking-tight">Your share</h2>
+    <h2 id="share-heading" class="font-semibold tracking-tight">{who ? `${their} share` : 'Your share'}</h2>
     {#if tabs}<PillTabs {options} bind:value={scope} label="Period" />{/if}
   </div>
 
@@ -129,6 +134,6 @@
     </button>
   {/if}
   {#if !finished && !current.length}
-    <p class="pt-1 text-xs text-muted-foreground">The group has reached every target, so this is your share of the whole goal.</p>
+    <p class="pt-1 text-xs text-muted-foreground">The group has reached every target, so this is {their} share of the whole goal.</p>
   {/if}
 </section>
