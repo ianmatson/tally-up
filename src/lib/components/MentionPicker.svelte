@@ -4,12 +4,14 @@
   import { cn } from '$lib/utils'
   import UserAvatar from './UserAvatar.svelte'
 
-  let { id, options, active, onSelect, onHover }: {
+  let { id, options, active, onSelect, onHover, class: className = 'absolute inset-x-4 bottom-full z-10 mb-2' }: {
     id: string
     options: MentionOption[]
     active: number
     onSelect: (option: MentionOption) => void
     onHover: (index: number) => void
+    /** Where the list sits. By default it floats above the field's form. */
+    class?: string
   } = $props()
 
   let list = $state<HTMLUListElement | null>(null)
@@ -25,7 +27,7 @@
   {id}
   role="listbox"
   aria-label="Tag someone"
-  class="absolute inset-x-4 bottom-full z-10 mb-2 max-h-[min(12.75rem,40dvh)] overflow-y-auto overscroll-contain rounded-2xl border bg-popover p-1 text-popover-foreground shadow-lg"
+  class={cn('max-h-[min(12.75rem,40dvh)] overflow-y-auto overscroll-contain rounded-2xl border bg-popover p-1 text-popover-foreground shadow-lg', className)}
   onmousedown={(event) => event.preventDefault()}
 >
   {#each options as option, index (option.handle)}

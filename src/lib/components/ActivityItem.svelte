@@ -90,7 +90,7 @@
         </span>
       {/if}
       {#if entry.note}
-        <span class="mt-1.5 block w-fit max-w-full rounded-[14px] rounded-tl-[4px] bg-secondary px-3 py-1.5 text-sm break-words">{entry.note}</span>
+        <span class="mt-1.5 block w-fit max-w-full rounded-[14px] rounded-tl-[4px] bg-secondary px-3 py-1.5 text-sm break-words"><CommentText comment={{ body: entry.note, mentions: entry.noteMentions }} {userId} /></span>
       {/if}
       {#if entry.photoUrl}
         <img

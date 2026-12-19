@@ -133,4 +133,51 @@ describe('tagging people in comments', () => {
     expect(thread[2]).toMatchObject({ userId: null, replyTo: comment.id })
     expect(deliveries().map(m => m.id).sort()).toEqual(['b','c','d'])
   })
+
+  describe('in a log\'s note', () => {
+    const occurredAt = Date.UTC(2026, 11, 10, 12)
+    const log = (note: string | null, url = '/goals/goal/entries', method = 'POST') =>
+      request(url, { method, body: JSON.stringify({ amounts: [{ componentId: 'run', amount: 2 }], occurredAt, note }) })
+    const saved = async (id: string) => (await (await request('/goals/goal')).json()).entries.find((e: { id: string }) => e.id === id)
+
+    it('saves the tags and tells each tagged member once, in place of the group-activity notice', async () => {
+      const response = await log('with @Bob and @bob, not @Xena or @Alice')
+      expect(response.status).toBe(201)
+      const { id } = await response.json()
+
+      expect((await saved(id)).noteMentions).toEqual([{ userId: 'b', start: 5, end: 9 }, { userId: 'b', start: 14, end: 18 }, { userId: 'a', start: 33, end: 39 }])
+      expect(deliveries().map(m => [m.id, m.title]).sort()).toEqual([
+        ['b', 'Alice mentioned you in a log'],
+        ['c', 'Alice logged 2 miles running'],
+        ['d', 'Alice logged 2 miles running'],
+        ['e', 'Alice logged 2 miles running'],
+      ])
+    })
+
+    it('leaves untagged notes alone', async () => {
+      const { id } = await (await log('felt strong')).json()
+      expect(await saved(id)).not.toHaveProperty('noteMentions')
+      expect(db.prepare('SELECT * FROM entry_mentions').all()).toEqual([])
+    })
+
+    it('replaces the tags on edit and tells only the newly tagged', async () => {
+      const { id } = await (await log('with @Bob')).json()
+      push.mockClear()
+
+      expect((await log('with @Bob and @Cara', '/entries/' + id, 'PUT')).status).toBe(204)
+      expect((await saved(id)).noteMentions.map((m: { userId: string }) => m.userId)).toEqual(['b', 'c'])
+      expect(deliveries().map(m => [m.id, m.title])).toEqual([['c', 'Alice mentioned you in a log']])
+
+      expect((await log(null, '/entries/' + id, 'PUT')).status).toBe(204)
+      expect(db.prepare('SELECT * FROM entry_mentions').all()).toEqual([])
+    })
+
+    it('drops a tag when the member leaves or the log is deleted', async () => {
+      const { id } = await (await log('@Dan @Bob')).json()
+      db.exec("DELETE FROM memberships WHERE user_id='d'")
+      expect((await saved(id)).noteMentions.map((m: { userId: string }) => m.userId)).toEqual(['b'])
+      expect((await request('/entries/' + id, { method: 'DELETE' })).status).toBe(204)
+      expect(db.prepare('SELECT * FROM entry_mentions').all()).toEqual([])
+    })
+  })
 })

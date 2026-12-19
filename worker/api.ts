@@ -8,6 +8,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import type {
   Comment,
+  CommentMention,
   Component,
   Entry,
   EntryAmount,
@@ -30,7 +31,10 @@ import { COMMENTS_SQL, createComment, threads, type CommentRow } from './comment
 import { mentionsCommissioner, normalizeReaction } from '../shared/social'
 import { type AppEnv, currentUser } from './auth'
 import { notifyUsers, type PushPayload } from './notifications'
-import { CLEAR_AMOUNTS_SQL, DELETE_EMPTY_ENTRIES_SQL, ENTRY_ACTIVITY_SQL, GOAL_COMPONENT_COUNT_SQL, INSERT_AMOUNTS_SQL } from './entries'
+import {
+  CLEAR_AMOUNTS_SQL, DELETE_EMPTY_ENTRIES_SQL, ENTRY_ACTIVITY_SQL, GOAL_COMPONENT_COUNT_SQL, INSERT_AMOUNTS_SQL,
+  NOTE_MENTIONS_COLUMN, mentionStatements, noteMentions,
+} from './entries'
 import { DETACH_PHOTO_SQL, INSERT_PHOTO_SQL, MEMBER_PHOTO_SQL, PHOTO_MAX_BYTES, PHOTO_PATH, PHOTO_TYPE } from './photos'
 import { profile } from './profile'
 import {
@@ -404,7 +408,7 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
     db
       .prepare(
         `SELECT e.id, e.user_id AS userId, e.date, e.note, e.occurred_at AS occurredAt,
-           e.created_at AS createdAt, '${PHOTO_PATH}' || p.key AS photoUrl
+           e.created_at AS createdAt, '${PHOTO_PATH}' || p.key AS photoUrl, ${NOTE_MENTIONS_COLUMN}
          FROM entries e LEFT JOIN photos p ON p.entry_id = e.id
          WHERE e.goal_id = ? ORDER BY e.created_at DESC`,
       )
@@ -445,8 +449,9 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
   return {
     ...toGoalSummary(goal),
     components: components.results as Component[],
-    entries: (entries.results as EntryRow[]).map((entry) => ({
+    entries: (entries.results as (EntryRow & { mentionsJson: string })[]).map(({ mentionsJson, ...entry }) => ({
       ...entry,
+      ...(mentionsJson !== '[]' && { noteMentions: JSON.parse(mentionsJson) as CommentMention[] }),
       amounts: amountsByEntry.get(entry.id) ?? [],
       reactions: [...(reactionsByEntry.get(entry.id) ?? new Map()).entries()].map(([emoji, userIds]) => ({ emoji, userIds })),
       comments: commentsByEntry.get(entry.id) ?? [],
@@ -493,14 +498,16 @@ api.post('/goals/:goalId/entries', async (c) => {
   const input = parseEntry(await c.req.json())
   const date = await loggableDate(c.env.DB, goal, input)
   const id = crypto.randomUUID()
+  const mentions = await noteMentions(c.env.DB, goal.group_id, input.note)
   await c.env.DB.batch([c.env.DB.prepare(
     'INSERT INTO entries (id, goal_id, user_id, date, occurred_at, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
   )
     .bind(id, goal.id, userId(c), date, input.occurredAt, input.note, Date.now()),
     c.env.DB.prepare(INSERT_AMOUNTS_SQL).bind(id, JSON.stringify(input.amounts)),
+    ...(mentions.length ? mentionStatements(c.env.DB, id, goal.group_id, mentions) : []),
     ...achievementStatements(c.env.DB, goal.id),
   ])
-  inBackground(c, notifyContribution(c, goal, id, input.note))
+  inBackground(c, notifyContribution(c, goal, id, input.note, mentions))
   return c.json({ id }, 201)
 })
 
@@ -508,12 +515,21 @@ api.put('/entries/:entryId', async (c) => {
   const goal = await editableEntry(c.env.DB, c.req.param('entryId'), userId(c))
   const input = parseEntry(await c.req.json())
   const date = await loggableDate(c.env.DB, goal, input)
+  const [mentions, before] = await Promise.all([
+    noteMentions(c.env.DB, goal.group_id, input.note),
+    c.env.DB.prepare('SELECT user_id FROM entry_mentions WHERE entry_id = ?').bind(goal.entry_id).all<{ user_id: string }>(),
+  ])
   await c.env.DB.batch([c.env.DB.prepare('UPDATE entries SET date = ?, occurred_at = ?, note = ? WHERE id = ?')
     .bind(date, input.occurredAt, input.note, goal.entry_id),
     c.env.DB.prepare(CLEAR_AMOUNTS_SQL).bind(goal.entry_id),
     c.env.DB.prepare(INSERT_AMOUNTS_SQL).bind(goal.entry_id, JSON.stringify(input.amounts)),
+    ...mentionStatements(c.env.DB, goal.entry_id, goal.group_id, mentions),
     ...achievementStatements(c.env.DB, goal.id),
   ])
+  // An edit tells only the people it newly tags.
+  const already = new Set(before.results.map((r) => r.user_id))
+  const added = taggedIn(mentions, userId(c)).filter((id) => !already.has(id))
+  if (added.length && input.note) inBackground(c, notifyUsers(c.env, 'comments', added, mentionPayload(c, goal, goal.entry_id, input.note)))
   return c.body(null, 204)
 })
 
@@ -556,7 +572,17 @@ api.get('/photos/:key', async (c) => {
   return c.body(photo.body, 200, { 'content-type': PHOTO_TYPE, 'cache-control': 'private, max-age=31536000, immutable' })
 })
 
-async function notifyContribution(c: Context<AppEnv>, goal: GoalAccessRow, entryId: string, note: string | null) {
+/** The members a note tags, once each, without whoever wrote it. */
+const taggedIn = (mentions: CommentMention[], actorId: string) => [...new Set(mentions.map((m) => m.userId))].filter((id) => id !== actorId)
+
+const mentionPayload = (c: Context<AppEnv>, goal: GoalAccessRow, entryId: string, note: string): PushPayload => ({
+  title: `${firstName(c.get('user')!.name)} mentioned you in a log`,
+  body: note,
+  url: `/g/${goal.group_id}?goal=${goal.id}&entry=${entryId}`,
+  tag: `mentions-${entryId}`,
+})
+
+async function notifyContribution(c: Context<AppEnv>, goal: GoalAccessRow, entryId: string, note: string | null, mentions: CommentMention[]) {
   const db = c.env.DB
   const [lines, group, members] = await db.batch([
     db.prepare(ENTRY_ACTIVITY_SQL).bind(entryId),
@@ -564,10 +590,13 @@ async function notifyContribution(c: Context<AppEnv>, goal: GoalAccessRow, entry
     db.prepare('SELECT user_id FROM memberships WHERE group_id = ? AND user_id != ?').bind(goal.group_id, userId(c)),
   ])
   const groupName = (group.results[0] as { name: string }).name
+  // Someone tagged hears about the tag, not also about the log.
+  const tagged = taggedIn(mentions, userId(c))
+  if (tagged.length && note) await notifyUsers(c.env, 'comments', tagged, mentionPayload(c, goal, entryId, note))
   await notifyUsers(
     c.env,
     'contributions',
-    (members.results as { user_id: string }[]).map((m) => m.user_id),
+    (members.results as { user_id: string }[]).map((m) => m.user_id).filter((id) => !tagged.includes(id)),
     {
       title: `${firstName(c.get('user')!.name)} logged ${describeActivity(lines.results as ActivityLine[])}`,
       body: note ?? groupName,
