@@ -169,6 +169,147 @@ describe('challenge recap', () => {
     expect([recap.activeDays, recap.contributors]).toEqual([3, 2])
   })
 
+  it('counts personal logs and streaks independently of capped group credit', () => {
+    const combined = entry('a', 'p', 4000, '2026-12-03')
+    combined.amounts.push({ componentId: 'm', amount: 10 })
+    const challenge = goal([pushups, miles], [
+      combined,
+      entry('b', 'p', 10000),
+      entry('a', 'm', 5, '2026-12-04'),
+      entry('a', 'm', 5, '2026-12-04'),
+      entry('a', 'm', 5, '2026-12-06'),
+      entry('a', 'm', 50, '2026-11-30'),
+    ])
+    const { personal } = challengeRecap(challenge, 'a')
+    expect(personal).toMatchObject({
+      logs: 4, activeDays: 3, longestStreak: 2,
+      amounts: new Map([['p', 4000], ['m', 25]]),
+    })
+    expect(personal.contribution).toBeCloseTo(0.25)
+    expect(challengeRecap(challenge, 'c').personal).toEqual({
+      logs: 0, activeDays: 0, longestStreak: 0, contribution: 0, amounts: new Map(), bestDay: { ids: [], value: 0 },
+    })
+  })
+
+  it('assigns event-wide titles once while preserving tied overall leaders', () => {
+    const recap = challengeRecap(goal([pushups, miles], [
+      entry('a', 'p', 4000), entry('b', 'p', 4000),
+      entry('c', 'p', 10), entry('c', 'p', 10, '2026-12-03'), entry('c', 'p', 10, '2026-12-04'),
+      entry('d', 'p', 1), entry('d', 'm', 1),
+      entry('e', 'm', 0.5, period.endDate), entry('final-second', 'm', 0.25, period.endDate),
+      entry('stretch', 'm', 2, '2026-12-24'), entry('f', 'm', 2),
+      entry('outside', 'p', 50, '2027-01-01'),
+    ]), 'c')
+    expect(recap.titles.size).toBe(8)
+    expect(recap.titles.get('a')?.name).toBe('The Pace Setter')
+    expect(recap.titles.get('b')?.name).toBe('The Pace Setter')
+    expect(recap.titles.get('e')?.name).toBe('Run · 0.5 miles')
+    expect(recap.titles.get('stretch')?.name).toBe('The Home Stretch')
+    expect(recap.titles.get('c')?.reason).toBe('Logged 3 days in a row')
+    expect(recap.personal.bestDay.ids).toEqual(['2026-12-02', '2026-12-03', '2026-12-04'])
+    expect(recap.titles.has('outside')).toBe(false)
+  })
+
+  it('recognizes activity leadership, standout days, and distinct participation patterns', () => {
+    const recap = challengeRecap(goal([pushups, miles], [
+      entry('pace', 'p', 1750, '2026-12-02'), entry('pace', 'p', 1750, '2026-12-03'),
+      entry('specialist', 'm', 6), entry('power', 'p', 1900),
+      entry('steady', 'p', 1, '2026-12-07'), entry('steady', 'p', 1, '2026-12-09'),
+      entry('steady', 'p', 1, '2026-12-11'), entry('steady', 'p', 1, '2026-12-13'),
+      entry('comeback', 'p', 1), entry('comeback', 'p', 1, '2026-12-10'),
+      entry('weekend', 'p', 1, '2026-12-06'), entry('weekend', 'p', 1, '2026-12-12'),
+      entry('opening', 'p', 1, period.startDate),
+      entry('same-weekend', 'p', 1, '2026-12-05'), entry('same-weekend', 'p', 1, '2026-12-06'),
+      entry('other-runner', 'm', 2),
+    ]))
+    expect(recap.titles.get('specialist')?.name).toBe('The Run Specialist')
+    expect(recap.titles.get('power')?.name).toBe('The Power Shift')
+    expect(recap.titles.get('comeback')?.name).toBe('The Comeback')
+    expect(recap.titles.get('steady')?.name).toBe('Pushups · 4 reps')
+    expect(recap.titles.get('specialist')?.reason).toBe('Led Run by 8 percentage points of the activity goal (6 miles logged)')
+    expect(recap.titles.get('power')?.reason).toContain('9.5% of the goal in one day')
+    expect(recap.titles.get('comeback')?.reason).toBe('Logged again after 7 days away')
+  })
+
+  it('picks one specialist by margin over the runner-up after awarding Pace Setter', () => {
+    const plank = { ...pushups, id: 'plank', name: 'Plank', unit: 'minutes', target: 100 }
+    const entries = [
+      entry('push-leader', 'p', 3500), entry('other', 'p', 1500),
+      entry('run-leader', 'm', 26), entry('other', 'm', 6),
+      entry('runner-a', 'm', 4), entry('runner-b', 'm', 4),
+      entry('pace', 'plank', 85),
+    ]
+    for (const ordered of [entries, [...entries].reverse()]) {
+      const recap = challengeRecap(goal([pushups, miles, plank], ordered))
+      expect(recap.titles.get('pace')?.name).toBe('The Pace Setter')
+      const specialists = [...recap.titles].filter(([, title]) => title.name.endsWith(' Specialist'))
+      expect(specialists).toEqual([['run-leader', {
+        name: 'The Run Specialist', reason: 'Led Run by 40 percentage points of the activity goal (26 miles logged)',
+      }]])
+    }
+  })
+
+  it('awards Specialist to the widest activity-goal lead regardless of overall rank', () => {
+    const run = { ...miles, target: 100, weight: 10 }
+    const push = { ...pushups, target: 1000, weight: 90 }
+    const recap = challengeRecap(goal([push, run], [
+      entry('pace', 'p', 350), entry('second', 'p', 250), entry('third', 'p', 200),
+      entry('runner-up', 'm', 15), entry('fourth', 'm', 40),
+    ]))
+    expect(recap.titles.get('pace')?.name).toBe('The Pace Setter')
+    expect(recap.titles.get('fourth')).toEqual({
+      name: 'The Run Specialist', reason: 'Led Run by 25 percentage points of the activity goal (40 miles logged)',
+    })
+    expect([...recap.titles.values()].filter(({ name }) => name.endsWith(' Specialist'))).toHaveLength(1)
+  })
+
+  it('awards streak and single-day titles to the best remaining candidates in order', () => {
+    const recap = challengeRecap(goal([pushups], [
+      entry('pace', 'p', 4000, '2026-12-02'),
+      ...['03', '04', '05', '06'].map((day) => entry('pace', 'p', 10, `2026-12-${day}`)),
+      ...['02', '03', '04'].map((day) => entry('streak', 'p', 1000, `2026-12-${day}`)),
+      entry('power', 'p', 900, '2026-12-02'),
+    ]))
+    expect(recap.titles.get('pace')?.name).toBe('The Pace Setter')
+    expect(recap.titles.get('streak')?.name).toBe('The Metronome')
+    expect(recap.titles.get('power')?.name).toBe('The Power Shift')
+  })
+
+  it('gives every contributor a title and bases personal highlights on their logged totals', () => {
+    const entries = Array.from({ length: 30 }, (_, i) => entry(`member-${i}`, 'p', i + 1))
+    const recap = challengeRecap(goal([pushups], entries))
+    const titles = [...recap.titles.values()].map(({ name }) => name)
+    expect(titles).toHaveLength(30)
+    expect(new Set(titles).size).toBe(30)
+    expect(recap.titles.get('member-4')?.name).toBe('Pushups · 5 reps')
+  })
+
+  it('awards Daily Finisher by completed days, then capped average across days with daily targets', () => {
+    const daily = { ...pushups, target: 1200, weight: 90 }
+    const weekly = { ...miles, period: 'week' as const, weight: 10 }
+    const challenge = {
+      ...goal([daily, weekly], [
+        entry('pace', 'p', 250), entry('power', 'p', 200, '2026-12-05'),
+        entry('a', 'p', 100), entry('a', 'p', 100, '2026-12-03'), entry('a', 'm', 10),
+        entry('b', 'p', 80), entry('b', 'p', 65, '2026-12-03'), entry('b', 'p', 30, '2026-12-05'),
+      ]),
+      startDate: '2026-12-02', endDate: '2026-12-05',
+    }
+    const recap = challengeRecap(challenge, 'b', 4)
+    expect(recap.titles.get('pace')?.name).toBe('The Pace Setter')
+    expect(recap.titles.get('power')?.name).toBe('The Power Shift')
+    expect(recap.titles.get('b')).toEqual({
+      name: 'The Daily Finisher', reason: 'Hit the daily goal 2 times · 54.9% average daily completion',
+    })
+    expect(recap.titles.get('a')?.name).not.toBe('The Daily Finisher')
+    const fewerCompletedDays = { ...challenge, entries: challenge.entries.map((log) =>
+      log.userId === 'b' && log.date === '2026-12-03' ? { ...log, amounts: [{ componentId: 'p', amount: 64 }] } : log,
+    ) }
+    expect(challengeRecap(fewerCompletedDays, 'a', 4).titles.get('a')?.name).toBe('The Daily Finisher')
+    const weeklyOnly = { ...challenge, components: [{ ...daily, period: 'week' as const }, weekly] }
+    expect([...challengeRecap(weeklyOnly, 'b', 4).titles.values()].some(({ name }) => name === 'The Daily Finisher')).toBe(false)
+  })
+
   it('requires every activity and avoids empty awards', () => {
     expect(challengeRecap(goal([pushups, miles], [entry('a', 'p', 20000)])).completedOn).toBeNull()
     const empty = challengeRecap(goal([pushups]))

@@ -128,7 +128,9 @@
     <div class="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-4">
       <div class="flex flex-col gap-3 lg:sticky lg:gap-4" {@attach stickyColumn}>
         {#if recap}
-          <ChallengeRecap {group} {goal} {progress} />
+          {#key goal.id}
+            <ChallengeRecap {group} {goal} {progress} userId={user.id} />
+          {/key}
         {/if}
         <GoalProgressCard {goal} {progress} {daysToStart} breakdown={!recap && !showProgress} />
         {#if showProgress}
