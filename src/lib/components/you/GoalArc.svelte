@@ -4,6 +4,7 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import type { ComponentPeriod, GoalDetail } from '$shared/api'
   import { formatAmount } from '$shared/units'
+  import ReachedTotal from '$lib/components/ReachedTotal.svelte'
   import { formatDate, formatDateRange, formatDayLabel, formatNumberDown, formatPercent, whose } from '$lib/format'
   import { expand } from '$lib/motion'
   import type { GoalProgress } from '$lib/progress'
@@ -96,9 +97,7 @@
       {c.name}{#if c.period !== 'day'}<span class="text-xs text-muted-foreground">&nbsp;· {TO_DATE[c.period]}</span>{/if}
     </span>
     <span class="tabular max-w-[55%] shrink-0 truncate">
-      <span class={cn('font-semibold', met(cell) && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight')}>
-        {formatNumberDown(cell.soFar)}
-      </span>
+      <ReachedTotal reached={met(cell)}>{formatNumberDown(cell.soFar)}</ReachedTotal>
       <span class="text-muted-foreground">/ {formatAmount(cell.due, c.unit)}</span>
     </span>
   </li>

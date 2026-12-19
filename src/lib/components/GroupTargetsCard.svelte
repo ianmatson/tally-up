@@ -5,6 +5,7 @@
   import type { GoalDetail, GroupDetail } from '$shared/api'
   import { formatAmount } from '$shared/units'
   import PillSelect from '$lib/components/PillSelect.svelte'
+  import ReachedTotal from '$lib/components/ReachedTotal.svelte'
   import StackTrack, { type TrackSegment } from '$lib/components/StackTrack.svelte'
   import { crownStatus, currentStandings, type Standing } from '$lib/crowns'
   import { dayWord, formatCountdown, formatNumber, formatNumberDown, formatShare, memberLabel, roundDays } from '$lib/format'
@@ -108,13 +109,7 @@
         {#if note}<span class="font-normal text-muted-foreground">{note}</span>{/if}
       </span>
       <span class="tabular shrink-0 text-sm">
-        <!-- Yellow text is unreadable on a light card, so light mode marks a reached target like a highlighter instead. -->
-        <span
-          class={cn(
-            'text-base font-semibold',
-            fraction >= 1 && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight',
-          )}>{total}</span
-        >
+        <ReachedTotal reached={fraction >= 1} class="text-base">{total}</ReachedTotal>
         <span class="text-muted-foreground">/ {target}</span>
       </span>
     </div>

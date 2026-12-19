@@ -3,6 +3,7 @@
   import type { GoalDetail, GroupDetail } from '$shared/api'
   import { formatAmount } from '$shared/units'
   import ScrubTrack, { type TrackStanding } from '$lib/components/ScrubTrack.svelte'
+  import ReachedTotal from '$lib/components/ReachedTotal.svelte'
   import PillTabs from '$lib/components/PillTabs.svelte'
   import { dayWord, formatCountdown, formatNumber, formatNumberDown, memberLabel, roundDays, whose } from '$lib/format'
   import { expand } from '$lib/motion'
@@ -87,10 +88,7 @@
     <div class="flex items-baseline justify-between gap-3">
       <span class="min-w-0 truncate text-sm font-medium" title={c.name}>{c.name}</span>
       <span class="tabular max-w-[60%] shrink-0 truncate text-sm">
-        <!-- Yellow text is unreadable on a light card, so light mode marks a reached target like a highlighter instead. -->
-        <span class={cn('text-base font-semibold', row.done && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight')}>
-          {formatNumberDown(row.logged)}
-        </span>
+        <ReachedTotal reached={row.done} class="text-base">{formatNumberDown(row.logged)}</ReachedTotal>
         <span class="text-muted-foreground">/ {formatAmount(row.target, c.unit)}</span>
       </span>
     </div>
