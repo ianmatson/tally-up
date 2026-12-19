@@ -4,13 +4,19 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import type { ComponentPeriod, GoalDetail } from '$shared/api'
   import { formatAmount } from '$shared/units'
-  import { formatDate, formatDateRange, formatDayLabel, formatNumberDown, formatPercent } from '$lib/format'
+  import { formatDate, formatDateRange, formatDayLabel, formatNumberDown, formatPercent, whose } from '$lib/format'
   import { expand } from '$lib/motion'
   import type { GoalProgress } from '$lib/progress'
   import { calendarPages, type LogCell, type TrainingLog } from '$lib/scorecard'
   import { cn } from '$lib/utils'
 
-  let { goal, log, progress, month }: { goal: GoalDetail; log: TrainingLog; progress: GoalProgress; month: boolean } = $props()
+  let { goal, log, progress, month, who = null }: {
+    goal: GoalDetail; log: TrainingLog; progress: GoalProgress; month: boolean
+    /** The member's name when the card shows someone other than the viewer. */
+    who?: string | null
+  } = $props()
+
+  const their = $derived(whose(who))
 
   const HEIGHT = 168
   const PAD = { left: 38, right: 6, top: 10, bottom: 24 }
@@ -109,8 +115,8 @@
       </div>
       <p class="mt-1.5 text-[0.8rem] text-muted-foreground">
         {#if finished}out of {total}
-        {:else if log.projection === null}Your projection starts tomorrow
-        {:else}of your share by {formatDate(goal.endDate)}, at your recent rate{/if}
+        {:else if log.projection === null}{who ? `${their} projection` : 'Your projection'} starts tomorrow
+        {:else}of {their} share by {formatDate(goal.endDate)}, at {their} recent rate{/if}
       </p>
     </div>
     <span class="tabular mt-0.5 shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">
@@ -123,7 +129,7 @@
     <svg
       width={width} height={HEIGHT} viewBox="0 0 {width} {HEIGHT}" role="img" tabindex="0" data-no-swipe
       class="block touch-pan-y overflow-visible rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      aria-label="Your share of the {month ? 'month' : 'goal'} day by day, against an even pace. {formatDayLabel(day.date, progress.today)}: {formatPercent(day.cumulative)}."
+      aria-label="{who ? their : 'Your'} share of the {month ? 'month' : 'goal'} day by day, against an even pace. {formatDayLabel(day.date, progress.today)}: {formatPercent(day.cumulative)}."
       onpointerdown={scrub} onpointermove={scrub} onkeydown={step}
     >
       <defs>
@@ -154,10 +160,10 @@
     </svg>
   </div>
   <p class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-    <span class="flex items-center gap-2"><span class="w-3 border-t-2 border-foreground"></span>You</span>
+    <span class="flex items-center gap-2"><span class="w-3 border-t-2 border-foreground"></span>{who ?? 'You'}</span>
     <span class="flex items-center gap-2"><span class="w-3 border-t-[1.5px] border-dashed border-muted-foreground"></span>Even pace</span>
     {#if projecting}
-      <span class="flex items-center gap-2"><span class="w-3 border-t-2 border-dotted border-foreground"></span>At your recent rate</span>
+      <span class="flex items-center gap-2"><span class="w-3 border-t-2 border-dotted border-foreground"></span>At {their} recent rate</span>
     {/if}
   </p>
 

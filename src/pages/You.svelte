@@ -2,13 +2,14 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import type { Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import FeedList from '$lib/components/FeedList.svelte'
+  import PillSelect from '$lib/components/PillSelect.svelte'
   import MemberHonors from '$lib/components/MemberHonors.svelte'
   import GoalArc from '$lib/components/you/GoalArc.svelte'
   import GroupBreakdown from '$lib/components/you/GroupBreakdown.svelte'
   import ShareCard from '$lib/components/you/ShareCard.svelte'
   import { badgeFor } from '$lib/commissioner'
   import { crownTallies } from '$lib/crowns'
-  import { formatDate } from '$lib/format'
+  import { formatDate, memberLabel, whose } from '$lib/format'
   import { creditEntries, goalProgress, memberScores } from '$lib/progress'
   import { isCalendarMonth, trainingLog } from '$lib/scorecard'
 
@@ -20,20 +21,45 @@
     onOpen: (entry: Entry, focusComposer: boolean) => void
   } = $props()
 
+  const ME = 'me'
+  // Kept with its group, so switching groups goes back to your own page.
+  let picked = $state<{ groupId: string; memberId: string } | null>(null)
+
   const progress = $derived(goal && goalProgress(goal, group.timezone, now))
-  const member = $derived(group.members.find((m) => m.id === user.id))
+  const membersById = $derived(new Map(group.members.map((m) => [m.id, m])))
+  const member = $derived((picked?.groupId === group.id && membersById.get(picked.memberId)) || membersById.get(user.id))
+  const subjectId = $derived(member?.id ?? user.id)
+  /** The member's name while looking at someone else's page. */
+  const who = $derived(subjectId === user.id ? null : memberLabel(membersById, subjectId, user.id))
+  const activityHeading = $derived(who ? `${whose(who)} activity` : 'Your activity')
+  const memberOptions = $derived([
+    { value: ME, label: 'You' },
+    ...group.members
+      .filter((m) => m.id !== user.id)
+      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .map((m) => ({ value: m.id, label: m.name })),
+  ])
   const started = $derived(!!goal && !!progress && progress.phase !== 'upcoming' && goal.components.length > 0)
-  const entries = $derived(goal?.entries.filter((e) => e.userId === user.id && e.date >= goal.startDate && e.date <= goal.endDate) ?? [])
+  const entries = $derived(goal?.entries.filter((e) => e.userId === subjectId && e.date >= goal.startDate && e.date <= goal.endDate) ?? [])
   const scores = $derived(goal && started ? memberScores(group.members, goal.components, creditEntries(goal)) : [])
-  const log = $derived(goal && progress && started ? trainingLog(goal, user.id, group.members.length, progress.today) : null)
+  const log = $derived(goal && progress && started ? trainingLog(goal, subjectId, group.members.length, progress.today) : null)
   const month = $derived(!!goal && isCalendarMonth(goal.startDate, goal.endDate))
-  const badge = $derived(badgeFor(group, user.id, now))
-  const tally = $derived(goal && progress && started ? crownTallies(goal, progress.today).get(user.id) : undefined)
+  const badge = $derived(badgeFor(group, subjectId, now))
+  const tally = $derived(goal && progress && started ? crownTallies(goal, progress.today).get(subjectId) : undefined)
 </script>
 
 <div class="mx-auto max-w-xl lg:max-w-none">
   <div class="rise-in pt-4 pb-4">
-    <h1 class="page-title">You</h1>
+    <div class="flex items-center justify-between gap-3">
+      <h1 class="page-title min-w-0 truncate">{who ?? 'You'}</h1>
+      {#if group.members.length > 1 && membersById.has(user.id)}
+        <PillSelect
+          bind:value={() => (subjectId === user.id ? ME : subjectId), (next) => (picked = next === ME ? null : { groupId: group.id, memberId: next })}
+          options={memberOptions}
+          label="Member"
+        />
+      {/if}
+    </div>
     {#if goal && progress}
       <p class="mt-1 flex gap-1.5 text-sm text-muted-foreground">
         <span class="min-w-0 truncate">{goal.name}</span>
@@ -56,14 +82,14 @@
   {:else}
     <div class="grid items-start gap-3 lg:grid-cols-2 lg:gap-4">
       <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:gap-4">
-        <ShareCard {group} {goal} userId={user.id} {progress} {now} {month} />
+        <ShareCard {group} {goal} userId={subjectId} {who} {progress} {now} {month} />
         {#if group.members.length > 1}
-          <GroupBreakdown {scores} {progress} {group} userId={user.id} />
+          <GroupBreakdown {scores} {progress} {group} userId={subjectId} viewerId={user.id} />
         {/if}
       </div>
       <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:gap-4">
-        {#key goal.id}
-          <GoalArc {goal} {log} {progress} {month} />
+        {#key `${goal.id}:${subjectId}`}
+          <GoalArc {goal} {log} {progress} {month} {who} />
         {/key}
         {#if progress.phase === 'finished'}
           <a href="/g/{group.id}" class="flex items-center justify-between rounded-card bg-card p-4 text-sm font-medium transition-colors hover:bg-accent sm:px-5">
@@ -76,12 +102,12 @@
             <MemberHonors {member} {group} {goal} {tally} today={progress.today} {now} userId={user.id} class="rounded-card bg-card p-4 sm:p-5 [&_li]:bg-secondary" />
           </section>
         {/if}
-        <section class="flex flex-col gap-3" aria-label="Your activity">
-          <h2 class="px-1 pt-2 font-semibold tracking-tight">Your activity</h2>
+        <section class="flex flex-col gap-3" aria-label={activityHeading}>
+          <h2 class="px-1 pt-2 font-semibold tracking-tight">{activityHeading}</h2>
           {#if entries.length}
             <FeedList {group} {goal} {entries} {now} {user} {onOpen} />
           {:else}
-            <p class="rounded-card bg-card p-5 text-sm text-muted-foreground">No activity yet. Tap + to log your first tally.</p>
+            <p class="rounded-card bg-card p-5 text-sm text-muted-foreground">{who ? 'No activity yet.' : 'No activity yet. Tap + to log your first tally.'}</p>
           {/if}
         </section>
       </div>

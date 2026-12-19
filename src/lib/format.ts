@@ -69,6 +69,11 @@ export function memberLabel(membersById: Map<string, Member>, id: string, userId
   return id === userId ? 'You' : (shortNames(membersById).get(id) ?? 'Former member')
 }
 
+/** "your" for the viewer, or a possessive for the member whose page they are looking at. */
+export function whose(name: string | null | undefined): string {
+  return name ? `${name}’s` : 'your'
+}
+
 export function initials(name: string): string {
   return name
     .split(/\s+/)
