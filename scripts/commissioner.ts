@@ -100,9 +100,10 @@ try {
       const replyId = crypto.randomUUID()
       const now = Date.now()
       db.prepare(`INSERT INTO temp.commissioner_replies
-        (id,comment_id,group_id,goal_id,session,status,created_at,body,group_note,goal_note)
-        VALUES (?,?,?,?,?,'answered',?,?,?,?)`).run(replyId, id, groupId, goalId, session ?? '', now,
-          draft.reply, draft.groupNote, draft.goalNote)
+        (id,comment_id,group_id,goal_id,session,status,created_at,group_note,goal_note)
+        VALUES (?,?,?,?,?,'answered',?,?,?)`).run(replyId, id, groupId, goalId, session ?? '', now, draft.groupNote, draft.goalNote)
+      db.prepare('INSERT INTO temp.comments (id,entry_id,user_id,body,created_at,reply_to) VALUES (?,?,NULL,?,?,?)')
+        .run(replyId, entryId, draft.reply, now, id)
       if (draft.effect) await d1.batch(effectStatements(d1, draft.effect, replyId, groupId, now))
     }
   }

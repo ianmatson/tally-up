@@ -124,9 +124,10 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
   const comments = new Map<string, { id: string; userId: string }>()
   async function thread(entryId: string, current = false) {
     const [messages, reactions, bot] = await db.batch<Record<string, unknown>>([
-      db.prepare(`SELECT c.id,c.user_id AS author,c.body,r.body AS answer FROM comments c JOIN entries e ON e.id=c.entry_id
+      db.prepare(`SELECT c.id,c.user_id AS author,c.body,a.body AS answer FROM comments c JOIN entries e ON e.id=c.entry_id
         JOIN goals g ON g.id=e.goal_id LEFT JOIN commissioner_replies r ON r.comment_id=c.id AND r.session=?
-        WHERE g.group_id=? AND e.id=? ORDER BY c.created_at DESC,c.id DESC LIMIT 5`).bind(session, groupId, entryId),
+        LEFT JOIN comments a ON a.id=r.id
+        WHERE g.group_id=? AND e.id=? AND c.user_id IS NOT NULL ORDER BY c.created_at DESC,c.id DESC LIMIT 5`).bind(session, groupId, entryId),
       db.prepare(`SELECT r.emoji,r.user_id AS author FROM reactions r JOIN entries e ON e.id=r.entry_id
         JOIN goals g ON g.id=e.goal_id WHERE g.group_id=? AND e.id=? ORDER BY r.created_at DESC LIMIT 15`).bind(groupId, entryId),
       db.prepare("SELECT emoji FROM commissioner_effects WHERE kind='reaction' AND group_id=? AND entry_id=?").bind(groupId, entryId),
@@ -144,10 +145,11 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
       commissionerReaction: bot.results[0]?.emoji }
   }
   async function history(goal?: string, offset = 0, phrase = '') {
-    const res = await db.prepare(`SELECT r.body,r.created_at,r.goal_id,c.body AS tag,c.user_id FROM commissioner_replies r
-      JOIN comments c ON c.id=r.comment_id
-      WHERE r.group_id=? AND r.session=? AND r.body IS NOT NULL AND (? IS NULL OR r.goal_id=?)
-        AND instr(lower(r.body),lower(?))>0 ORDER BY r.created_at DESC,r.id LIMIT 7 OFFSET ?`)
+    // A reply answers a tagged comment, or the note of an entry.
+    const res = await db.prepare(`SELECT a.body,r.created_at,r.goal_id,coalesce(c.body,e.note,'') AS tag,coalesce(c.user_id,e.user_id) AS user_id FROM commissioner_replies r
+      JOIN comments a ON a.id=r.id LEFT JOIN comments c ON c.id=r.comment_id LEFT JOIN entries e ON e.id=r.entry_id
+      WHERE r.group_id=? AND r.session=? AND (? IS NULL OR r.goal_id=?)
+        AND instr(lower(a.body),lower(?))>0 ORDER BY r.created_at DESC,r.id LIMIT 7 OFFSET ?`)
       .bind(groupId, session, goal ?? null, goal ?? null, phrase, offset)
       .all<{ body: string; created_at: number; goal_id: string; user_id: string; tag: string }>()
     return res.results.map(r => ({
@@ -251,7 +253,7 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
       if (!query?.trim()) return { error: 'A phrase is required.' }
       const result = await db.prepare(`SELECT c.user_id AS author,c.body,e.id,e.date FROM comments c
         JOIN entries e ON e.id=c.entry_id JOIN goals g ON g.id=e.goal_id
-        WHERE g.group_id=? AND (? IS NULL OR g.id=?) AND instr(lower(c.body),lower(?))>0 ORDER BY c.created_at DESC,c.id LIMIT 9 OFFSET ?`)
+        WHERE g.group_id=? AND (? IS NULL OR g.id=?) AND c.user_id IS NOT NULL AND instr(lower(c.body),lower(?))>0 ORDER BY c.created_at DESC,c.id LIMIT 9 OFFSET ?`)
         .bind(groupId, goal ?? null, summary.id, query, offset).all<{ author: string; body: string; id: string; date: string }>()
       return page(result.results.slice(0, 8).map(r => ({ entry: register(r.id), author: who(r.author), activityDate: r.date, body: r.body })), offset, result.results.length > 8)
     }

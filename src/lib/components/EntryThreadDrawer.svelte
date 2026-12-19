@@ -21,6 +21,8 @@
     commissionerNote,
     formatExpiry,
     isCommissioner,
+    noteCommissionerNote,
+    noteReplyPending,
     pendingCommentIds,
     withoutComment,
   } from '$lib/commissioner'
@@ -121,8 +123,11 @@
   // Bumped by every local change to the thread, so a poll that started before it cannot undo it.
   let commentsEdited = 0
   let replyTimedOut = $state(false)
+  /** Marks the entry's own note among the tags waiting for a reply. */
+  const NOTE = 'note'
   const awaitingReply = $derived.by(() => {
     const waiting = open && entry ? pendingCommentIds(entry.comments) : []
+    if (open && entry && noteReplyPending(entry)) waiting.push(NOTE)
     return waiting.length ? `${entry!.id}:${waiting}` : ''
   })
 
@@ -136,6 +141,12 @@
     async function poll() {
       if (fetching || document.hidden) return
       fetching = true
+      // A reply to the note changes the entry too, so it comes with the whole goal.
+      if (awaitingReply.endsWith(NOTE)) {
+        await queryClient.invalidateQueries({ queryKey: goalQuery(goal.id).queryKey })
+        fetching = false
+        return
+      }
       const edited = commentsEdited
       const comments = await api<Comment[]>(`/entries/${entryId}/comments`).catch(() => null)
       fetching = false
@@ -212,6 +223,13 @@
         <div bind:this={scroller} class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-2">
           {#if entry.note}
             <p class="w-fit max-w-full rounded-[16px] rounded-tl-[4px] bg-secondary px-3.5 py-2 break-words"><CommentText comment={{ body: entry.note, mentions: entry.noteMentions }} userId={user.id} /></p>
+            {@const noteStatus = noteCommissionerNote(entry, replyTimedOut)}
+            {#if noteStatus}
+              <p class="-mt-2.5 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+                <BotIcon class={cn('size-3.5 shrink-0', entry.commissionerStatus === 'pending' && !replyTimedOut && 'animate-pulse')} />
+                {noteStatus}
+              </p>
+            {/if}
           {/if}
           {#if entry.photoUrl}
             <img src={entry.photoUrl} alt="Attached to this entry" class="max-h-[50vh] max-w-full self-start rounded-2xl" />

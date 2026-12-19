@@ -119,6 +119,8 @@ export type Entry = {
   note: string | null
   /** Members tagged in the note. */
   noteMentions?: CommentMention[]
+  /** Set while a Commissioner tag in the note has no reply. The reply itself arrives as a comment. */
+  commissionerStatus?: Comment['commissionerStatus']
   occurredAt: number
   createdAt: number
   photoUrl: string | null
@@ -136,8 +138,10 @@ export type CommentMention = { userId: string; start: number; end: number }
 
 export type Comment = {
   id: string
+  /** Null for the Commissioner. */
   userId: string | null
   mentions?: CommentMention[]
+  /** On a Commissioner comment: the tagged comment it answers. A reply to a tag in the note has none. */
   replyTo?: string
   commissionerStatus?: 'pending' | 'limited' | 'unavailable'
   commissionerReaction?: string

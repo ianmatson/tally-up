@@ -26,7 +26,7 @@ const usage = { input_tokens: 100, output_tokens: 30 }
 const final: Turn = { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(audition) }] }], usage }
 const ask: Turn = { status: 'completed', output: [{ type: 'function_call', call_id: 'c1', name: 'get_goal_progress', arguments: '{}' }], usage }
 const getThread = () => threads(sqlite.prepare(COMMENTS_SQL).all() as CommentRow[]).get('late')
-const run = async () => (await startMention(db, 'tag', scope))!
+const run = async () => (await startMention(db, { commentId: 'tag' }, scope))!
 const ctx = () => investigation(db, scope, now)
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
@@ -50,7 +50,7 @@ beforeEach(() => {
       ('late','current','u2','2026-12-03','secret note',1796335200000,1796335200000),
       ('other','private','u3','2026-12-03',NULL,1,1);
     INSERT INTO entry_amounts VALUES ('early','c',10),('late','c',4),('other','p',9);
-    INSERT INTO comments VALUES ('tag','late','u1','@commish recount!',1),('away','other','u3','Private recount',2);
+    INSERT INTO comments (id,entry_id,user_id,body,created_at) VALUES ('tag','late','u1','@commish recount!',1),('away','other','u3','Private recount',2);
     INSERT INTO reactions VALUES ('late','u1','😂',1);
   `)
 })
@@ -318,12 +318,12 @@ describe('Commissioner tools', () => {
   const state = (at = Date.now()) => groupEffects(sqlite.prepare(GROUP_EFFECTS_SQL).all('team', at))
   const pending = () => {
     const commentId = crypto.randomUUID()
-    sqlite.prepare('INSERT INTO comments VALUES (?,?,?,?,?)').run(commentId, 'late', 'u1', mention.message, Date.now())
+    sqlite.prepare('INSERT INTO comments (id,entry_id,user_id,body,created_at) VALUES (?,?,?,?,?)').run(commentId, 'late', 'u1', mention.message, Date.now())
     return { ...mention, commentId }
   }
   async function send(name: string, args: object = {}, end: Model = async () => final) {
     const tag = pending()
-    const id = (await startMention(db, tag.commentId, scope))!
+    const id = (await startMention(db, { commentId: tag.commentId }, scope))!
     await answerMention({ DB: db } as Env, scope, id, tag, async (req, round) =>
       round ? end(req, round) : act(name, args))
     return id
@@ -456,7 +456,7 @@ describe('Commissioner tools', () => {
   })
 
   it('lets a pinned author unpin without admin rights or deleting their comment', async () => {
-    sqlite.exec("INSERT INTO comments VALUES ('promise','late','u2','I will win',0)")
+    sqlite.exec("INSERT INTO comments (id,entry_id,user_id,body,created_at) VALUES ('promise','late','u2','I will win',0)")
     const pin = await send('pin_comment', { comment: 'c1' })
     expect(state().commissionerPin?.commentId).toBe('promise')
     expect((await request('u2', '/groups/team/commissioner/effects/' + pin, 'DELETE')).status).toBe(204)
@@ -598,7 +598,7 @@ describe('Commissioner tools', () => {
     expect(reader).not.toHaveBeenCalled()
     sqlite.exec("INSERT INTO photos VALUES ('changed','late',1); UPDATE comments SET user_id='u2' WHERE id='tag'")
     const owner = { ...scope, actor: 'u2' }
-    const id = (await startMention(db, 'tag', owner))!
+    const id = (await startMention(db, { commentId: 'tag' }, owner))!
     const get = vi.fn(async () => {
       sqlite.exec("UPDATE photos SET entry_id=NULL WHERE key='changed'")
       return { size: 2, arrayBuffer: async () => new Uint8Array([255, 216]).buffer }
@@ -608,5 +608,60 @@ describe('Commissioner tools', () => {
     expect(get).not.toHaveBeenCalled()
     expect(await readSharedPhoto(env, owner, id, { ...mention, photoKey: 'changed' })).toBeNull()
     expect(get).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Commissioner schema', () => {
+  it('turns published replies into comments and keeps everything that hangs off them', () => {
+    const old = new DatabaseSync(':memory:')
+    const files = readdirSync('migrations').sort()
+    const split = files.findIndex(file => file.startsWith('0022_'))
+    old.exec('PRAGMA foreign_keys=ON')
+    for (const file of files.slice(0, split)) old.exec(readFileSync('migrations/' + file, 'utf8'))
+    old.exec(`
+      INSERT INTO users (id,name,email,google_sub,created_at) VALUES ('u1','Sam','a','1',1),('u2','Bo','b','2',1);
+      INSERT INTO groups VALUES ('team','Friends','u1','UTC','invite',1);
+      INSERT INTO memberships (group_id,user_id,joined_at,role) VALUES ('team','u1',1,'admin'),('team','u2',1,'member');
+      INSERT INTO commissioner_groups VALUES ('team','s1');
+      INSERT INTO goals VALUES ('goal','team','Goal','2026-12-01','2026-12-31',NULL,1);
+      INSERT INTO entries (id,goal_id,user_id,date,occurred_at,created_at) VALUES ('entry','goal','u1','2026-12-02',1,1);
+      INSERT INTO comments VALUES ('tag','entry','u1','@commish @Bo',1),('tag2','entry','u1','@commish again',2),('plain','entry','u2','Nice',3);
+      INSERT INTO comment_mentions VALUES ('tag','team','u2',9,12);
+      INSERT INTO commissioner_replies (id,comment_id,group_id,goal_id,session,status,created_at,body,group_note,goal_note) VALUES
+        ('r1','tag','team','goal','s1','answered',5,'Denied.','lore','dare'),('r2','tag2','team','goal','s1','limited',6,NULL,NULL,NULL);
+      INSERT INTO commissioner_effects (reply_id,group_id,kind,user_id,label,color,emoji,description) VALUES ('r1','team','badge','u1','Sandbagger','red','🥱','Earned it');
+      INSERT INTO commissioner_banners VALUES ('team','r1','Rest day is cancelled');
+      INSERT INTO commissioner_banner_dismissals VALUES ('r1','u1');
+    `)
+    const all = (table: string) => old.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()
+    const kept = ['comment_mentions', 'commissioner_effects', 'commissioner_banners', 'commissioner_banner_dismissals']
+    const before = { comments: all('comments'), replies: all('commissioner_replies'), rest: kept.map(all) }
+    for (const file of files.slice(split)) old.exec(readFileSync('migrations/' + file, 'utf8'))
+
+    expect(kept.map(all)).toEqual(before.rest)
+    expect(all('commissioner_replies')).toEqual(before.replies.map(({ body, ...run }) => ({ ...run, entry_id: null })))
+    expect(all('comments')).toEqual([
+      ...before.comments.map(comment => ({ ...comment, reply_to: null })),
+      { id: 'r1', entry_id: 'entry', user_id: null, body: 'Denied.', created_at: 5, reply_to: 'tag' },
+    ].sort((a, b) => String(a.id).localeCompare(String(b.id))))
+    expect(old.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+
+    // Deleting the Commissioner's comment takes its run and what the run handed out.
+    old.exec("DELETE FROM comments WHERE id='r1'")
+    expect(all('commissioner_replies').map(r => r.id)).toEqual(['r2'])
+    expect([all('commissioner_effects'), all('commissioner_banners'), all('commissioner_banner_dismissals')]).toEqual([[], [], []])
+    // Deleting a run takes its comment, and a tagged comment takes both.
+    old.exec(`INSERT INTO commissioner_replies (id,entry_id,group_id,goal_id,session,status,created_at) VALUES ('r3','entry','team','goal','s1','answered',7);
+      INSERT INTO comments (id,entry_id,user_id,body,created_at) VALUES ('r3','entry',NULL,'Noted.',7);
+      UPDATE commissioner_replies SET status='answered' WHERE id='r2';
+      INSERT INTO comments (id,entry_id,user_id,body,created_at,reply_to) VALUES ('r2','entry',NULL,'Again.',8,'tag2');
+      DELETE FROM commissioner_replies WHERE id='r3';
+      DELETE FROM comments WHERE id='tag2';`)
+    expect(all('comments').map(c => c.id)).toEqual(['plain', 'tag'])
+    expect(all('commissioner_replies')).toEqual([])
+    // Only the Commissioner replies, and a run answers a comment or a note, not both.
+    expect(() => old.exec("INSERT INTO comments (id,entry_id,user_id,body,created_at,reply_to) VALUES ('x','entry','u1','hi',9,'tag')")).toThrow()
+    expect(() => old.exec("INSERT INTO commissioner_replies (id,comment_id,entry_id,group_id,goal_id,session,status,created_at) VALUES ('r4','tag','entry','team','goal','s1','pending',1)")).toThrow()
+    old.close()
   })
 })

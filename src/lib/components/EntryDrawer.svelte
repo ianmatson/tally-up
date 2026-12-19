@@ -9,7 +9,7 @@
   import { toast } from 'svelte-sonner'
   import type { Entry, EntryAmount, EntryInput, GoalDetail, GroupDetail } from '$shared/api'
   import { LIMITS } from '$shared/limits'
-  import { memberHandles } from '$shared/social'
+  import { memberHandles, mentionsCommissioner } from '$shared/social'
   import { api } from '$lib/api'
   import { formatNumberDown } from '$lib/format'
   import { scaledPhoto } from '$lib/images'
@@ -38,6 +38,7 @@
   const queryClient = useQueryClient()
   const GOAL_ENDED_DEFAULT_TIME = 'T12:00'
   const MAX_ALL_ROWS = 6
+  const REPLY_CHECKS_MS = [4_000, 10_000, 25_000]
 
   let amounts = $state<Record<string, number | null>>({})
   let picked = $state<string[]>([])
@@ -52,14 +53,13 @@
 
   const PICKER_ID = 'note-mention-picker'
   const handles = $derived(memberHandles(group.members))
-  const canTag = $derived(group.members.some((m) => m.id !== userId))
-  // The same tagging as the comment composer, minus the Commissioner: a note is not a question to answer.
+  const canTag = $derived(group.commissionerEnabled || group.members.some((m) => m.id !== userId))
   const tags = new MentionComposer({
     element: () => noteInput,
     text: () => note,
     setText: (text) => (note = text),
     limit: LIMITS.note,
-    options: (query) => mentionOptions(group.members, handles, query, { exclude: userId }),
+    options: (query) => mentionOptions(group.members, handles, query, { exclude: userId, commissioner: group.commissionerEnabled }),
   })
 
   function resetDraft() {
@@ -151,7 +151,13 @@
         toast.error('The entry was saved, but the photo was not'),
       )
     },
-    onSuccess: (_result, { entryId, draft }) => finish(entryId ? 'Entry updated' : 'Progress logged', draft),
+    onSuccess: (_result, { input, entryId, draft }) => {
+      finish(entryId ? 'Entry updated' : 'Progress logged', draft)
+      // The Commissioner answers a tag in the note a few seconds later, as a comment. Look again so it shows up without a reload.
+      if (group.commissionerEnabled && input.note && mentionsCommissioner(input.note)) {
+        for (const delay of REPLY_CHECKS_MS) setTimeout(() => queryClient.invalidateQueries({ queryKey: goalQuery(goal.id).queryKey }), delay)
+      }
+    },
   }))
 
   const remove = createMutation(() => ({
