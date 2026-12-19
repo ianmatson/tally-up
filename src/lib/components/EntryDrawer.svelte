@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatAmount, unitPlural } from '$shared/units'
+  import AtSignIcon from '@lucide/svelte/icons/at-sign'
   import ImagePlusIcon from '@lucide/svelte/icons/image-plus'
   import PlusIcon from '@lucide/svelte/icons/plus'
   import XIcon from '@lucide/svelte/icons/x'
@@ -8,15 +9,19 @@
   import { toast } from 'svelte-sonner'
   import type { Entry, EntryAmount, EntryInput, GoalDetail, GroupDetail } from '$shared/api'
   import { LIMITS } from '$shared/limits'
+  import { memberHandles } from '$shared/social'
   import { api } from '$lib/api'
   import { formatNumberDown } from '$lib/format'
   import { scaledPhoto } from '$lib/images'
   import { logPreview } from '$lib/log-preview'
+  import { MentionComposer } from '$lib/mention-composer.svelte'
+  import { mentionOptions } from '$lib/mentions'
   import { goalQuery } from '$lib/queries'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import DrawerCloseButton from './DrawerCloseButton.svelte'
+  import MentionPicker from './MentionPicker.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
 
@@ -43,6 +48,19 @@
   let preparingPhoto = $state(false)
   let draftId = 0
   let photoInput = $state<HTMLInputElement | null>(null)
+  let noteInput = $state<HTMLInputElement | null>(null)
+
+  const PICKER_ID = 'note-mention-picker'
+  const handles = $derived(memberHandles(group.members))
+  const canTag = $derived(group.members.some((m) => m.id !== userId))
+  // The same tagging as the comment composer, minus the Commissioner: a note is not a question to answer.
+  const tags = new MentionComposer({
+    element: () => noteInput,
+    text: () => note,
+    setText: (text) => (note = text),
+    limit: LIMITS.note,
+    options: (query) => mentionOptions(group.members, handles, query, { exclude: userId }),
+  })
 
   function resetDraft() {
     amounts = draftAmounts(entry?.amounts ?? [])
@@ -230,7 +248,47 @@
 
         <div class="flex min-w-0 flex-col gap-2">
           <Label for="entry-note">Note</Label>
-          <Input id="entry-note" maxlength={LIMITS.note} placeholder="Optional, like “Felt strong today”" bind:value={note} />
+          <div class="relative">
+            <Input
+              id="entry-note"
+              bind:ref={noteInput}
+              bind:value={note}
+              maxlength={LIMITS.note}
+              placeholder="Optional, like “Felt strong today”"
+              class={canTag ? 'pr-10' : undefined}
+              role={tags.options.length ? 'combobox' : undefined}
+              aria-autocomplete={tags.options.length ? 'list' : undefined}
+              aria-expanded={tags.options.length ? true : undefined}
+              aria-controls={tags.options.length ? PICKER_ID : undefined}
+              aria-activedescendant={tags.options.length ? `${PICKER_ID}-${tags.active}` : undefined}
+              onkeydown={(event) => void tags.keydown(event)}
+              oninput={tags.input}
+              onkeyup={tags.sync}
+              onclick={tags.sync}
+              onselect={tags.sync}
+              onfocus={tags.sync}
+              onblur={tags.sync}
+            />
+            {#if canTag}
+              <button
+                type="button"
+                class="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+                aria-label="Tag someone"
+                disabled={note.length + 2 > LIMITS.note}
+                onmousedown={(event) => event.preventDefault()}
+                onclick={tags.start}
+              >
+                <AtSignIcon class="size-[1.125rem]" />
+              </button>
+            {/if}
+          </div>
+          <!-- In the flow, not floating: the drawer scrolls, and a floating list would be cut off at its edge. -->
+          {#if tags.options.length}
+            <MentionPicker id={PICKER_ID} options={tags.options} active={tags.active} onSelect={tags.pick} onHover={(index) => (tags.active = index)} class="" />
+          {/if}
+          <p class="sr-only" role="status">
+            {#if tags.options.length}{tags.options.length} {tags.options.length === 1 ? 'suggestion' : 'suggestions'}. Use the arrow keys, then Enter to tag.{/if}
+          </p>
         </div>
         <div class="flex flex-col items-start gap-2">
           <Label for="entry-photo">Photo</Label>

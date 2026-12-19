@@ -117,6 +117,8 @@ export type Entry = {
   amounts: EntryAmount[]
   date: string
   note: string | null
+  /** Members tagged in the note. */
+  noteMentions?: CommentMention[]
   occurredAt: number
   createdAt: number
   photoUrl: string | null

@@ -27,7 +27,8 @@
   import { refreshEffects, removeEffects } from '$lib/commissioner-effects'
   import { activityLines, formatDateTime, formatWhen, memberLabel } from '$lib/format'
   import { describeActivity } from '$shared/units'
-  import { activeMention, completeMention, mentionOptions, startMention, type MentionOption } from '$lib/mentions'
+  import { MentionComposer } from '$lib/mention-composer.svelte'
+  import { mentionOptions } from '$lib/mentions'
   import { goalQuery } from '$lib/queries'
   import { cn } from '$lib/utils'
   import { Button } from '$lib/components/ui/button'
@@ -162,44 +163,13 @@
   const PICKER_ID = 'mention-picker'
   const handles = $derived(memberHandles(group.members))
   const canTag = $derived(group.commissionerEnabled || group.members.some((m) => m.id !== user.id))
-  // Where the caret sits while the composer has focus and nothing is selected.
-  let caret = $state<number | null>(null)
-  let dismissedAt = $state<number | null>(null)
-  let activeOption = $state(0)
-  const mention = $derived(caret === null ? null : activeMention(draft, caret))
-  const options = $derived(
-    mention && mention.start !== dismissedAt
-      ? mentionOptions(group.members, handles, mention.query, { exclude: user.id, commissioner: group.commissionerEnabled })
-      : [],
-  )
-
-  function syncCaret() {
-    const el = composer
-    caret = el && document.activeElement === el && el.selectionStart === el.selectionEnd ? el.selectionStart : null
-    if (caret === null || !activeMention(el!.value, caret)) dismissedAt = null
-  }
-
-  async function applyEdit(edit: { text: string; caret: number } | null) {
-    if (!edit) return
-    draft = edit.text
-    dismissedAt = null
-    activeOption = 0
-    await tick()
-    composer?.focus()
-    composer?.setSelectionRange(edit.caret, edit.caret)
-    caret = edit.caret
-  }
-
-  const pickOption = (option: MentionOption) =>
-    mention && caret !== null && applyEdit(completeMention(draft, mention.start, caret, option.handle, LIMITS.comment))
-
-  function startTag() {
-    const start = composer?.selectionStart ?? draft.length
-    const end = composer?.selectionEnd ?? start
-    // Already on a tag: bring its suggestions back rather than typing a second @.
-    if (start === end && activeMention(draft, start)) return applyEdit({ text: draft, caret: start })
-    return applyEdit(startMention(draft, start, end, LIMITS.comment))
-  }
+  const tags = new MentionComposer({
+    element: () => composer,
+    text: () => draft,
+    setText: (text) => (draft = text),
+    limit: LIMITS.comment,
+    options: (query) => mentionOptions(group.members, handles, query, { exclude: user.id, commissioner: group.commissionerEnabled }),
+  })
 
   const authorName = (id: string) => memberLabel(membersById, id, user.id)
 
@@ -210,27 +180,7 @@
   }
 
   function onComposerKeydown(event: KeyboardEvent) {
-    if (event.isComposing) return
-    if (options.length && mention) {
-      const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-      if (step) {
-        event.preventDefault()
-        activeOption = (activeOption + step + options.length) % options.length
-        return
-      }
-      if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey) {
-        event.preventDefault()
-        void pickOption(options[activeOption] ?? options[0])
-        return
-      }
-      if (event.key === 'Escape') {
-        // Closes the suggestions only, not the drawer.
-        event.preventDefault()
-        event.stopPropagation()
-        dismissedAt = mention.start
-        return
-      }
-    }
+    if (event.isComposing || tags.keydown(event)) return
     if (event.key !== 'Enter' || event.shiftKey) return
     event.preventDefault()
     ;(event.currentTarget as HTMLTextAreaElement).form?.requestSubmit()
@@ -261,7 +211,7 @@
 
         <div bind:this={scroller} class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-2">
           {#if entry.note}
-            <p class="w-fit max-w-full rounded-[16px] rounded-tl-[4px] bg-secondary px-3.5 py-2 break-words">{entry.note}</p>
+            <p class="w-fit max-w-full rounded-[16px] rounded-tl-[4px] bg-secondary px-3.5 py-2 break-words"><CommentText comment={{ body: entry.note, mentions: entry.noteMentions }} userId={user.id} /></p>
           {/if}
           {#if entry.photoUrl}
             <img src={entry.photoUrl} alt="Attached to this entry" class="max-h-[50vh] max-w-full self-start rounded-2xl" />
@@ -365,11 +315,11 @@
         </div>
 
         <form class="relative flex flex-col gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onsubmit={submit}>
-          {#if options.length}
-            <MentionPicker id={PICKER_ID} {options} active={activeOption} onSelect={pickOption} onHover={(index) => (activeOption = index)} />
+          {#if tags.options.length}
+            <MentionPicker id={PICKER_ID} options={tags.options} active={tags.active} onSelect={tags.pick} onHover={(index) => (tags.active = index)} />
           {/if}
           <p class="sr-only" role="status">
-            {#if options.length}{options.length} {options.length === 1 ? 'suggestion' : 'suggestions'}. Use the arrow keys, then Enter to tag.{/if}
+            {#if tags.options.length}{tags.options.length} {tags.options.length === 1 ? 'suggestion' : 'suggestions'}. Use the arrow keys, then Enter to tag.{/if}
           </p>
           <div class="flex items-end gap-2">
             <div class="flex min-w-0 flex-1 items-end rounded-[20px] bg-secondary focus-within:ring-3 focus-within:ring-ring/50">
@@ -380,25 +330,22 @@
                 maxlength={LIMITS.comment}
                 placeholder="Add a comment"
                 aria-label="Add a comment"
-                role={options.length ? 'combobox' : undefined}
-                aria-autocomplete={options.length ? 'list' : undefined}
-                aria-expanded={options.length ? true : undefined}
-                aria-controls={options.length ? PICKER_ID : undefined}
-                aria-activedescendant={options.length ? `${PICKER_ID}-${activeOption}` : undefined}
+                role={tags.options.length ? 'combobox' : undefined}
+                aria-autocomplete={tags.options.length ? 'list' : undefined}
+                aria-expanded={tags.options.length ? true : undefined}
+                aria-controls={tags.options.length ? PICKER_ID : undefined}
+                aria-activedescendant={tags.options.length ? `${PICKER_ID}-${tags.active}` : undefined}
                 class={cn(
                   'field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 pl-4 outline-none placeholder:text-muted-foreground',
                   canTag ? 'pr-1' : 'pr-4',
                 )}
                 onkeydown={onComposerKeydown}
-                oninput={() => {
-                  activeOption = 0
-                  syncCaret()
-                }}
-                onkeyup={syncCaret}
-                onclick={syncCaret}
-                onselect={syncCaret}
-                onfocus={syncCaret}
-                onblur={syncCaret}
+                oninput={tags.input}
+                onkeyup={tags.sync}
+                onclick={tags.sync}
+                onselect={tags.sync}
+                onfocus={tags.sync}
+                onblur={tags.sync}
               ></textarea>
               {#if canTag}
                 <button
@@ -407,7 +354,7 @@
                   aria-label="Tag someone"
                   disabled={draft.length + 2 > LIMITS.comment}
                   onmousedown={(event) => event.preventDefault()}
-                  onclick={startTag}
+                  onclick={tags.start}
                 >
                   <AtSignIcon class="size-[1.125rem]" />
                 </button>
