@@ -14,12 +14,23 @@ export function pendingCommentIds(comments: Comment[]): string[] {
   return comments.filter((c) => c.commissionerStatus === 'pending' && !answered.has(c.id)).map((c) => c.id)
 }
 
-export function commissionerNote(comment: Comment, comments: Comment[], timedOut = false): string | null {
-  if (comment.commissionerStatus === 'limited') return `${COMMISSIONER_NAME} has reached its reply limit for now. Try again later.`
-  if (comment.commissionerStatus === 'unavailable') return `${COMMISSIONER_NAME} couldn't reply this time.`
-  if (!pendingCommentIds(comments).includes(comment.id)) return null
+function statusNote(status: Comment['commissionerStatus'], waiting: boolean, timedOut: boolean): string | null {
+  if (status === 'limited') return `${COMMISSIONER_NAME} has reached its reply limit for now. Try again later.`
+  if (status === 'unavailable') return `${COMMISSIONER_NAME} couldn't reply this time.`
+  if (!waiting) return null
   return timedOut ? `${COMMISSIONER_NAME} is taking a while. Check back later.` : `${COMMISSIONER_NAME} is replying…`
 }
+
+export const commissionerNote = (comment: Comment, comments: Comment[], timedOut = false) =>
+  statusNote(comment.commissionerStatus, pendingCommentIds(comments).includes(comment.id), timedOut)
+
+type TaggedNote = Pick<Entry, 'id' | 'commissionerStatus' | 'comments'>
+
+/** True while a Commissioner tag in the entry's note has no reply. A reply that already arrived wins over a stale status. */
+export const noteReplyPending = (entry: TaggedNote) => entry.commissionerStatus === 'pending' && !entry.comments.some((c) => c.replyTo === entry.id)
+
+/** The same line a tagged comment gets, for a tag in the entry's note. */
+export const noteCommissionerNote = (entry: TaggedNote, timedOut = false) => statusNote(entry.commissionerStatus, noteReplyPending(entry), timedOut)
 
 /** Deleting a tagged comment also deletes the reply it got. */
 export const withoutComment = (comments: Comment[], commentId: string) =>

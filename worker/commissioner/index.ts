@@ -16,15 +16,25 @@ export async function configure(db: D1Database, id: string, enabled: boolean, re
   ])
 }
 
-export async function startMention(db: D1Database, commentId: string, scope: Scope) {
+/** What a member tagged the Commissioner in: a comment, or the note of their own entry. */
+export type Tagged = { commentId: string } | { entryId: string }
+
+/** Opens a pending reply for a tag its author wrote. Null when that comment or note already has one. */
+export async function startMention(db: D1Database, tagged: Tagged, scope: Scope) {
   const id = crypto.randomUUID()
-  const result = await db.prepare(`INSERT OR IGNORE INTO commissioner_replies (id,comment_id,group_id,goal_id,session,status,created_at)
-    SELECT ?,c.id,g.group_id,g.id,b.session,'pending',? FROM comments c
-    JOIN entries e ON e.id=c.entry_id JOIN goals g ON g.id=e.goal_id
-    JOIN commissioner_groups b ON b.group_id=g.group_id
-    WHERE c.id=? AND c.user_id=? AND g.group_id=? AND g.id=? AND b.session=?`)
-    .bind(id, Date.now(), commentId, scope.actor, scope.groupId, scope.goalId, scope.session).run()
-  return result.meta.changes ? id : null
+  const insert = 'commentId' in tagged
+    ? db.prepare(`INSERT OR IGNORE INTO commissioner_replies (id,comment_id,group_id,goal_id,session,status,created_at)
+      SELECT ?,c.id,g.group_id,g.id,b.session,'pending',? FROM comments c
+      JOIN entries e ON e.id=c.entry_id JOIN goals g ON g.id=e.goal_id
+      JOIN commissioner_groups b ON b.group_id=g.group_id
+      WHERE c.id=? AND c.user_id=? AND g.group_id=? AND g.id=? AND b.session=?`)
+      .bind(id, Date.now(), tagged.commentId, scope.actor, scope.groupId, scope.goalId, scope.session)
+    : db.prepare(`INSERT OR IGNORE INTO commissioner_replies (id,entry_id,group_id,goal_id,session,status,created_at)
+      SELECT ?,e.id,g.group_id,g.id,b.session,'pending',? FROM entries e
+      JOIN goals g ON g.id=e.goal_id JOIN commissioner_groups b ON b.group_id=g.group_id
+      WHERE e.id=? AND e.user_id=? AND g.group_id=? AND g.id=? AND b.session=?`)
+      .bind(id, Date.now(), tagged.entryId, scope.actor, scope.groupId, scope.goalId, scope.session)
+  return (await insert.run()).meta.changes ? id : null
 }
 
 // Local browser smoke tests exercise the real tool and publication paths without

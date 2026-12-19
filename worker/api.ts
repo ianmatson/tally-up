@@ -27,7 +27,7 @@ import { firstName } from '../shared/format'
 import { type ActivityLine, describeActivity } from '../shared/units'
 import { GROUP_EFFECTS_SQL, groupEffects } from './commissioner/effects'
 import { answerMention, configure, startMention } from './commissioner'
-import { COMMENTS_SQL, createComment, threads, type CommentRow } from './comments'
+import { COMMENTS_SQL, NOTE_REPLIES_SQL, createComment, noteStatuses, threads, type CommentRow, type NoteReplyRow } from './comments'
 import { mentionsCommissioner, normalizeReaction } from '../shared/social'
 import { type AppEnv, currentUser } from './auth'
 import { notifyUsers, type PushPayload } from './notifications'
@@ -399,7 +399,7 @@ type EntryRow = Omit<Entry, 'amounts' | 'reactions' | 'comments'>
 
 async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Promise<GoalDetail> {
   const refresh = achievementStatements(db, goalId)
-  const [access, components, entries, amounts, reactions, comments] = (await db.batch([
+  const [access, components, entries, amounts, reactions, comments, noteReplies] = (await db.batch([
     ...refresh,
     db.prepare(MEMBER_GOAL_SQL).bind(uid, goalId),
     db
@@ -431,9 +431,11 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
         `${COMMENTS_SQL} WHERE e.goal_id = ? ORDER BY c.created_at`,
       )
       .bind(goalId),
+    db.prepare(`${NOTE_REPLIES_SQL} WHERE e.goal_id = ?`).bind(goalId),
   ])).slice(refresh.length)
   const goal = (access.results[0] as GoalRow | undefined) ?? notFound()
-  const commentsByEntry = threads(comments.results as CommentRow[])
+  const commentsByEntry = threads(comments.results as CommentRow[], Date.now(), noteReplies.results as NoteReplyRow[])
+  const noteStatusByEntry = noteStatuses(noteReplies.results as NoteReplyRow[])
   const amountsByEntry = new Map<string, EntryAmount[]>()
   for (const { entryId, ...line } of amounts.results as (EntryAmount & { entryId: string })[]) {
     const list = amountsByEntry.get(entryId) ?? []
@@ -452,6 +454,7 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
     entries: (entries.results as (EntryRow & { mentionsJson: string })[]).map(({ mentionsJson, ...entry }) => ({
       ...entry,
       ...(mentionsJson !== '[]' && { noteMentions: JSON.parse(mentionsJson) as CommentMention[] }),
+      ...(noteStatusByEntry.has(entry.id) && { commissionerStatus: noteStatusByEntry.get(entry.id) }),
       amounts: amountsByEntry.get(entry.id) ?? [],
       reactions: [...(reactionsByEntry.get(entry.id) ?? new Map()).entries()].map(([emoji, userIds]) => ({ emoji, userIds })),
       comments: commentsByEntry.get(entry.id) ?? [],
@@ -508,6 +511,7 @@ api.post('/goals/:goalId/entries', async (c) => {
     ...achievementStatements(c.env.DB, goal.id),
   ])
   inBackground(c, notifyContribution(c, goal, id, input.note, mentions))
+  await summonForNote(c, goal, id, input.note)
   return c.json({ id }, 201)
 })
 
@@ -530,6 +534,7 @@ api.put('/entries/:entryId', async (c) => {
   const already = new Set(before.results.map((r) => r.user_id))
   const added = taggedIn(mentions, userId(c)).filter((id) => !already.has(id))
   if (added.length && input.note) inBackground(c, notifyUsers(c.env, 'comments', added, mentionPayload(c, goal, goal.entry_id, input.note)))
+  await summonForNote(c, goal, goal.entry_id, input.note)
   return c.body(null, 204)
 })
 
@@ -571,6 +576,23 @@ api.get('/photos/:key', async (c) => {
   const photo = (await c.env.PHOTOS.get(key)) ?? notFound()
   return c.body(photo.body, 200, { 'content-type': PHOTO_TYPE, 'cache-control': 'private, max-age=31536000, immutable' })
 })
+
+/**
+ * Starts a Commissioner reply when a member tags it in the note of their own log. A note gets one reply:
+ * saving it again does not ask twice. The reply lands in the entry's thread as a comment.
+ */
+async function summonForNote(c: Context<AppEnv>, goal: GoalAccessRow, entryId: string, note: string | null) {
+  if (!note || !mentionsCommissioner(note)) return
+  try {
+    const group = await c.env.DB.prepare('SELECT session FROM commissioner_groups WHERE group_id = ?').bind(goal.group_id).first<{ session: string }>()
+    if (!group) return
+    const scope = { groupId: goal.group_id, goalId: goal.id, timezone: goal.timezone, actor: userId(c), session: group.session }
+    const id = await startMention(c.env.DB, { entryId }, scope)
+    if (id) c.executionCtx.waitUntil(answerMention(c.env, scope, id, { entryId, message: note }))
+  } catch {
+    // The log is saved either way. A Commissioner failure must not fail it.
+  }
+}
 
 /** The members a note tags, once each, without whoever wrote it. */
 const taggedIn = (mentions: CommentMention[], actorId: string) => [...new Set(mentions.map((m) => m.userId))].filter((id) => id !== actorId)
@@ -637,8 +659,11 @@ async function memberEntry(db: D1Database, entryId: string, uid: string): Promis
 
 api.get('/entries/:entryId/comments', async (c) => {
   const entry = await memberEntry(c.env.DB, c.req.param('entryId'), userId(c))
-  const { results } = await c.env.DB.prepare(`${COMMENTS_SQL} WHERE e.id=? ORDER BY c.created_at`).bind(entry.id).all<CommentRow>()
-  return c.json(threads(results).get(entry.id) ?? [])
+  const [comments, noteReplies] = await c.env.DB.batch([
+    c.env.DB.prepare(`${COMMENTS_SQL} WHERE e.id=? ORDER BY c.created_at`).bind(entry.id),
+    c.env.DB.prepare(`${NOTE_REPLIES_SQL} WHERE e.id=?`).bind(entry.id),
+  ])
+  return c.json(threads(comments.results as CommentRow[], Date.now(), noteReplies.results as NoteReplyRow[]).get(entry.id) ?? [])
 })
 
 api.post('/entries/:entryId/comments', async (c) => {
@@ -649,7 +674,7 @@ api.post('/entries/:entryId/comments', async (c) => {
   if (entry.session && mentionsCommissioner(body)) {
     const scope = { groupId: entry.group_id, goalId: entry.goal_id, timezone: entry.timezone, actor: userId(c), session: entry.session }
     try {
-      const id = await startMention(c.env.DB, comment.id, scope)
+      const id = await startMention(c.env.DB, { commentId: comment.id }, scope)
       if (id) {
         comment.commissionerStatus = 'pending'
         c.executionCtx.waitUntil(answerMention(c.env, scope, id, {

@@ -172,6 +172,40 @@ describe('tagging people in comments', () => {
       expect(db.prepare('SELECT * FROM entry_mentions').all()).toEqual([])
     })
 
+    it('gets one Commissioner comment in the thread when the note tags it', async () => {
+      db.exec("INSERT INTO commissioner_groups VALUES ('group','session')")
+      const { id } = await (await log('@commish how did I do, @Bob?')).json()
+
+      const entry = await saved(id)
+      expect(entry).not.toHaveProperty('commissionerStatus')
+      expect(entry.noteMentions.map((m: { userId: string }) => m.userId)).toEqual(['b'])
+      expect(entry.comments).toMatchObject([{ userId: null, replyTo: id }])
+      expect(await (await request('/entries/' + id + '/comments')).json()).toEqual(entry.comments)
+
+      // Saving the note again does not ask twice.
+      expect((await log('@commish how did I do, @Bob? Well?', '/entries/' + id, 'PUT')).status).toBe(204)
+      expect((await saved(id)).comments).toEqual(entry.comments)
+      expect(db.prepare('SELECT count(*) AS n FROM commissioner_replies').get()).toEqual({ n: 1 })
+
+      // An admin can delete it like any other comment, and deleting the log takes it along.
+      db.exec("UPDATE memberships SET role='admin' WHERE user_id='a'")
+      expect((await request('/comments/' + entry.comments[0].id, { method: 'DELETE' })).status).toBe(204)
+      expect((await saved(id)).comments).toEqual([])
+    })
+
+    it('reports a reply that is on its way or failed, and stays quiet when the Commissioner is off', async () => {
+      const off = await (await log('@commish hello')).json()
+      expect(db.prepare('SELECT count(*) AS n FROM commissioner_replies').get()).toEqual({ n: 0 })
+      expect(await saved(off.id)).not.toHaveProperty('commissionerStatus')
+
+      db.exec("INSERT INTO commissioner_groups VALUES ('group','session')")
+      db.exec(`INSERT INTO commissioner_replies (id,entry_id,group_id,goal_id,session,status,created_at)
+        VALUES ('waiting','${off.id}','group','goal','session','pending',${Date.now()})`)
+      expect((await saved(off.id)).commissionerStatus).toBe('pending')
+      db.exec("UPDATE commissioner_replies SET status='limited'")
+      expect((await saved(off.id)).commissionerStatus).toBe('limited')
+    })
+
     it('drops a tag when the member leaves or the log is deleted', async () => {
       const { id } = await (await log('@Dan @Bob')).json()
       db.exec("DELETE FROM memberships WHERE user_id='d'")

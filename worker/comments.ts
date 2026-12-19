@@ -40,14 +40,36 @@ export const COMMENTS_SQL = `SELECT c.id, c.entry_id AS entryId, c.user_id AS us
   FROM comments c JOIN entries e ON e.id=c.entry_id LEFT JOIN commissioner_replies r ON r.comment_id=c.id
   LEFT JOIN commissioner_effects f ON f.reply_id=r.id AND f.kind='reaction'`
 
-export function threads(rows: CommentRow[], now = Date.now()) {
+// Replies to a tag in a log's note. They have no comment above them, so they sit in the thread on their own.
+type ReplyStatus = NonNullable<Comment['commissionerStatus']> | 'answered'
+export type NoteReplyRow = { id: string; entryId: string; status: ReplyStatus; body: string | null; createdAt: number; reaction: string | null }
+export const NOTE_REPLIES_SQL = `SELECT r.id, r.entry_id AS entryId, r.status, r.body, r.created_at AS createdAt, f.emoji AS reaction
+  FROM commissioner_replies r JOIN entries e ON e.id=r.entry_id
+  LEFT JOIN commissioner_effects f ON f.reply_id=r.id AND f.kind='reaction'`
+
+const STALE_AFTER_MS = 30_000
+const liveStatus = (status: Exclude<ReplyStatus, 'answered'>, createdAt: number, now: number) =>
+  status === 'pending' && now - createdAt > STALE_AFTER_MS ? 'unavailable' : status
+
+/** Where the Commissioner stands on each note that tagged it and has no reply yet. */
+export function noteStatuses(rows: NoteReplyRow[], now = Date.now()) {
+  const byEntry = new Map<string, NonNullable<Comment['commissionerStatus']>>()
+  for (const { entryId, status, createdAt } of rows) if (status !== 'answered') byEntry.set(entryId, liveStatus(status, createdAt, now))
+  return byEntry
+}
+
+export function threads(rows: CommentRow[], now = Date.now(), noteReplies: NoteReplyRow[] = []) {
   const byEntry = new Map<string, Comment[]>()
+  for (const { entryId, id, status, body, createdAt, reaction } of noteReplies) {
+    if (status !== 'answered' || !body) continue
+    byEntry.set(entryId, [...(byEntry.get(entryId) ?? []), { id, replyTo: entryId, userId: null, body, createdAt, ...(reaction && { commissionerReaction: reaction }) }])
+  }
   for (const { entryId, id, userId, body, createdAt, mentionsJson, status, botId, answer, answeredAt, reaction } of rows) {
     const list = byEntry.get(entryId) ?? []
     const comment: Comment = { id, userId, body, createdAt }
     if (mentionsJson !== '[]') comment.mentions = JSON.parse(mentionsJson)
     if (status && status !== 'answered') {
-      comment.commissionerStatus = status === 'pending' && now - createdAt > 30_000 ? 'unavailable' : status
+      comment.commissionerStatus = liveStatus(status, createdAt, now)
     }
     list.push(comment)
     if (botId && answer) list.push({ id: botId, replyTo: id, userId: null, body: answer, createdAt: answeredAt, ...(reaction && { commissionerReaction: reaction }) })

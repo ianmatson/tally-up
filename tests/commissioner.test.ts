@@ -26,7 +26,7 @@ const usage = { input_tokens: 100, output_tokens: 30 }
 const final: Turn = { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(audition) }] }], usage }
 const ask: Turn = { status: 'completed', output: [{ type: 'function_call', call_id: 'c1', name: 'get_goal_progress', arguments: '{}' }], usage }
 const getThread = () => threads(sqlite.prepare(COMMENTS_SQL).all() as CommentRow[]).get('late')
-const run = async () => (await startMention(db, 'tag', scope))!
+const run = async () => (await startMention(db, { commentId: 'tag' }, scope))!
 const ctx = () => investigation(db, scope, now)
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
@@ -323,7 +323,7 @@ describe('Commissioner tools', () => {
   }
   async function send(name: string, args: object = {}, end: Model = async () => final) {
     const tag = pending()
-    const id = (await startMention(db, tag.commentId, scope))!
+    const id = (await startMention(db, { commentId: tag.commentId }, scope))!
     await answerMention({ DB: db } as Env, scope, id, tag, async (req, round) =>
       round ? end(req, round) : act(name, args))
     return id
@@ -598,7 +598,7 @@ describe('Commissioner tools', () => {
     expect(reader).not.toHaveBeenCalled()
     sqlite.exec("INSERT INTO photos VALUES ('changed','late',1); UPDATE comments SET user_id='u2' WHERE id='tag'")
     const owner = { ...scope, actor: 'u2' }
-    const id = (await startMention(db, 'tag', owner))!
+    const id = (await startMention(db, { commentId: 'tag' }, owner))!
     const get = vi.fn(async () => {
       sqlite.exec("UPDATE photos SET entry_id=NULL WHERE key='changed'")
       return { size: 2, arrayBuffer: async () => new Uint8Array([255, 216]).buffer }
@@ -608,5 +608,42 @@ describe('Commissioner tools', () => {
     expect(get).not.toHaveBeenCalled()
     expect(await readSharedPhoto(env, owner, id, { ...mention, photoKey: 'changed' })).toBeNull()
     expect(get).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Commissioner schema', () => {
+  it('keeps replies, effects, banners and dismissals when replies learn to answer a note', () => {
+    const old = new DatabaseSync(':memory:')
+    const files = readdirSync('migrations').sort()
+    const split = files.findIndex(file => file.startsWith('0022_'))
+    old.exec('PRAGMA foreign_keys=ON')
+    for (const file of files.slice(0, split)) old.exec(readFileSync('migrations/' + file, 'utf8'))
+    old.exec(`
+      INSERT INTO users (id,name,email,google_sub,created_at) VALUES ('u1','Sam','a','1',1);
+      INSERT INTO groups VALUES ('team','Friends','u1','UTC','invite',1);
+      INSERT INTO memberships (group_id,user_id,joined_at,role) VALUES ('team','u1',1,'admin');
+      INSERT INTO commissioner_groups VALUES ('team','s1');
+      INSERT INTO goals VALUES ('goal','team','Goal','2026-12-01','2026-12-31',NULL,1);
+      INSERT INTO entries (id,goal_id,user_id,date,occurred_at,created_at) VALUES ('entry','goal','u1','2026-12-02',1,1);
+      INSERT INTO comments VALUES ('tag','entry','u1','@commish',1),('tag2','entry','u1','@commish again',2);
+      INSERT INTO commissioner_replies (id,comment_id,group_id,goal_id,session,status,created_at,body,group_note,goal_note) VALUES
+        ('r1','tag','team','goal','s1','answered',5,'Denied.','lore','dare'),('r2','tag2','team','goal','s1','limited',6,NULL,NULL,NULL);
+      INSERT INTO commissioner_effects (reply_id,group_id,kind,user_id,label,color,emoji,description) VALUES ('r1','team','badge','u1','Sandbagger','red','🥱','Earned it');
+      INSERT INTO commissioner_banners VALUES ('team','r1','Rest day is cancelled');
+      INSERT INTO commissioner_banner_dismissals VALUES ('r1','u1');
+    `)
+    const tables = ['commissioner_replies', 'commissioner_effects', 'commissioner_banners', 'commissioner_banner_dismissals']
+    const dump = () => tables.map(table => old.prepare(`SELECT * FROM ${table} ORDER BY 1`).all().map(({ entry_id, ...row }) => row))
+    const before = dump()
+    for (const file of files.slice(split)) old.exec(readFileSync('migrations/' + file, 'utf8'))
+
+    expect(dump()).toEqual(before)
+    expect(old.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    // Still cascades from the tagged comment, and a reply cannot answer both a comment and a note.
+    old.exec("DELETE FROM comments WHERE id='tag'")
+    expect(old.prepare('SELECT id FROM commissioner_replies').all()).toEqual([{ id: 'r2' }])
+    expect(old.prepare('SELECT * FROM commissioner_effects').all()).toEqual([])
+    expect(() => old.exec("INSERT INTO commissioner_replies (id,comment_id,entry_id,group_id,goal_id,session,status,created_at) VALUES ('r3','tag2','entry','team','goal','s1','pending',1)")).toThrow()
+    old.close()
   })
 })

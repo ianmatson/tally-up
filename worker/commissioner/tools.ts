@@ -144,8 +144,9 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
       commissionerReaction: bot.results[0]?.emoji }
   }
   async function history(goal?: string, offset = 0, phrase = '') {
-    const res = await db.prepare(`SELECT r.body,r.created_at,r.goal_id,c.body AS tag,c.user_id FROM commissioner_replies r
-      JOIN comments c ON c.id=r.comment_id
+    // A reply answers a tagged comment, or the note of an entry.
+    const res = await db.prepare(`SELECT r.body,r.created_at,r.goal_id,coalesce(c.body,e.note,'') AS tag,coalesce(c.user_id,e.user_id) AS user_id FROM commissioner_replies r
+      LEFT JOIN comments c ON c.id=r.comment_id LEFT JOIN entries e ON e.id=r.entry_id
       WHERE r.group_id=? AND r.session=? AND r.body IS NOT NULL AND (? IS NULL OR r.goal_id=?)
         AND instr(lower(r.body),lower(?))>0 ORDER BY r.created_at DESC,r.id LIMIT 7 OFFSET ?`)
       .bind(groupId, session, goal ?? null, goal ?? null, phrase, offset)
