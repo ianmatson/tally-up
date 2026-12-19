@@ -81,7 +81,7 @@
     onkeydown={onKeydown}
     onblur={() => (focusId = null)}
   >
-    <HatchTrack {value} {expected} {expectedLabel} {markers} {focusId} label="Your {title.toLowerCase()} progress" size="sm" />
+    <HatchTrack {value} {expected} {expectedLabel} {markers} {focusId} label="{title} progress" size="sm" />
   </div>
 
   {#if focused}

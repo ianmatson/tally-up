@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry, GoalDetail, GroupDetail } from '$shared/api'
-import { dailyContributionTarget, loggedByMember, personalGoals, sharedPeriodLabel } from './personal-goals'
+import { dailyContributionTarget, groupGoals, loggedByMember, personalGoals, sharedPeriodLabel } from './personal-goals'
 
 const group: GroupDetail = {
   id: 'dg', name: 'Renamed DG', timezone: 'America/Chicago', isAdmin: true,
@@ -122,5 +122,28 @@ describe('personal goals', () => {
   it('counts down to the end of the period or the goal, whichever comes first', () => {
     const left = Object.fromEntries(personalGoals(group, goal, 'a', now).map((t) => [t.component.id, t.msLeft / 3_600_000]))
     expect(left).toEqual({ p: 12, s: 12, m: 3 * 24 + 12, q: 12 })
+  })
+})
+
+describe('group goals', () => {
+  it('asks the group for every member\'s share of the period and splits what is logged by member', () => {
+    const entries = [entry('p', 100, '2026-11-25'), entry('p', 250, '2026-11-25', 'b'), entry('p', 900, '2026-11-24', 'b')]
+    const [pushups, , running] = groupGoals(group, { ...goal, entries }, now)
+
+    expect(pushups).toMatchObject({ target: 475, logged: 350, remaining: 125, done: false })
+    expect([...pushups.byMember]).toEqual([['a', 100], ['b', 250]])
+    expect(running.target).toBe(56)
+  })
+  it('measures the whole goal against the activity target', () => {
+    const [pushups] = groupGoals(group, { ...goal, entries: [entry('p', 900, '2026-11-02', 'b'), entry('p', 100, '2026-11-25')] }, now, 'goal')
+
+    expect(pushups).toMatchObject({ target: 2800, logged: 1000, remaining: 1800 })
+  })
+  it('drops activities the group has finished from the period view, and hides outside the goal', () => {
+    const done = { ...goal, entries: [entry('p', 2800, '2026-11-02')] }
+
+    expect(groupGoals(group, done, now).map((g) => g.component.id)).toEqual(['s', 'm', 'q'])
+    expect(groupGoals(group, { ...goal, archived: true }, now)).toEqual([])
+    expect(groupGoals(group, goal, new Date('2026-12-05T18:00Z'))).toEqual([])
   })
 })

@@ -6,7 +6,7 @@
   import FeedList from '$lib/components/FeedList.svelte'
   import PinnedComment from '$lib/components/PinnedComment.svelte'
   import GoalProgressCard from '$lib/components/GoalProgressCard.svelte'
-  import ProgressCard from '$lib/components/ProgressCard.svelte'
+  import GroupTargetsCard from '$lib/components/GroupTargetsCard.svelte'
   import ChallengeRecap from '$lib/components/ChallengeRecap.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
   import UserAvatar from '$lib/components/UserAvatar.svelte'
@@ -132,7 +132,7 @@
         {/if}
         <GoalProgressCard {goal} {progress} {daysToStart} breakdown={!recap && !showProgress} />
         {#if showProgress}
-          <ProgressCard {group} {goal} {progress} userId={user.id} {now} crownsCloseIn={msUntil(addDays(progress.today, 1), group.timezone, now)} />
+          <GroupTargetsCard {group} {goal} {progress} userId={user.id} {now} crownsCloseIn={msUntil(addDays(progress.today, 1), group.timezone, now)} />
         {/if}
       </div>
 

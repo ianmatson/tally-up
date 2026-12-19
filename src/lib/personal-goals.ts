@@ -99,17 +99,50 @@ export function personalGoals(group: GroupDetail, goal: GoalDetail, userId: stri
 
   const balances = new Map<string, Map<string, number>>()
   return goal.components.flatMap((component) => {
-    const period = componentPeriodRange(component.period, today)
-    const start = period.start < goal.startDate ? goal.startDate : period.start
-    const end = [addDays(period.start, period.days), addDays(goal.endDate, 1)].sort()[0]
-    if (!balances.has(start)) balances.set(start, openingTotals(goal, start))
-    const outstanding = component.target - (balances.get(start)!.get(component.id) ?? 0)
-    const fraction = daysBetween(start, end) / (daysBetween(start, goal.endDate) + 1)
-    const target = personalTarget(outstanding, group.members.length, fraction)
+    const { start, end, outstanding } = periodWindow(goal, component, today, balances)
+    const target = personalTarget(outstanding.amount, group.members.length, outstanding.fraction)
     if (target === 0) return []
     const logged = loggedSince(component.id, start)
     const remaining = clean(Math.max(0, target - logged))
     const msLeft = msUntil(end, group.timezone, now)
     return [{ component, period: PERIOD_LABELS[component.period], target, logged, remaining, done: remaining === 0, msLeft }]
+  })
+}
+
+/** An activity's current period clipped to the goal, and how much of what was outstanding at its start falls inside it. */
+function periodWindow(goal: GoalDetail, component: Component, today: string, balances: Map<string, Map<string, number>>) {
+  const period = componentPeriodRange(component.period, today)
+  const start = period.start < goal.startDate ? goal.startDate : period.start
+  const end = [addDays(period.start, period.days), addDays(goal.endDate, 1)].sort()[0]
+  if (!balances.has(start)) balances.set(start, openingTotals(goal, start))
+  const amount = component.target - (balances.get(start)!.get(component.id) ?? 0)
+  const fraction = daysBetween(start, end) / (daysBetween(start, goal.endDate) + 1)
+  return { start, end, outstanding: { amount, fraction } }
+}
+
+export type GroupGoal = PersonalGoal & {
+  /** What each member has logged toward the target, by user id. */
+  byMember: Map<string, number>
+}
+
+/**
+ * What the whole group needs for each activity: in its current day, week or month to stay on course ('period'),
+ * or across the goal ('goal'). Activities whose target the group has already reached drop out of the period view.
+ */
+export function groupGoals(group: GroupDetail, goal: GoalDetail, now: Date, scope: PersonalScope = 'period'): GroupGoal[] {
+  const today = todayIn(group.timezone, now)
+  if (goal.archived || today < goal.startDate || today > goal.endDate) return []
+  const logged = loggedByMember(goal, today, scope)
+  const balances = new Map<string, Map<string, number>>()
+  return goal.components.flatMap((component) => {
+    const byMember = logged.get(component.id) ?? new Map<string, number>()
+    const total = clean([...byMember.values()].reduce((sum, amount) => sum + amount, 0))
+    const window = periodWindow(goal, component, today, balances)
+    const target = scope === 'goal' ? component.target : roundUp(clean(Math.max(0, window.outstanding.amount) * window.outstanding.fraction))
+    if (target === 0) return []
+    const remaining = clean(Math.max(0, target - total))
+    const end = scope === 'goal' ? addDays(goal.endDate, 1) : window.end
+    const period = scope === 'goal' ? 'this goal' : PERIOD_LABELS[component.period]
+    return [{ component, period, target, logged: total, byMember, remaining, done: remaining === 0, msLeft: msUntil(end, group.timezone, now) }]
   })
 }

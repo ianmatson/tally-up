@@ -2,17 +2,20 @@
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down'
   import type { GoalDetail, GroupDetail } from '$shared/api'
   import { formatAmount } from '$shared/units'
-  import HatchTrack from '$lib/components/HatchTrack.svelte'
+  import ScrubTrack, { type TrackStanding } from '$lib/components/ScrubTrack.svelte'
   import PillTabs from '$lib/components/PillTabs.svelte'
-  import { dayWord, formatCountdown, formatNumber, formatNumberDown, roundDays, whose } from '$lib/format'
+  import { dayWord, formatCountdown, formatNumber, formatNumberDown, memberLabel, roundDays, whose } from '$lib/format'
   import { expand } from '$lib/motion'
-  import { goalShares, periodsSpanGoal, personalGoals, sharedPeriodLabel, type PersonalScope } from '$lib/personal-goals'
-  import type { GoalProgress } from '$lib/progress'
+  import { memberColors, OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
+  import { goalShares, loggedByMember, periodsSpanGoal, personalGoals, sharedPeriodLabel, type PersonalScope } from '$lib/personal-goals'
+  import { creditEntries, type GoalProgress, memberScores } from '$lib/progress'
   import { prioritize, score } from '$lib/scorecard'
   import { cn } from '$lib/utils'
 
-  let { group, goal, userId, who = null, progress, now, month }: {
+  let { group, goal, userId, viewerId = userId, who = null, progress, now, month }: {
     group: GroupDetail; goal: GoalDetail; userId: string
+    /** Who is looking, which decides the member labelled "You". */
+    viewerId?: string
     /** The member's name when the card shows someone other than the viewer. */
     who?: string | null
     progress: GoalProgress; now: Date; month: boolean
@@ -48,6 +51,27 @@
       : overall ? `of ${their} share of the ${month ? 'month' : 'goal'}`
       : period ? `of ${their} targets for ${period}` : `of ${their} current targets`,
   )
+  // Everyone else is a tick on each bar, in their chart color, so the bar also shows where this member stands.
+  const membersById = $derived(new Map(group.members.map((m) => [m.id, m])))
+  const colors = $derived(memberColors(group.members, memberScores(group.members, goal.components, creditEntries(goal))))
+  const others = $derived(
+    [...colors]
+      .filter(([id, color]) => id !== userId && color !== OTHER_COLOR)
+      .map(([id, color]) => ({ id, color, name: memberLabel(membersById, id, viewerId) })),
+  )
+  const logged = $derived(loggedByMember(goal, progress.today, overall ? 'goal' : 'period'))
+  const standingsFor = (row: (typeof rows)[number]): TrackStanding[] =>
+    group.members.map(({ id }) => {
+      const amount = id === userId ? row.logged : (logged.get(row.component.id)?.get(id) ?? 0)
+      return {
+        id,
+        name: memberLabel(membersById, id, viewerId),
+        value: amount / row.target,
+        display: formatAmount(amount, row.component.unit),
+        color: id === userId ? null : colors.get(id)!,
+      }
+    })
+
   const status = $derived.by(() => {
     if (finished) return todo ? null : { label: 'Share complete', good: true }
     if (!overall) return todo ? { label: `${todo} to go`, good: false } : { label: 'All done', good: true }
@@ -70,12 +94,12 @@
         <span class="text-muted-foreground">/ {formatAmount(row.target, c.unit)}</span>
       </span>
     </div>
-    <HatchTrack
+    <ScrubTrack
       value={row.logged / row.target}
       expected={overall && !finished ? progress.elapsedFraction : null}
       expectedLabel="Where an even pace puts {who ?? 'you'} today"
-      label="{c.name} progress"
-      size="sm"
+      title={c.name}
+      standings={standingsFor(row)}
     />
     <p class="flex justify-between gap-3 text-xs text-muted-foreground">
       <span class="tabular min-w-0 truncate">{row.done ? 'Done' : `${formatAmount(row.remaining, c.unit)} to go`}</span>
@@ -109,6 +133,18 @@
       </span>
     {/if}
   </div>
+
+  {#if others.length}
+    <ul class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Bar legend">
+      <li class="flex items-center gap-1.5"><span class="h-2 w-3 rounded-full bg-foreground" aria-hidden="true"></span>{who ?? 'You'}</li>
+      {#each others as other (other.id)}
+        <li class="flex items-center gap-1.5">
+          <span class="h-3 w-[3px] rounded-full" style="background: {other.color}" aria-hidden="true"></span>{other.name}
+        </li>
+      {/each}
+      {#if group.members.length > PALETTE_SIZE}<li>Top {PALETTE_SIZE} shown</li>{/if}
+    </ul>
+  {/if}
 
   <ul class="mt-3 divide-y border-t">
     {#each head as row (row.component.id)}{@render activity(row)}{/each}

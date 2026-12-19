@@ -82,7 +82,7 @@
   {:else}
     <div class="grid items-start gap-3 lg:grid-cols-2 lg:gap-4">
       <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:gap-4">
-        <ShareCard {group} {goal} userId={subjectId} {who} {progress} {now} {month} />
+        <ShareCard {group} {goal} userId={subjectId} viewerId={user.id} {who} {progress} {now} {month} />
         {#if group.members.length > 1}
           <GroupBreakdown {scores} {progress} {group} userId={subjectId} viewerId={user.id} />
         {/if}
