@@ -5,12 +5,12 @@
   import type { GoalDetail, GroupDetail } from '$shared/api'
   import { formatAmount } from '$shared/units'
   import PillSelect from '$lib/components/PillSelect.svelte'
-  import ScrubTrack, { type TrackStanding } from '$lib/components/ScrubTrack.svelte'
+  import StackTrack, { type TrackSegment } from '$lib/components/StackTrack.svelte'
   import { crownStatus, currentStandings, type Standing } from '$lib/crowns'
-  import { dayWord, formatCountdown, formatNumber, formatNumberDown, formatPercent, formatShare, memberLabel, roundDays } from '$lib/format'
-  import { memberColors, OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
+  import { dayWord, formatCountdown, formatNumber, formatNumberDown, formatShare, memberLabel, roundDays } from '$lib/format'
+  import { memberColors, OTHER_COLOR } from '$lib/member-colors'
   import { expand } from '$lib/motion'
-  import { dailyContributionTarget, loggedByMember, type PersonalGoal, type PersonalScope, personalGoals, sharedPeriodLabel } from '$lib/personal-goals'
+  import { dailyContributionTarget, type GroupGoal, groupGoals, type PersonalScope, sharedPeriodLabel } from '$lib/personal-goals'
   import { componentShares, creditEntries, type GoalProgress, memberScores } from '$lib/progress'
   import { prioritize } from '$lib/scorecard'
   import { cn } from '$lib/utils'
@@ -50,7 +50,7 @@
 
   const membersById = $derived(new Map(group.members.map((m) => [m.id, m])))
   const nameOf = (id: string) => memberLabel(membersById, id, userId)
-  const targets = $derived(prioritize(personalGoals(group, goal, userId, now, scope), scope === 'goal'))
+  const targets = $derived(prioritize(groupGoals(group, goal, now, scope), scope === 'goal'))
   const head = $derived(targets.slice(0, SHOWN))
   const tail = $derived(targets.slice(SHOWN))
   const sharedPeriod = $derived(sharedPeriodLabel(goal.components))
@@ -64,29 +64,25 @@
   const scores = $derived(memberScores(group.members, goal.components, creditEntries(goal)))
 
   const colors = $derived(memberColors(group.members, scores))
-  // The legend lists everyone else who gets a tick on the bars; your own position is the bar's fill.
-  const others = $derived(
-    [...colors].filter(([id, color]) => id !== userId && color !== OTHER_COLOR).map(([id, color]) => ({ id, color, name: nameOf(id) })),
-  )
-  const logged = $derived(loggedByMember(goal, progress.today, scope))
+  // Members with a chart color get their own section of each bar. In a big group the rest share one gray section.
+  const colored = $derived([...colors].filter(([, color]) => color !== OTHER_COLOR).map(([id, color]) => ({ id, color, name: nameOf(id) })))
+  const uncolored = $derived([...colors].filter(([, color]) => color === OTHER_COLOR).map(([id]) => id))
   const todayContribution = (id: string) => standings.overall.find((place) => place.userIds.includes(id))?.contribution ?? 0
   const totalContribution = (id: string) => scores.find((s) => s.member.id === id)?.contribution ?? 0
 
   const contribution = $derived.by(() => {
-    const members = group.members.length
-    if (scope === 'goal') return { label: 'Contribution', of: totalContribution, target: 1 / members, format: formatShare }
-    const target = dailyContributionTarget(goal, progress.today, members)
-    return { label: 'Contribution today', of: todayContribution, target, format: formatDailyShare }
+    if (scope === 'goal') return { label: 'Whole goal', of: totalContribution, target: 1, format: formatShare }
+    const target = dailyContributionTarget(goal, progress.today, group.members.length) * group.members.length
+    return { label: 'Goal progress today', of: todayContribution, target, format: formatDailyShare }
   })
 
-  const standingsFor = (valueOf: (id: string) => number, target: number, format: (n: number) => string): TrackStanding[] =>
-    group.members.map(({ id }) => ({
-      id,
-      name: nameOf(id),
-      value: valueOf(id) / target,
-      display: format(valueOf(id)),
-      color: id === userId ? null : colors.get(id)!,
-    }))
+  function segmentsFor(valueOf: (id: string) => number, target: number, format: (n: number) => string): TrackSegment[] {
+    const segments = colored.map(({ id, color, name }) => ({ id, name, color, value: valueOf(id) / target, display: format(valueOf(id)) }))
+    if (!uncolored.length) return segments
+    const rest = uncolored.reduce((sum, id) => sum + valueOf(id), 0)
+    return [...segments, { id: 'others', name: `${uncolored.length} others`, color: OTHER_COLOR, value: rest / target, display: format(rest) }]
+  }
+  const sumOf = (valueOf: (id: string) => number) => group.members.reduce((sum, m) => sum + valueOf(m.id), 0)
 
   const crownFormat = (componentId: string) => (contribution: number) => {
     const component = goal.components.find((c) => c.id === componentId)!
@@ -101,7 +97,7 @@
   }
 </script>
 
-{#snippet row(title: string, note: string | null, mine: string, target: string, fraction: number, standings: TrackStanding[], footer: Snippet)}
+{#snippet row(title: string, note: string | null, total: string, target: string, fraction: number, segments: TrackSegment[], footer: Snippet)}
   <li class="flex flex-col gap-2 py-3">
     <div class="flex items-baseline justify-between gap-3">
       <span class="min-w-0 text-sm font-medium">
@@ -114,17 +110,15 @@
           class={cn(
             'text-base font-semibold',
             fraction >= 1 && 'rounded-md bg-highlight px-1 text-highlight-foreground dark:bg-transparent dark:px-0 dark:text-highlight',
-          )}>{mine}</span
+          )}>{total}</span
         >
         <span class="text-muted-foreground">/ {target}</span>
       </span>
     </div>
-    <ScrubTrack
-      value={fraction}
+    <StackTrack
+      {segments}
       expected={scope === 'goal' && progress.phase === 'active' ? progress.elapsedFraction : null}
-      expectedLabel="Where you should be today"
       title={note ? `${title} ${note}` : title}
-      {standings}
     />
     {@render footer()}
   </li>
@@ -150,19 +144,17 @@
   </p>
 {/snippet}
 
-{#snippet activity(target: PersonalGoal)}
+{#snippet activity(target: GroupGoal)}
   {@const component = target.component}
   {@const groupItem = groupProgress.get(component.id)!}
   {@const format = (n: number) => formatAmount(n, component.unit)}
   {#snippet activityFooter()}
-    {#if scope === 'period' && groupItem.fraction >= 1}
-      <p class="text-xs text-muted-foreground">Group target reached</p>
-    {:else if scope === 'period'}
+    {#if scope === 'period'}
       {@render crownLine(standings.byComponent.get(component.id) ?? [], crownFormat(component.id), target.period, target.msLeft)}
     {:else}
       {@render groupLine(
-        `Group ${formatNumberDown(groupItem.total)} / ${format(component.target)}`,
-        groupItem.total >= component.target ? 'Target reached' : `${format(Math.abs(groupItem.aheadBy))} ${groupItem.aheadBy >= 0 ? 'ahead of' : 'behind'} pace`,
+        target.done ? 'Target reached' : `${format(target.remaining)} to go`,
+        target.done ? '' : `${format(Math.abs(groupItem.aheadBy))} ${groupItem.aheadBy >= 0 ? 'ahead of' : 'behind'} pace`,
       )}
     {/if}
   {/snippet}
@@ -172,49 +164,52 @@
     formatNumberDown(target.logged),
     format(target.target),
     target.logged / target.target,
-    standingsFor((id) => logged.get(component.id)?.get(id) ?? 0, target.target, format),
+    segmentsFor((id) => target.byMember.get(id) ?? 0, target.target, format),
     activityFooter,
   )}
 {/snippet}
 
-<section class="rise-in rounded-card bg-card p-4 [animation-delay:60ms] sm:p-5" aria-labelledby="your-progress-heading">
+<section class="rise-in rounded-card bg-card p-4 [animation-delay:60ms] sm:p-5" aria-labelledby="group-targets-heading">
   <div class="flex items-center justify-between gap-3">
-    <h2 id="your-progress-heading" class="font-semibold tracking-tight">Your progress</h2>
+    <h2 id="group-targets-heading" class="font-semibold tracking-tight">Group targets</h2>
     <PillSelect bind:value={scope} options={scopeOptions} label="Progress period" size="sm" />
   </div>
 
   <p class="mt-1 text-xs text-muted-foreground">
-    {scope === 'period' ? 'Targets reset at the start of each period.' : 'Your equal share of the full goal.'}
+    {scope === 'period' ? 'What the group needs each period to stay on course, and who has done it.' : 'The full goal, and who has done it.'}
   </p>
-  {#if others.length}
+  {#if group.members.length > 1}
     <ul class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Bar legend">
-      <li class="flex items-center gap-1.5"><span class="h-2 w-3 rounded-full bg-foreground" aria-hidden="true"></span>You</li>
-      {#each others as other (other.id)}
+      {#each colored as member (member.id)}
         <li class="flex items-center gap-1.5">
-          <span class="h-3 w-[3px] rounded-full" style="background: {other.color}" aria-hidden="true"></span>{other.name}
+          <span class="size-2.5 rounded-[3px]" style="background: {member.color}" aria-hidden="true"></span>{member.name}
         </li>
       {/each}
-      {#if group.members.length > PALETTE_SIZE}<li>Top {PALETTE_SIZE} shown</li>{/if}
+      {#if uncolored.length}
+        <li class="flex items-center gap-1.5">
+          <span class="size-2.5 rounded-[3px]" style="background: {OTHER_COLOR}" aria-hidden="true"></span>{uncolored.length} others
+        </li>
+      {/if}
     </ul>
   {/if}
 
   <ul class="mt-1 divide-y">
     {#if contribution.target > 0}
-      {@const mine = contribution.of(userId)}
+      {@const total = sumOf(contribution.of)}
       {#snippet contributionFooter()}
         {#if scope === 'period'}
           {@render crownLine(standings.overall, formatDailyShare, 'today', crownsCloseIn)}
         {:else}
-          {@render groupLine(`Group ${formatPercent(Math.min(1, progress.overallFraction))}`, progress.complete ? 'Goal complete' : paceText(progress.daysAhead))}
+          {@render groupLine(progress.complete ? 'Goal complete' : paceText(progress.daysAhead), '')}
         {/if}
       {/snippet}
       {@render row(
         contribution.label,
         null,
-        contribution.format(mine),
+        contribution.format(total),
         contribution.format(contribution.target),
-        mine / contribution.target,
-        standingsFor(contribution.of, contribution.target, contribution.format),
+        total / contribution.target,
+        segmentsFor(contribution.of, contribution.target, contribution.format),
         contributionFooter,
       )}
     {/if}
