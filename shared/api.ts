@@ -31,6 +31,23 @@ export type GoalSummary = {
   archived: boolean
 }
 
+/** How a goal went, for the history list. Worked out on the server so the list does not load every goal's entries. */
+export type GoalOutcome = {
+  goalId: string
+  phase: 'upcoming' | 'active' | 'finished'
+  /** Share of the goal the group reached, capped at 1. */
+  fraction: number
+  /** The day the last activity reached its target, when the group completed the goal. */
+  completedOn: string | null
+  /** Members who logged at least once. */
+  contributors: number
+  /** Share of the goal's days that have happened, which is how far across `trend` reaches. */
+  elapsed: number
+  /** Group progress over those days, sampled evenly. */
+  trend: number[]
+  you: { share: number; rank: number; of: number } | null
+}
+
 export type CommissionerBadge = {
   id: string
   userId: string | null // null is the Commissioner

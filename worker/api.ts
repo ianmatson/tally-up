@@ -1,4 +1,5 @@
 import { achievementStatements, GROUP_TITLES_SQL } from './achievements'
+import { groupOutcomes } from './history'
 import { handOverSql, OWNER_TO_ACTOR_SQL, removeMemberSql, SET_ROLE_SQL } from './membership'
 import { type EarnedTitle } from '../shared/achievements'
 import type { Context } from 'hono'
@@ -60,6 +61,9 @@ const MEMBER_GROUP_SQL = `SELECT g.id, g.name, g.owner_id, m.role, g.timezone, g
   EXISTS (SELECT 1 FROM achievement_groups WHERE group_id = g.id) AS achievements_enabled FROM groups g
   JOIN memberships m ON m.group_id = g.id AND m.user_id = ?
   WHERE g.id = ?`
+
+const MEMBERS_SQL = `SELECT u.id, u.name, u.avatar_url AS avatarUrl, m.joined_at AS joinedAt, m.role = 'admin' AS isAdmin FROM users u JOIN memberships m ON m.user_id = u.id
+  WHERE m.group_id = ? ORDER BY m.joined_at`
 
 const MEMBER_GOAL_SQL = `SELECT go.*, m.role, g.timezone FROM goals go
   JOIN groups g ON g.id = go.group_id
@@ -206,12 +210,7 @@ api.get('/groups/:groupId', async (c) => {
   const db = c.env.DB
   const [access, members, goals, titles, effects, banners] = await db.batch([
     db.prepare(MEMBER_GROUP_SQL).bind(userId(c), groupId),
-    db
-      .prepare(
-        `SELECT u.id, u.name, u.avatar_url AS avatarUrl, m.joined_at AS joinedAt, m.role = 'admin' AS isAdmin FROM users u JOIN memberships m ON m.user_id = u.id
-         WHERE m.group_id = ? ORDER BY m.joined_at`,
-      )
-      .bind(groupId),
+    db.prepare(MEMBERS_SQL).bind(groupId),
     db.prepare('SELECT * FROM goals WHERE group_id = ? ORDER BY created_at DESC').bind(groupId),
     db.prepare(GROUP_TITLES_SQL).bind(groupId),
     db.prepare(GROUP_EFFECTS_SQL).bind(groupId, Date.now()),
@@ -241,6 +240,17 @@ api.get('/groups/:groupId', async (c) => {
     goals: (goals.results as GoalRow[]).map(toGoalSummary),
   }
   return c.json(detail)
+})
+
+api.get('/groups/:groupId/outcomes', async (c) => {
+  const db = c.env.DB
+  const group = await memberGroup(db, c.req.param('groupId'), userId(c))
+  const [members, goals] = await db.batch([
+    db.prepare(MEMBERS_SQL).bind(group.id),
+    db.prepare('SELECT * FROM goals WHERE group_id = ? ORDER BY created_at DESC').bind(group.id),
+  ])
+  const roster = (members.results as (Omit<Member, 'isAdmin'> & { isAdmin: number })[]).map((m) => ({ ...m, isAdmin: m.isAdmin === 1 }))
+  return c.json(await groupOutcomes(db, group, (goals.results as GoalRow[]).map(toGoalSummary), roster, userId(c)))
 })
 
 api.patch('/groups/:groupId', async (c) => {

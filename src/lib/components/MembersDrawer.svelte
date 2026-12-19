@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { GoalDetail, GroupDetail, User } from '$shared/api'
+  import CheckIcon from '@lucide/svelte/icons/check'
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
   import { toast } from 'svelte-sonner'
@@ -14,7 +15,8 @@
   import { expand } from '$lib/motion'
   import { cn } from '$lib/utils'
   import { titleName } from '$shared/achievements'
-  import { formatMembers } from '$lib/format'
+  import { formatDayLabel, formatMembers } from '$lib/format'
+  import { lastLogDates } from '$lib/standings'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
   import DrawerCloseButton from './DrawerCloseButton.svelte'
@@ -40,6 +42,15 @@
 
   const crowns = $derived(goal ? crownTallies(goal, today) : new Map())
   const hasHonors = $derived(!!goal || !!group.achievementsEnabled)
+  // Only while the goal is running: on a past goal "last logged" is history, not a nudge.
+  const running = $derived(!!goal && !goal.archived && today >= goal.startDate && today <= goal.endDate)
+  const lastLogs = $derived(goal && running ? lastLogDates(goal, today) : new Map<string, string>())
+  function logStatus(memberId: string): string | null {
+    if (!running) return null
+    const last = lastLogs.get(memberId)
+    if (!last) return 'No logs yet'
+    return last === today ? 'Logged today' : `Last logged ${formatDayLabel(last, today).replace('Yesterday', 'yesterday')}`
+  }
   const joined = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 </script>
 
@@ -64,14 +75,21 @@
               disabled={!canExpand}
               onclick={() => (expanded = isOpen ? null : member.id)}
             >
-              <UserAvatar name={member.name} avatarUrl={member.avatarUrl} size="lg" tone={member.id === user.id ? 'highlight' : 'muted'} />
+              <span class="relative shrink-0">
+                <UserAvatar name={member.name} avatarUrl={member.avatarUrl} size="lg" tone={member.id === user.id ? 'highlight' : 'muted'} />
+                {#if lastLogs.get(member.id) === today}
+                  <span class="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full bg-foreground text-background ring-2 ring-popover" aria-hidden="true">
+                    <CheckIcon class="size-2.5" strokeWidth={4} />
+                  </span>
+                {/if}
+              </span>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
                   <span class="truncate font-medium">{member.name}{member.id === user.id ? ' (you)' : ''}</span>
                   {#if badge}<CommissionerBadgeChip {badge} static class="max-w-[40%] shrink" />{/if}
                 </div>
                 <div class="truncate text-xs text-muted-foreground">
-                  {[group.achievementsEnabled && titleName(member.selectedTitle), `Joined ${joined.format(member.joinedAt)}`].filter(Boolean).join(' · ')}
+                  {[group.achievementsEnabled && titleName(member.selectedTitle), logStatus(member.id) ?? `Joined ${joined.format(member.joinedAt)}`].filter(Boolean).join(' · ')}
                 </div>
               </div>
               {#if canExpand}

@@ -3,6 +3,7 @@
   import { todayIn } from '$shared/dates'
   import ActivityItem from '$lib/components/ActivityItem.svelte'
   import { formatDayLabel } from '$lib/format'
+  import { entryImpacts } from '$lib/impact'
   import { pageScroller } from '$lib/page-scroll'
 
   const PAGE_SIZE = 20
@@ -21,6 +22,7 @@
   let sentinel = $state<HTMLElement>()
 
   const componentsById = $derived(new Map(goal.components.map((c) => [c.id, c])))
+  const impact = $derived(entryImpacts(goal))
   const membersById = $derived(new Map(group.members.map((m) => [m.id, m])))
   const sorted = $derived(entries.toSorted((a, b) => b.date.localeCompare(a.date) || b.occurredAt - a.occurredAt))
   const today = $derived(todayIn(group.timezone, now))
@@ -60,6 +62,8 @@
             userId={user.id}
             {membersById}
             {now}
+            impact={impact.impacts.get(entry.id)}
+            largestImpact={impact.largest}
             showComments
             compact
             timeZone={group.timezone}

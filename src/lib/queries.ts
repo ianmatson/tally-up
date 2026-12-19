@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient, queryOptions } from '@tanstack/svelte-query'
 import { toast } from 'svelte-sonner'
-import type { GoalDetail, GroupDetail, GroupSummary, InvitePreview, NotificationConfig, User } from '$shared/api'
+import type { GoalDetail, GoalOutcome, GroupDetail, GroupSummary, InvitePreview, NotificationConfig, User } from '$shared/api'
 import { api, ApiError } from './api'
 
 const MAX_RETRIES = 2
@@ -36,6 +36,10 @@ export const groupsQuery = () => queryOptions({ queryKey: ['groups'], queryFn: (
 
 export const groupQuery = (groupId: string) =>
   queryOptions({ queryKey: ['group', groupId], queryFn: () => api<GroupDetail>(`/groups/${groupId}`) })
+
+// Under the group's key, so anything that refreshes the group refreshes its history too.
+export const outcomesQuery = (groupId: string) =>
+  queryOptions({ queryKey: ['group', groupId, 'outcomes'], queryFn: () => api<GoalOutcome[]>(`/groups/${groupId}/outcomes`) })
 
 export const allGoalsKey = ['goal'] as const
 

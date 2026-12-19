@@ -3,7 +3,8 @@
   import MessageCircleIcon from '@lucide/svelte/icons/message-circle'
   import type { Component, Entry, GroupDetail, Member } from '$shared/api'
   import { COMMISSIONER_NAME, badgeFor, commissionerNote, isCommissioner } from '$lib/commissioner'
-  import { activityLines, formatDateTime, formatTime, formatWhen, memberLabel } from '$lib/format'
+  import { activityLines, formatDateTime, formatFineShare, formatTime, formatWhen, memberLabel } from '$lib/format'
+  import type { EntryImpact } from '$lib/impact'
   import { cn } from '$lib/utils'
   import CommentText from './CommentText.svelte'
   import CommissionerBadgeChip from './CommissionerBadgeChip.svelte'
@@ -12,8 +13,10 @@
   import UserAvatar from './UserAvatar.svelte'
 
   const INLINE_COMMENTS = 2
+  /** Keeps the smallest log's bar visible. */
+  const MIN_IMPACT_WIDTH = 0.08
 
-  let { entry, group, componentsById, goalId, userId, membersById, now, showComments = false, compact = false, timeZone, onOpen }: {
+  let { entry, group, componentsById, goalId, userId, membersById, now, impact, largestImpact = 0, showComments = false, compact = false, timeZone, onOpen }: {
     entry: Entry
     group: GroupDetail
     componentsById: Map<string, Component>
@@ -21,6 +24,9 @@
     userId: string
     membersById: Map<string, Member>
     now: Date
+    /** What the entry earned toward the goal, drawn against the goal's biggest entry. */
+    impact?: EntryImpact
+    largestImpact?: number
     showComments?: boolean
     compact?: boolean
     timeZone?: string
@@ -34,6 +40,13 @@
   const shownComments = $derived(entry.comments.slice(-INLINE_COMMENTS))
 
   const lines = $derived(activityLines(entry.amounts, componentsById))
+  const bestLabel = $derived.by(() => {
+    if (impact?.biggest) return 'Biggest log yet'
+    const bests = impact?.bests ?? []
+    if (bests.length > 1) return `${bests.length} personal bests`
+    const name = componentsById.get(bests[0])?.name
+    return name ? `Best ${name.toLowerCase()} yet` : null
+  })
 </script>
 
 <article class="flex gap-3">
@@ -56,6 +69,26 @@
           {timeZone ? formatTime(entry.occurredAt, timeZone) : formatWhen(entry.occurredAt, now)}
         </time>
       </span>
+      {#if impact}
+        <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          {#if impact.contribution > 0}
+            <span class="flex items-center gap-1.5" title="Share of the goal this log earned">
+              <span class="relative h-1 w-8 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+                <span
+                  class="absolute inset-y-0 left-0 rounded-full bg-foreground/55"
+                  style="width: {Math.max(MIN_IMPACT_WIDTH, largestImpact > 0 ? impact.contribution / largestImpact : 0) * 100}%"
+                ></span>
+              </span>
+              <span class="tabular">+{formatFineShare(impact.contribution)}<span class="sr-only"> of the goal</span></span>
+            </span>
+          {:else}
+            <span title="The group had already reached the target">Past the group target</span>
+          {/if}
+          {#if bestLabel}
+            <span class="rounded-full bg-highlight px-1.5 py-px font-medium text-highlight-foreground">{bestLabel}</span>
+          {/if}
+        </span>
+      {/if}
       {#if entry.note}
         <span class="mt-1.5 block w-fit max-w-full rounded-[14px] rounded-tl-[4px] bg-secondary px-3 py-1.5 text-sm break-words">{entry.note}</span>
       {/if}
