@@ -27,7 +27,7 @@ import { firstName } from '../shared/format'
 import { type ActivityLine, describeActivity } from '../shared/units'
 import { GROUP_EFFECTS_SQL, groupEffects } from './commissioner/effects'
 import { answerMention, configure, startMention } from './commissioner'
-import { COMMENTS_SQL, NOTE_REPLIES_SQL, createComment, noteStatuses, threads, type CommentRow, type NoteReplyRow } from './comments'
+import { COMMENTS_SQL, NOTE_RUNS_SQL, createComment, noteStatuses, threads, type CommentRow, type NoteRunRow } from './comments'
 import { mentionsCommissioner, normalizeReaction } from '../shared/social'
 import { type AppEnv, currentUser } from './auth'
 import { notifyUsers, type PushPayload } from './notifications'
@@ -399,7 +399,7 @@ type EntryRow = Omit<Entry, 'amounts' | 'reactions' | 'comments'>
 
 async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Promise<GoalDetail> {
   const refresh = achievementStatements(db, goalId)
-  const [access, components, entries, amounts, reactions, comments, noteReplies] = (await db.batch([
+  const [access, components, entries, amounts, reactions, comments, noteRuns] = (await db.batch([
     ...refresh,
     db.prepare(MEMBER_GOAL_SQL).bind(uid, goalId),
     db
@@ -431,11 +431,11 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
         `${COMMENTS_SQL} WHERE e.goal_id = ? ORDER BY c.created_at`,
       )
       .bind(goalId),
-    db.prepare(`${NOTE_REPLIES_SQL} WHERE e.goal_id = ?`).bind(goalId),
+    db.prepare(`${NOTE_RUNS_SQL} WHERE e.goal_id = ?`).bind(goalId),
   ])).slice(refresh.length)
   const goal = (access.results[0] as GoalRow | undefined) ?? notFound()
-  const commentsByEntry = threads(comments.results as CommentRow[], Date.now(), noteReplies.results as NoteReplyRow[])
-  const noteStatusByEntry = noteStatuses(noteReplies.results as NoteReplyRow[])
+  const commentsByEntry = threads(comments.results as CommentRow[])
+  const noteStatusByEntry = noteStatuses(noteRuns.results as NoteRunRow[])
   const amountsByEntry = new Map<string, EntryAmount[]>()
   for (const { entryId, ...line } of amounts.results as (EntryAmount & { entryId: string })[]) {
     const list = amountsByEntry.get(entryId) ?? []
@@ -579,7 +579,7 @@ api.get('/photos/:key', async (c) => {
 
 /**
  * Starts a Commissioner reply when a member tags it in the note of their own log. A note gets one reply:
- * saving it again does not ask twice. The reply lands in the entry's thread as a comment.
+ * saving it again does not ask twice. The reply is a comment on the entry.
  */
 async function summonForNote(c: Context<AppEnv>, goal: GoalAccessRow, entryId: string, note: string | null) {
   if (!note || !mentionsCommissioner(note)) return
@@ -659,11 +659,8 @@ async function memberEntry(db: D1Database, entryId: string, uid: string): Promis
 
 api.get('/entries/:entryId/comments', async (c) => {
   const entry = await memberEntry(c.env.DB, c.req.param('entryId'), userId(c))
-  const [comments, noteReplies] = await c.env.DB.batch([
-    c.env.DB.prepare(`${COMMENTS_SQL} WHERE e.id=? ORDER BY c.created_at`).bind(entry.id),
-    c.env.DB.prepare(`${NOTE_REPLIES_SQL} WHERE e.id=?`).bind(entry.id),
-  ])
-  return c.json(threads(comments.results as CommentRow[], Date.now(), noteReplies.results as NoteReplyRow[]).get(entry.id) ?? [])
+  const { results } = await c.env.DB.prepare(`${COMMENTS_SQL} WHERE e.id=? ORDER BY c.created_at`).bind(entry.id).all<CommentRow>()
+  return c.json(threads(results).get(entry.id) ?? [])
 })
 
 api.post('/entries/:entryId/comments', async (c) => {
@@ -733,14 +730,9 @@ api.delete('/comments/:commentId', async (c) => {
      WHERE cm.id = ?`,
   )
     .bind(userId(c), c.req.param('commentId'))
-    .first<{ id: string; user_id: string; role: Role }>()
-  if (!row) {
-    const result = await c.env.DB.prepare(`DELETE FROM commissioner_replies WHERE id=? AND EXISTS (
-      SELECT 1 FROM memberships WHERE group_id=commissioner_replies.group_id AND user_id=? AND role='admin')`)
-      .bind(c.req.param('commentId'), userId(c)).run()
-    if (!result.meta.changes) notFound()
-    return c.body(null, 204)
-  }
+    .first<{ id: string; user_id: string | null; role: Role }>()
+  if (!row) notFound()
+  // The Commissioner's comments have no author, so only an admin can delete them.
   if (row.user_id !== userId(c) && row.role !== 'admin') forbidden()
   await c.env.DB.prepare('DELETE FROM comments WHERE id = ?').bind(row.id).run()
   return c.body(null, 204)

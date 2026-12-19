@@ -57,13 +57,17 @@ export async function answerMention(env: Env, scope: Scope, id: string, mention:
       () => readSharedPhoto(env, scope, id, mention))
     if (signal.aborted) throw new Error('Timeout')
     const now = Date.now()
-    const publish = env.DB.prepare(`UPDATE commissioner_replies SET body=?,group_note=?,goal_note=?,created_at=?,status='answered'
+    const publish = env.DB.prepare(`UPDATE commissioner_replies SET group_note=?,goal_note=?,created_at=?,status='answered'
       WHERE id=? AND status='pending' AND EXISTS (
         SELECT 1 FROM commissioner_groups b JOIN memberships m ON b.group_id=m.group_id
         WHERE b.group_id=? AND b.session=? AND m.user_id=?)`)
-      .bind(draft.reply, draft.groupNote, draft.goalNote, now, id, scope.groupId, scope.session, scope.actor)
-    if (draft.effect) await env.DB.batch([publish, ...effectStatements(env.DB, draft.effect, id, scope.groupId, now)])
-    else await publish.run()
+      .bind(draft.groupNote, draft.goalNote, now, id, scope.groupId, scope.session, scope.actor)
+    // The reply is a comment with no author, under the run's id, and only exists if the run was just published.
+    const comment = env.DB.prepare(`INSERT INTO comments (id,entry_id,user_id,body,created_at,reply_to)
+      SELECT r.id,coalesce(c.entry_id,r.entry_id),NULL,?,r.created_at,r.comment_id FROM commissioner_replies r
+      LEFT JOIN comments c ON c.id=r.comment_id WHERE r.id=? AND r.status='answered' AND r.created_at=?`)
+      .bind(draft.reply, id, now)
+    await env.DB.batch([publish, comment, ...(draft.effect ? effectStatements(env.DB, draft.effect, id, scope.groupId, now) : [])])
   } catch (err) {
     const limited = err instanceof BudgetExceeded || (err instanceof Error && /\b429\b/.test(err.message))
     if (!limited) console.warn('Commissioner reply unavailable', id, err instanceof Error ? err.name : 'unknown')

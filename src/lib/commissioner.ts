@@ -24,13 +24,12 @@ function statusNote(status: Comment['commissionerStatus'], waiting: boolean, tim
 export const commissionerNote = (comment: Comment, comments: Comment[], timedOut = false) =>
   statusNote(comment.commissionerStatus, pendingCommentIds(comments).includes(comment.id), timedOut)
 
-type TaggedNote = Pick<Entry, 'id' | 'commissionerStatus' | 'comments'>
-
-/** True while a Commissioner tag in the entry's note has no reply. A reply that already arrived wins over a stale status. */
-export const noteReplyPending = (entry: TaggedNote) => entry.commissionerStatus === 'pending' && !entry.comments.some((c) => c.replyTo === entry.id)
+/** True while a Commissioner tag in the entry's note has no reply. */
+export const noteReplyPending = (entry: Pick<Entry, 'commissionerStatus'>) => entry.commissionerStatus === 'pending'
 
 /** The same line a tagged comment gets, for a tag in the entry's note. */
-export const noteCommissionerNote = (entry: TaggedNote, timedOut = false) => statusNote(entry.commissionerStatus, noteReplyPending(entry), timedOut)
+export const noteCommissionerNote = (entry: Pick<Entry, 'commissionerStatus'>, timedOut = false) =>
+  statusNote(entry.commissionerStatus, noteReplyPending(entry), timedOut)
 
 /** Deleting a tagged comment also deletes the reply it got. */
 export const withoutComment = (comments: Comment[], commentId: string) =>

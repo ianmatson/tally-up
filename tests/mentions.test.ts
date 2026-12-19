@@ -78,7 +78,7 @@ describe('tagging people in comments', () => {
         VALUES ('run','goal','Running','miles',10,100,0,'day');
       INSERT INTO entries (id,goal_id,user_id,date,occurred_at,created_at) VALUES ('entry','goal','b','2026-12-02',1,1);
       INSERT INTO entry_amounts VALUES ('entry','run',1);
-      INSERT INTO comments VALUES ('old','entry','c','Hi',1);
+      INSERT INTO comments (id,entry_id,user_id,body,created_at) VALUES ('old','entry','c','Hi',1);
       INSERT INTO push_subscriptions SELECT id,id,'key','auth',1 FROM users;
       INSERT INTO notification_settings (user_id, comments) SELECT id, id!='e' FROM users;
     `)
@@ -179,7 +179,11 @@ describe('tagging people in comments', () => {
       const entry = await saved(id)
       expect(entry).not.toHaveProperty('commissionerStatus')
       expect(entry.noteMentions.map((m: { userId: string }) => m.userId)).toEqual(['b'])
-      expect(entry.comments).toMatchObject([{ userId: null, replyTo: id }])
+      expect(entry.comments).toMatchObject([{ userId: null }])
+      expect(entry.comments[0]).not.toHaveProperty('replyTo')
+      // It is a row in comments like any other, written by nobody.
+      expect(db.prepare('SELECT entry_id, user_id, reply_to FROM comments WHERE id = ?').get(entry.comments[0].id))
+        .toEqual({ entry_id: id, user_id: null, reply_to: null })
       expect(await (await request('/entries/' + id + '/comments')).json()).toEqual(entry.comments)
 
       // Saving the note again does not ask twice.
@@ -191,6 +195,7 @@ describe('tagging people in comments', () => {
       db.exec("UPDATE memberships SET role='admin' WHERE user_id='a'")
       expect((await request('/comments/' + entry.comments[0].id, { method: 'DELETE' })).status).toBe(204)
       expect((await saved(id)).comments).toEqual([])
+      expect(db.prepare('SELECT count(*) AS n FROM commissioner_replies').get()).toEqual({ n: 0 })
     })
 
     it('reports a reply that is on its way or failed, and stays quiet when the Commissioner is off', async () => {
