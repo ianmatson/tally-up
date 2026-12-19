@@ -4,6 +4,7 @@
   import { formatAmount, unitPlural } from '$shared/units'
   import MaximizeIcon from '@lucide/svelte/icons/maximize'
   import MinimizeIcon from '@lucide/svelte/icons/minimize'
+  import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right'
   import ArrowDownIcon from '@lucide/svelte/icons/arrow-down'
   import ArrowUpIcon from '@lucide/svelte/icons/arrow-up'
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down'
@@ -34,8 +35,6 @@
   const OVERALL = 'overall'
   const VISIBLE_ROWS = 10
   const MIN_SHARE_SCALE = 0.01
-  /** The viewer's row suggests this many ways to close the gap to the member ahead. */
-  const GAP_OPTIONS = 3
   const TIE = 1e-6
   const CHART_MODES: { value: ChartMode; label: string }[] = [
     { value: 'value', label: 'Totals' },
@@ -54,6 +53,8 @@
   let chartDialogOpen = $state(false)
   let fullscreenChartHeight = $state(0)
   let chartMode = $state<ChartMode>('value')
+  /** Which activity the viewer's catch-up sentence is worded in. Tapping the amount moves to the next. */
+  let catchUpIndex = $state(0)
 
   const credited = $derived(goal ? creditEntries(goal) : [])
   const crowns = $derived(goal ? crownTallies(goal, today) : new Map())
@@ -145,9 +146,8 @@
     const ahead = rows[i - 1]
     if (!goal || goal.archived || selectedComponent || !myRow || !ahead || today > goal.endDate) return null
     const options = gapEquivalents(ahead.value - myRow.value, goal.components, shares, new Map(Object.entries(componentTotals)))
-    return options.length ? { name: memberLabel(membersById, ahead.item.member.id, user.id), options: options.slice(0, GAP_OPTIONS) } : null
+    return options.length ? { name: memberLabel(membersById, ahead.item.member.id, user.id), options } : null
   })
-  const orList = new Intl.ListFormat(undefined, { type: 'disjunction' })
 
   const viewOptions = $derived([
     { value: OVERALL, label: 'Overall' },
@@ -330,8 +330,23 @@
               {#if isMe ? catchUp : versusYou(row)}
                 <p class="mx-3 mb-3 px-1 text-sm text-muted-foreground">
                   {#if isMe && catchUp}
+                    {@const option = catchUp.options[catchUpIndex % catchUp.options.length]}
+                    {@const amount = formatAmount(Math.ceil(option.amount * 10) / 10, option.component.unit)}
                     To pass {catchUp.name}, log more than
-                    {#each orList.formatToParts(catchUp.options.map((_, i) => String(i))) as part, i (i)}{#if part.type === 'element'}{@const option = catchUp.options[Number(part.value)]}<span class="tabular font-medium text-foreground">{formatAmount(Math.ceil(option.amount * 10) / 10, option.component.unit)}</span> of {option.component.name.toLowerCase()}{:else}{part.value}{/if}{/each}.
+                    {#if catchUp.options.length > 1}
+                      <button
+                        type="button"
+                        class="tabular inline-flex items-center gap-1 rounded-full bg-secondary py-0.5 pr-2 pl-2.5 align-baseline font-medium text-foreground transition-colors hover:bg-accent"
+                        title="Show another activity"
+                        onclick={() => catchUpIndex++}
+                      >
+                        {amount}<span class="sr-only">. Show another activity</span>
+                        <ArrowLeftRightIcon class="size-3 text-muted-foreground" aria-hidden="true" />
+                      </button>
+                    {:else}
+                      <span class="tabular font-medium text-foreground">{amount}</span>
+                    {/if}
+                    of {option.component.name.toLowerCase()}.
                   {:else}
                     {versusYou(row)}
                   {/if}
