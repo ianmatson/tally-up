@@ -77,7 +77,10 @@
   })
 
   function segmentsFor(valueOf: (id: string) => number, target: number, format: (n: number) => string): TrackSegment[] {
-    const segments = colored.map(({ id, color, name }) => ({ id, name, color, value: valueOf(id) / target, display: format(valueOf(id)) }))
+    // Biggest section first, so each bar reads as a ranking. Ties keep the legend's order.
+    const segments = colored
+      .map(({ id, color, name }) => ({ id, name, color, value: valueOf(id) / target, display: format(valueOf(id)) }))
+      .toSorted((a, b) => b.value - a.value)
     if (!uncolored.length) return segments
     const rest = uncolored.reduce((sum, id) => sum + valueOf(id), 0)
     return [...segments, { id: 'others', name: `${uncolored.length} others`, color: OTHER_COLOR, value: rest / target, display: format(rest) }]
