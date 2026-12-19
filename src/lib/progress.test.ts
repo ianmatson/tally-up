@@ -1,4 +1,4 @@
-import { challengeRecap } from './recap'
+import { challengeRecap, crewAwards } from './recap'
 import { describe, expect, it } from 'vitest'
 import type { Component, Entry, Member } from '$shared/api'
 import { creditEntries, cumulativeByMember, dailyComponentTotals, dailyGroupProgress, dateRange, entryLines, goalProgress, memberScores, periodRange, rankBy } from './progress'
@@ -314,5 +314,39 @@ describe('challenge recap', () => {
     expect(challengeRecap(goal([pushups, miles], [entry('a', 'p', 20000)])).completedOn).toBeNull()
     const empty = challengeRecap(goal([pushups]))
     expect([empty.mvp.ids, empty.consistent.ids, empty.bestDay.ids]).toEqual([[], [], []])
+  })
+})
+
+
+describe('crew awards', () => {
+  it('counts distinct posts, emoji, fans and photo days while excluding self-interactions and unrelated entries', () => {
+    const post = (id: string, userId: string, date: string, photoUrl: string | null = null) =>
+      ({ ...entry(userId, 'p', 1, date), id, photoUrl })
+    const comment = (userId: string | null) => ({ id: String(userId), userId, body: 'Nice', createdAt: 0 })
+    const a = post('a1', 'a', '2026-12-03', '/photo-a')
+    a.comments = [comment('b'), comment('b'), comment('a'), comment(null), comment('c')]
+    a.reactions = [{ emoji: '💪', userIds: ['a', 'b', 'c'] }, { emoji: '🔥', userIds: ['b'] }]
+    const secondA = post('a2', 'a', '2026-12-03', '/photo-b')
+    secondA.comments = [comment('b'), comment('c')]
+    secondA.reactions = [{ emoji: '💪', userIds: ['c'] }]
+    const thirdA = post('a3', 'a', '2026-12-04', '/photo-c')
+    const b = post('b1', 'b', '2026-12-05', '/photo-d')
+    b.reactions = [{ emoji: '🔥', userIds: ['c'] }]
+    // Give b a wider emoji palette while c still reacts to the most posts.
+    a.reactions.push({ emoji: '🎉', userIds: ['b'] })
+    const outside = post('outside', 'c', '2026-11-30', '/photo-e')
+    outside.comments = [comment('d')]
+    outside.reactions = [{ emoji: '👀', userIds: ['d'] }]
+    expect(crewAwards(goal([pushups], [a, secondA, thirdA, b, outside]))).toEqual([
+      { name: 'The Chatterbox', ids: ['b', 'c'], reason: 'Commented on 2 different teammate posts' },
+      { name: 'The Emoji Spammer', ids: ['b'], reason: 'Reacted with 3 different emojis' },
+      { name: 'The Hype Man', ids: ['c'], reason: 'Reacted to 3 different teammate posts' },
+      { name: 'The Fan Favorite', ids: ['a'], reason: 'Got reactions from 2 different teammates' },
+      { name: 'The Paparazzi', ids: ['a'], reason: 'Posted workout photos on 2 different days' },
+    ])
+  })
+
+  it('skips awards without activity', () => {
+    expect(crewAwards(goal([pushups], [entry('a', 'p', 1)]))).toEqual([])
   })
 })
