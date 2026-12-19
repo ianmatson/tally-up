@@ -264,6 +264,10 @@
       </dialog>
     {/if}
 
+    <p class="mb-1.5 flex justify-between px-4 text-xs text-muted-foreground" aria-hidden="true">
+      <span>Member</span>
+      <span class="pr-7">{selectedComponent ? `Share of ${selectedComponent.name.toLowerCase()} target` : 'Share of goal'}</span>
+    </p>
     <ol class="rise-in flex flex-col gap-2" bind:this={list}>
       {#each visibleRows as row (row.item.member.id)}
         {@const member = row.item.member}
@@ -333,17 +337,26 @@
                   {/if}
                 </p>
               {/if}
-              <dl class="mx-3 mb-3 grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-2 rounded-[14px] bg-secondary/60 px-4 py-3 text-sm">
-                {#each goal.components as component (component.id)}
-                  {@const part = row.item.byComponent[component.id]}
-                  {@const total = componentTotals[component.id]}
-                  <dt class="truncate">{component.name}</dt>
-                  <dd class="tabular text-right text-muted-foreground">
-                    {formatAmount(part.amount, component.unit)}{#if total > 0}&nbsp;·&nbsp;{formatPercent(part.amount / total)}{/if}
-                  </dd>
-                  <dd class="tabular text-right font-medium">{formatShare(part.contribution)}</dd>
-                {/each}
-              </dl>
+              <table class="mx-3 mb-3 block rounded-[14px] bg-secondary/60 px-4 py-3 text-sm">
+                <tbody class="grid grid-cols-[minmax(5.5rem,1fr)_minmax(0,auto)_auto_auto] items-baseline gap-x-3 gap-y-2">
+                  <tr class="contents text-xs text-muted-foreground">
+                    <th scope="col" class="text-left font-normal">Activity</th>
+                    <th scope="col" class="text-right font-normal">Logged</th>
+                    <th scope="col" class="text-right font-normal">Of group</th>
+                    <th scope="col" class="text-right font-normal">Of goal</th>
+                  </tr>
+                  {#each goal.components as component (component.id)}
+                    {@const part = row.item.byComponent[component.id]}
+                    {@const total = componentTotals[component.id]}
+                    <tr class="contents">
+                      <th scope="row" class="truncate text-left font-normal">{component.name}</th>
+                      <td class="tabular text-right text-muted-foreground">{formatAmount(part.amount, component.unit)}</td>
+                      <td class="tabular text-right text-muted-foreground">{total > 0 ? formatPercent(part.amount / total) : '–'}</td>
+                      <td class="tabular text-right font-medium">{formatShare(part.contribution)}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
               <div class="mx-3"><MemberHonors {member} {group} {goal} tally={crowns.get(member.id)} {today} {now} userId={user.id} /></div>
             </div>
           {/if}

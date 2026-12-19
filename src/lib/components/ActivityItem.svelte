@@ -79,7 +79,7 @@
                   style="width: {Math.max(MIN_IMPACT_WIDTH, largestImpact > 0 ? impact.contribution / largestImpact : 0) * 100}%"
                 ></span>
               </span>
-              <span class="tabular">+{formatFineShare(impact.contribution)}<span class="sr-only"> of the goal</span></span>
+              <span class="tabular">+{formatFineShare(impact.contribution)} of goal</span>
             </span>
           {:else}
             <span title="The group had already reached the target">Past the group target</span>

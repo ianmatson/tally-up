@@ -9,7 +9,6 @@
   import ProgressCard from '$lib/components/ProgressCard.svelte'
   import ChallengeRecap from '$lib/components/ChallengeRecap.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
-  import TodayRoster from '$lib/components/TodayRoster.svelte'
   import UserAvatar from '$lib/components/UserAvatar.svelte'
   import { Button } from '$lib/components/ui/button'
   import { formatDateRange, formatDays, formatMembers, formatOrdinal } from '$lib/format'
@@ -36,8 +35,6 @@
   const recap = $derived(goal?.archived || progress?.phase === 'finished' || progress?.complete)
   // The overall view lists every activity whenever personal progress applies (active goal, member), so it gates the card.
   const showProgress = $derived(!!goal && !recap && personalGoals(group, goal, user.id, now, 'goal').length > 0)
-  // With more than one member, an active goal shows who has logged today, which takes the place of the member stack.
-  const showRoster = $derived(!!goal && !recap && progress?.phase === 'active' && group.members.length > 1)
   const daysToStart = $derived(goal && progress ? daysBetween(progress.today, goal.startDate) : 0)
   const position = $derived.by(() => {
     if (!goal || !progress || progress.phase === 'upcoming') return null
@@ -68,23 +65,21 @@
         </p>
       {/if}
     </div>
-    {#if !showRoster}
-      <button
-        type="button"
-        class="flex shrink-0 items-center gap-2 rounded-full bg-card py-1 pr-3 pl-1 text-xs font-medium transition-colors hover:bg-accent"
-        aria-label="Show {formatMembers(group.members.length)}"
-        onclick={onShowMembers}
-      >
-        <span class="flex -space-x-1">
-          {#each group.members.slice(0, MEMBER_STACK) as member (member.id)}
-            <span class="rounded-full ring-2 ring-card">
-              <UserAvatar name={member.name} avatarUrl={member.avatarUrl} size="sm" tone={member.id === user.id ? 'highlight' : 'muted'} />
-            </span>
-          {/each}
-        </span>
-        <span class="tabular">{group.members.length}</span>
-      </button>
-    {/if}
+    <button
+      type="button"
+      class="flex shrink-0 items-center gap-2 rounded-full bg-card py-1 pr-3 pl-1 text-xs font-medium transition-colors hover:bg-accent"
+      aria-label="Show {formatMembers(group.members.length)}"
+      onclick={onShowMembers}
+    >
+      <span class="flex -space-x-1">
+        {#each group.members.slice(0, MEMBER_STACK) as member (member.id)}
+          <span class="rounded-full ring-2 ring-card">
+            <UserAvatar name={member.name} avatarUrl={member.avatarUrl} size="sm" tone={member.id === user.id ? 'highlight' : 'muted'} />
+          </span>
+        {/each}
+      </span>
+      <span class="tabular">{group.members.length}</span>
+    </button>
   </div>
 
   {#if install.showTip && !recap}
@@ -108,10 +103,6 @@
   {/if}
 
   <PinnedComment {group} {now} {user} onOpen={onOpenPin} class="mb-3" />
-
-  {#if showRoster && goal && progress}
-    <TodayRoster {group} {goal} today={progress.today} userId={user.id} onOpen={onShowMembers} class="mb-3" />
-  {/if}
 
   {#if !goal || !progress}
     <section class="rise-in rounded-card bg-card p-6">

@@ -9,7 +9,7 @@
   import type { Entry, EntryAmount, EntryInput, GoalDetail, GroupDetail } from '$shared/api'
   import { LIMITS } from '$shared/limits'
   import { api } from '$lib/api'
-  import { formatFineShare, formatNumberDown, formatOrdinal, memberLabel } from '$lib/format'
+  import { formatNumberDown } from '$lib/format'
   import { scaledPhoto } from '$lib/images'
   import { logPreview } from '$lib/log-preview'
   import { goalQuery } from '$lib/queries'
@@ -84,20 +84,8 @@
   )
   const canSave = $derived(lines.length > 0 && !preparingPhoto)
 
-  // Scored live against the goal, so the drawer shows what the log is worth before it is saved.
+  // Scored live against the goal, so each activity shows what the typed amount does before it is saved.
   const preview = $derived(open ? logPreview(group, goal, userId, now, lines, entry) : null)
-  const membersById = $derived(new Map(group.members.map((m) => [m.id, m])))
-  const nameList = new Intl.ListFormat(undefined, { type: 'conjunction' })
-  const standing = $derived.by(() => {
-    if (!preview || !lines.length || group.members.length < 2) return []
-    const name = (id: string) => memberLabel(membersById, id, userId)
-    const notes: string[] = []
-    if (preview.passed.length) notes.push(`Moves you up to ${formatOrdinal(preview.rank.after)}, past ${nameList.format(preview.passed.map(name))}`)
-    else if (preview.next) notes.push(`Leaves you ${formatFineShare(preview.next.gap)} behind ${name(preview.next.userId)}`)
-    else if (preview.gain > 0) notes.push('Keeps you in 1st')
-    if (preview.crown) notes.push(preview.crown === 'takes' ? 'Takes today’s crown' : 'Keeps today’s crown')
-    return notes
-  })
   const newPhotoUrl = $derived(photo ? URL.createObjectURL(photo) : null)
   const photoUrl = $derived(photo === undefined ? (entry?.photoUrl ?? null) : newPhotoUrl)
 
@@ -176,7 +164,7 @@
           {#if rows.length > 0}
             <div class="flex flex-col divide-y rounded-2xl border">
               {#each rows as component (component.id)}
-                {@const activity = preview?.activities.get(component.id)}
+                {@const activity = preview?.get(component.id)}
                 {@const typed = (amounts[component.id] ?? 0) > 0}
                 <label class="flex items-center gap-3 py-2 pr-2 pl-4">
                   <span class="min-w-0 flex-1">
@@ -269,15 +257,6 @@
       </div>
 
       <Drawer.Footer class="pb-[max(1rem,env(safe-area-inset-bottom))]">
-        {#if preview && lines.length}
-          <div class="rounded-2xl bg-secondary px-4 py-2.5" role="status">
-            <div class="flex items-baseline justify-between gap-3 text-sm">
-              <span class="text-muted-foreground">{entry ? 'This entry is worth' : 'This log is worth'}</span>
-              <span><span class="tabular text-base font-semibold">+{formatFineShare(preview.gain)}</span> <span class="text-muted-foreground">of the goal</span></span>
-            </div>
-            {#if standing.length}<p class="mt-0.5 text-xs text-muted-foreground">{standing.join(' · ')}</p>{/if}
-          </div>
-        {/if}
         <Button type="submit" size="lg" class="h-12 text-base" disabled={!canSave || save.isPending}>
           {save.isPending ? 'Saving…' : entry ? 'Save changes' : 'Log it'}
         </Button>
