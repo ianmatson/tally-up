@@ -19,6 +19,10 @@ const weekdayDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', month
 export const formatPercent = (n: number) => percentFormat.format(n)
 export const formatShare = (n: number) => shareFormat.format(n)
 
+const fineShareFormat = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 })
+/** A share too small for one decimal place to tell apart, like one log's part of the goal or the gap between two members. */
+export const formatFineShare = (n: number) => (Math.abs(n) < 0.01 ? fineShareFormat : shareFormat).format(n)
+
 const utcDate = (date: string) => new Date(dateMs(date))
 
 export const formatDate = (date: string) => shortDate.format(utcDate(date))

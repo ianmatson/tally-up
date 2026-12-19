@@ -217,8 +217,8 @@
   {/snippet}
   </AppShell>
 
-  {#if currentGoal.data}
-    <EntryDrawer bind:open={drawerOpen} goal={currentGoal.data} {today} entry={editingEntry} userId={user.id} />
+  {#if group.data && currentGoal.data}
+    <EntryDrawer bind:open={drawerOpen} group={group.data} goal={currentGoal.data} {today} {now} entry={editingEntry} userId={user.id} />
   {/if}
   {#if group.data && viewedGoal.data}
     <EntryThreadDrawer

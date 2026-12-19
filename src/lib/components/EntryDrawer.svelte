@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { unitPlural } from '$shared/units'
+  import { formatAmount, unitPlural } from '$shared/units'
   import ImagePlusIcon from '@lucide/svelte/icons/image-plus'
   import PlusIcon from '@lucide/svelte/icons/plus'
   import XIcon from '@lucide/svelte/icons/x'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
   import { tick, untrack } from 'svelte'
   import { toast } from 'svelte-sonner'
-  import type { Entry, EntryAmount, EntryInput, GoalDetail } from '$shared/api'
+  import type { Entry, EntryAmount, EntryInput, GoalDetail, GroupDetail } from '$shared/api'
   import { LIMITS } from '$shared/limits'
   import { api } from '$lib/api'
+  import { formatNumberDown } from '$lib/format'
   import { scaledPhoto } from '$lib/images'
+  import { logPreview } from '$lib/log-preview'
   import { goalQuery } from '$lib/queries'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
@@ -18,10 +20,12 @@
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
 
-  let { open = $bindable(false), goal, today, entry, userId }: {
+  let { open = $bindable(false), group, goal, today, now, entry, userId }: {
     open: boolean
+    group: GroupDetail
     goal: GoalDetail
     today: string
+    now: Date
     entry: Entry | null
     userId: string
   } = $props()
@@ -79,6 +83,9 @@
     }),
   )
   const canSave = $derived(lines.length > 0 && !preparingPhoto)
+
+  // Scored live against the goal, so each activity shows what the typed amount does before it is saved.
+  const preview = $derived(open ? logPreview(group, goal, userId, now, lines, entry) : null)
   const newPhotoUrl = $derived(photo ? URL.createObjectURL(photo) : null)
   const photoUrl = $derived(photo === undefined ? (entry?.photoUrl ?? null) : newPhotoUrl)
 
@@ -157,10 +164,31 @@
           {#if rows.length > 0}
             <div class="flex flex-col divide-y rounded-2xl border">
               {#each rows as component (component.id)}
+                {@const activity = preview?.get(component.id)}
+                {@const typed = (amounts[component.id] ?? 0) > 0}
                 <label class="flex items-center gap-3 py-2 pr-2 pl-4">
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-sm font-medium">{component.name}</span>
-                    <span class="block text-xs text-muted-foreground">{unitPlural(component.unit)}</span>
+                    <!-- Logs past the group's target earn nothing, which matters more than the personal bar. -->
+                    {#if typed && activity && activity.counted < (amounts[component.id] ?? 0) - 1e-9}
+                      <span class="block text-xs text-muted-foreground">
+                        {activity.counted > 0 ? `Only ${formatAmount(Math.floor(activity.counted * 10) / 10, component.unit)} fits under the group target` : 'The group has reached this target, so this adds nothing to the goal'}
+                      </span>
+                    {:else if activity?.target}
+                      {@const target = activity.target}
+                      <span class="tabular block truncate text-xs text-muted-foreground">
+                        {#if typed}{formatNumberDown(activity.before)} → <span class="font-medium text-foreground">{formatNumberDown(activity.after)}</span>{:else}{formatNumberDown(activity.before)}{/if}
+                        / {formatAmount(target, component.unit)} {activity.period}
+                      </span>
+                      <!-- What you had before in solid, what this log adds in yellow, what is left hatched. -->
+                      <span class="relative mt-1.5 block h-2 overflow-hidden rounded-full border border-hatch" aria-hidden="true">
+                        <span class="hatched absolute inset-0"></span>
+                        <span class="preview-fill absolute inset-y-0 left-0 rounded-full bg-highlight" style="width: {Math.min(1, activity.after / target) * 100}%"></span>
+                        <span class="absolute inset-y-0 left-0 rounded-full bg-foreground" style="width: {Math.min(1, activity.before / target) * 100}%"></span>
+                      </span>
+                    {:else}
+                      <span class="block text-xs text-muted-foreground">{unitPlural(component.unit)}</span>
+                    {/if}
                   </span>
                   <Input
                     id="entry-amount-{component.id}"
@@ -257,3 +285,9 @@
     onConfirm={() => remove.mutate({ id: entry.id, draft: draftId })}
   />
 {/if}
+
+<style>
+  .preview-fill {
+    transition: width 300ms var(--ease-out-quint);
+  }
+</style>

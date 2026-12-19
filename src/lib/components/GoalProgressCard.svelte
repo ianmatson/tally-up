@@ -86,6 +86,9 @@
   const projected = $derived(!goal.archived && progress.phase === 'active' && !progress.complete && rate > 0 ? rate * progress.totalDays : null)
   const finishDay = $derived(rate > 0 ? Math.min(progress.totalDays, 1 / rate) : progress.totalDays)
 
+  // The straight line from nothing to done: above it the group is ahead, below it behind.
+  const pace = $derived(!split && progress.phase !== 'upcoming' && values.length > 0)
+
   const x = (day: number) => PAD.left + (day / progress.totalDays) * plotWidth
   const y = (fraction: number) => PAD.top + plotHeight - Math.min(1, fraction) * plotHeight
   const path = (fractions: number[]) => smoothPath([[x(0), y(0)], ...fractions.map((v, i): [number, number] => [x(dayEnd(i)), y(v)])])
@@ -199,8 +202,12 @@
           <text x={PAD.left + plotWidth} y={height - 6} text-anchor="end" class="fill-muted-foreground text-[11px]">{formatDate(goal.endDate)}</text>
         {/if}
 
+        {#if pace}
+          <line x1={x(0)} y1={y(0)} x2={x(progress.totalDays)} y2={y(1)} stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4 5" opacity="0.6" />
+        {/if}
         {#if projected !== null && !split}
-          <line x1={x(now)} y1={y(values[lastIndex])} x2={x(finishDay)} y2={y(rate * finishDay)} stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4 5" opacity="0.6" />
+          <line x1={x(now)} y1={y(values[lastIndex])} x2={x(finishDay)} y2={y(rate * finishDay)} stroke="var(--foreground)" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round" />
+          <circle cx={x(finishDay)} cy={y(rate * finishDay)} r="3.5" fill="var(--card)" stroke="var(--foreground)" stroke-width="2" />
         {/if}
 
         {#if split}
@@ -249,8 +256,10 @@
               Goal <span class="tabular font-medium text-foreground">{formatShare(values[index])}</span> · {formatGain(gain(values, index))} that day
             </div>
           {:else}
+            {@const lead = values[index] - dayEnd(index) / progress.totalDays}
             <div class="tabular font-semibold">{formatShare(values[index])} complete</div>
             <div class="tabular text-xs text-muted-foreground">{formatGain(gain(values, index))} that day</div>
+            <div class="tabular text-xs text-muted-foreground">{formatShare(Math.abs(lead))} {lead >= 0 ? 'ahead of' : 'behind'} even pace</div>
           {/if}
         </div>
       {/if}
@@ -279,10 +288,15 @@
         </li>
       {/if}
     </ul>
-  {:else if projected !== null}
-    <p class="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-      <span class="w-3 border-t-[1.5px] border-dashed border-muted-foreground"></span>
-      {projected >= 1 ? `At this pace, the group finishes ${formatDate(addDays(goal.startDate, Math.ceil(finishDay) - 1))}` : `At this pace, the group reaches ${formatPercent(Math.floor(projected * 100) / 100)}`}
+  {:else if pace}
+    <p class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <span class="flex items-center gap-2"><span class="w-3 border-t-[1.5px] border-dashed border-muted-foreground"></span>Even pace</span>
+      {#if projected !== null}
+        <span class="flex items-center gap-2">
+          <span class="w-3 border-t-2 border-dotted border-foreground"></span>
+          {projected >= 1 ? `On track to finish ${formatDate(addDays(goal.startDate, Math.ceil(finishDay) - 1))}` : `On track for ${formatPercent(Math.floor(projected * 100) / 100)}`}
+        </span>
+      {/if}
     </p>
   {/if}
 
