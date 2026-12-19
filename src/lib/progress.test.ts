@@ -1,7 +1,7 @@
 import { challengeRecap } from './recap'
 import { describe, expect, it } from 'vitest'
 import type { Component, Entry, Member } from '$shared/api'
-import { creditEntries, cumulativeByMember, dailyGroupProgress, dateRange, entryLines, goalProgress, memberScores, periodRange, rankBy } from './progress'
+import { creditEntries, cumulativeByMember, dailyComponentTotals, dailyGroupProgress, dateRange, entryLines, goalProgress, memberScores, periodRange, rankBy } from './progress'
 
 const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 10000, weight: 50, period: 'day', relativeTo: null, ratio: null }
 const miles: Component = { id: 'm', name: 'Run', unit: 'miles', target: 50, weight: 50, period: 'day', relativeTo: null, ratio: null }
@@ -76,6 +76,16 @@ describe('dailyGroupProgress', () => {
     expect(dailyGroupProgress(goal([pushups, miles], entries), '2026-12-04')).toEqual([0.25, 0.25, 1, 1])
     expect(dailyGroupProgress(goal([pushups, miles], entries), '2026-11-30')).toEqual([])
     expect(dailyGroupProgress(goal([pushups, miles], entries), '2027-01-09')).toHaveLength(31)
+  })
+})
+
+describe('dailyComponentTotals', () => {
+  it('keeps a running total per component, uncapped, and ignores logs outside the days so far', () => {
+    const entries = [entry('a', 'p', 5000, '2026-12-01'), entry('b', 'm', 100, '2026-12-03'), entry('a', 'p', 9000, '2026-12-03'), entry('a', 'm', 5, '2026-12-09')]
+    const totals = dailyComponentTotals(goal([pushups, miles], entries), '2026-12-04')
+    expect(totals.get('p')).toEqual([5000, 5000, 14000, 14000])
+    expect(totals.get('m')).toEqual([0, 0, 100, 100])
+    expect(dailyComponentTotals(goal([pushups], entries), '2026-11-30').get('p')).toEqual([])
   })
 })
 

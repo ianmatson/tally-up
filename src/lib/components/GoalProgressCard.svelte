@@ -5,10 +5,12 @@
   import { formatAmount } from '$shared/units'
   import CountUp from '$lib/components/CountUp.svelte'
   import HatchTrack from '$lib/components/HatchTrack.svelte'
+  import PillTabs from '$lib/components/PillTabs.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
   import { dayWord, formatDate, formatNumber, formatPercent, formatShare, roundDays } from '$lib/format'
   import { smoothPath } from '$lib/chart'
-  import { componentShares, dailyGroupProgress, type GoalProgress } from '$lib/progress'
+  import { OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
+  import { componentShares, dailyComponentTotals, dailyGroupProgress, type GoalProgress } from '$lib/progress'
   import { expand } from '$lib/motion'
   import { cn } from '$lib/utils'
 
@@ -25,11 +27,52 @@
   const WIDE_FROM = 560
   const PAD = { top: 10, right: 6, bottom: 24, left: 40 }
   const Y_TICKS = [0, 0.5, 1]
+  const TOOLTIP_ROWS = 4
+  const VIEW_KEY = 'tally-up:goal-chart-view'
+  type View = 'overall' | 'activity'
+  const VIEW_OPTIONS: { value: View; label: string }[] = [
+    { value: 'overall', label: 'Overall' },
+    { value: 'activity', label: 'By activity' },
+  ]
+
+  function readView(): View {
+    try {
+      return localStorage.getItem(VIEW_KEY) === 'activity' ? 'activity' : 'overall'
+    } catch {
+      return 'overall'
+    }
+  }
+
   let width = $state(0)
+  let tooltipWidth = $state(0)
   let hover = $state<number | null>(null)
   let showBreakdown = $state(false)
+  let view = $state<View>(readView())
+  let focusId = $state<string | null>(null)
+  $effect(() => {
+    try {
+      localStorage.setItem(VIEW_KEY, view)
+    } catch {}
+  })
 
-  const values = $derived(dailyGroupProgress(goal, progress.today))
+  const totals = $derived(dailyComponentTotals(goal, progress.today))
+  const values = $derived(dailyGroupProgress(goal, progress.today, totals))
+  const canSplit = $derived(goal.components.length > 1 && values.length > 0)
+  const split = $derived(canSplit && view === 'activity')
+  // Colors follow the activity's place in the goal, so they stay put as progress changes.
+  const series = $derived(
+    goal.components.map((component, i) => {
+      const amounts = totals.get(component.id)!
+      return {
+        id: component.id,
+        component,
+        color: i < PALETTE_SIZE ? `var(--series-${i + 1})` : OTHER_COLOR,
+        amounts,
+        fractions: amounts.map((amount) => amount / component.target),
+      }
+    }),
+  )
+  const drawn = $derived(series.toSorted((a, b) => Number(a.id === focusId) - Number(b.id === focusId)))
   const shares = $derived(componentShares(goal.components))
   const overall = $derived(Math.min(1, progress.overallFraction))
   const height = $derived(width >= WIDE_FROM ? WIDE_HEIGHT : COMPACT_HEIGHT)
@@ -45,8 +88,8 @@
 
   const x = (day: number) => PAD.left + (day / progress.totalDays) * plotWidth
   const y = (fraction: number) => PAD.top + plotHeight - Math.min(1, fraction) * plotHeight
-  const points = $derived<[number, number][]>([[x(0), y(0)], ...values.map((v, i): [number, number] => [x(dayEnd(i)), y(v)])])
-  const line = $derived(smoothPath(points))
+  const path = (fractions: number[]) => smoothPath([[x(0), y(0)], ...fractions.map((v, i): [number, number] => [x(dayEnd(i)), y(v)])])
+  const line = $derived(path(values))
   const area = $derived(values.length ? `${line}L${x(dayEnd(lastIndex)).toFixed(1)},${y(0)}L${x(0)},${y(0)}Z` : '')
 
   const status = $derived.by(() => {
@@ -58,16 +101,36 @@
     return { label: `${formatNumber(days)} ${dayWord(days)} ${progress.daysAhead >= 0 ? 'ahead of' : 'behind'} pace`, ahead: progress.daysAhead >= 0 }
   })
 
+  /** How much a running total grew on one day. */
+  const gain = (row: number[], i: number) => row[i] - (i > 0 ? row[i - 1] : 0)
+  const formatGain = (n: number) => `+${formatShare(Math.max(0, n))}`
+  const todayGain = $derived(progress.phase === 'active' && !goal.archived && values.length ? gain(values, lastIndex) : null)
+
+  const rankedAt = $derived(series.toSorted((a, b) => b.fractions[index] - a.fractions[index]))
+  const tooltipRows = $derived.by(() => {
+    if (rankedAt.length <= TOOLTIP_ROWS) return rankedAt
+    const top = rankedAt.slice(0, TOOLTIP_ROWS - 1)
+    const focused = rankedAt.find((s) => s.id === focusId)
+    return focused && !top.includes(focused) ? [...top, focused] : rankedAt.slice(0, TOOLTIP_ROWS)
+  })
+
+  const valueText = $derived.by(() => {
+    if (!values.length) return ''
+    const day = formatDate(addDays(goal.startDate, index))
+    if (split) return `${day}: ${rankedAt.map((s) => `${s.component.name} ${formatPercent(s.fractions[index])}`).join(', ')}`
+    return `${day}: ${formatShare(values[index])} complete, ${formatGain(gain(values, index))} that day`
+  })
+
   const chartRole = $derived(
     values.length
       ? {
           role: 'slider',
           tabindex: 0,
-          'aria-label': 'Group progress by day',
+          'aria-label': split ? 'Progress on each activity by day' : 'Group progress by day',
           'aria-valuemin': 0,
           'aria-valuemax': lastIndex,
           'aria-valuenow': index,
-          'aria-valuetext': `${formatDate(addDays(goal.startDate, index))}: ${formatShare(values[index])} complete`,
+          'aria-valuetext': valueText,
         }
       : { role: 'img', 'aria-label': 'Group progress chart. No progress yet.' },
   )
@@ -95,9 +158,15 @@
         {#if progress.complete}<TallyGlyph class="size-8" draw />{/if}
       </div>
     </div>
-    <span class={cn('mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-xs font-medium', status.ahead ? 'bg-highlight text-highlight-foreground' : 'bg-secondary')}>
+    {#if canSplit}<PillTabs bind:value={view} options={VIEW_OPTIONS} label="Chart view" />{/if}
+  </div>
+  <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+    <span class={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-medium', status.ahead ? 'bg-highlight text-highlight-foreground' : 'bg-secondary')}>
       {status.label}
     </span>
+    {#if todayGain !== null}
+      <span class="text-xs text-muted-foreground"><span class="tabular font-medium text-foreground">{formatGain(todayGain)}</span> today</span>
+    {/if}
   </div>
 
   <div class="relative mt-4" bind:clientWidth={width}>
@@ -130,11 +199,19 @@
           <text x={PAD.left + plotWidth} y={height - 6} text-anchor="end" class="fill-muted-foreground text-[11px]">{formatDate(goal.endDate)}</text>
         {/if}
 
-        {#if projected !== null}
+        {#if projected !== null && !split}
           <line x1={x(now)} y1={y(values[lastIndex])} x2={x(finishDay)} y2={y(rate * finishDay)} stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4 5" opacity="0.6" />
         {/if}
 
-        {#if values.length}
+        {#if split}
+          {#each drawn as s (s.id)}
+            {@const dimmed = focusId !== null && s.id !== focusId}
+            <g opacity={dimmed ? 0.2 : 1} class="transition-opacity duration-200">
+              <path d={path(s.fractions)} pathLength="1" fill="none" stroke={s.color} stroke-width={s.id === focusId ? 3 : 2} stroke-linejoin="round" stroke-linecap="round" class="goal-line" />
+              <circle cx={x(dayEnd(index))} cy={y(s.fractions[index])} r="4" fill={s.color} stroke="var(--card)" stroke-width="2" />
+            </g>
+          {/each}
+        {:else if values.length}
           <path d={area} fill="url(#goal-area)" class="goal-area" />
           <path d={line} pathLength="1" fill="none" stroke="var(--foreground)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" class="goal-line" />
           <circle cx={x(dayEnd(index))} cy={y(values[index])} r="5" fill="var(--highlight)" stroke="var(--foreground)" stroke-width="2" />
@@ -146,18 +223,63 @@
       </svg>
 
       {#if hover !== null}
+        {@const at = x(dayEnd(index))}
+        {@const preferred = at > width / 2 ? at - tooltipWidth - 12 : at + 12}
         <div
-          class="pointer-events-none absolute top-0 z-10 rounded-xl bg-popover px-3 py-2 text-sm shadow-[0_8px_24px_rgb(0_0_0/0.14)] ring-1 ring-border"
-          style="{x(dayEnd(index)) > width / 2 ? 'right' : 'left'}: {x(dayEnd(index)) > width / 2 ? width - x(dayEnd(index)) + 12 : x(dayEnd(index)) + 12}px"
+          class="pointer-events-none absolute top-0 z-10 w-max max-w-full rounded-xl bg-popover px-3 py-2 text-sm shadow-[0_8px_24px_rgb(0_0_0/0.14)] ring-1 ring-border"
+          style="left: {Math.max(0, Math.min(preferred, width - tooltipWidth))}px"
+          bind:clientWidth={tooltipWidth}
           role="status"
         >
           <div class="text-xs text-muted-foreground">{formatDate(addDays(goal.startDate, index))}</div>
-          <div class="tabular font-semibold">{formatShare(values[index])} complete</div>
+          {#if split}
+            <div class="mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-0.5">
+              {#each tooltipRows as row (row.id)}
+                {@const added = gain(row.amounts, index)}
+                <span class="h-0.5 w-3 rounded-full" style="background: {row.color}"></span>
+                <span class="truncate text-muted-foreground">{row.component.name}</span>
+                <span class="tabular text-right font-semibold">{formatPercent(row.fractions[index])}</span>
+                <span class="tabular text-right text-xs text-muted-foreground">{added > 0 ? `+${formatAmount(added, row.component.unit)}` : ''}</span>
+              {/each}
+            </div>
+            {#if rankedAt.length > tooltipRows.length}
+              <div class="pt-1 text-xs text-muted-foreground">and {rankedAt.length - tooltipRows.length} more</div>
+            {/if}
+            <div class="mt-1.5 border-t pt-1.5 text-xs text-muted-foreground">
+              Goal <span class="tabular font-medium text-foreground">{formatShare(values[index])}</span> · {formatGain(gain(values, index))} that day
+            </div>
+          {:else}
+            <div class="tabular font-semibold">{formatShare(values[index])} complete</div>
+            <div class="tabular text-xs text-muted-foreground">{formatGain(gain(values, index))} that day</div>
+          {/if}
         </div>
       {/if}
     {/if}
   </div>
-  {#if projected !== null}
+  {#if split}
+    <ul class="-mx-2 mt-1 flex flex-wrap text-xs" aria-label="Activities. Select one to highlight its line.">
+      {#each series.slice(0, PALETTE_SIZE) as s (s.id)}
+        <li>
+          <button
+            type="button"
+            aria-pressed={focusId === s.id}
+            class={cn(
+              'flex items-center gap-1.5 rounded-full px-2 py-1.5 transition-colors hover:bg-accent',
+              focusId === s.id ? 'bg-secondary font-medium' : 'text-muted-foreground',
+            )}
+            onclick={() => (focusId = focusId === s.id ? null : s.id)}
+          >
+            <span class="h-0.5 w-3 shrink-0 rounded-full" style="background: {s.color}" aria-hidden="true"></span>{s.component.name}
+          </button>
+        </li>
+      {/each}
+      {#if series.length > PALETTE_SIZE}
+        <li class="flex items-center gap-1.5 px-2 py-1.5 text-muted-foreground">
+          <span class="h-0.5 w-3 shrink-0 rounded-full" style="background: {OTHER_COLOR}" aria-hidden="true"></span>{series.length - PALETTE_SIZE} more
+        </li>
+      {/if}
+    </ul>
+  {:else if projected !== null}
     <p class="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
       <span class="w-3 border-t-[1.5px] border-dashed border-muted-foreground"></span>
       {projected >= 1 ? `At this pace, the group finishes ${formatDate(addDays(goal.startDate, Math.ceil(finishDay) - 1))}` : `At this pace, the group reaches ${formatPercent(Math.floor(projected * 100) / 100)}`}

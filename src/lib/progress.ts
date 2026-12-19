@@ -162,20 +162,27 @@ export function goalProgress(
   }
 }
 
-export function dailyGroupProgress(goal: Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'entries'>, today: string): number[] {
-  if (today < goal.startDate) return []
-  const days = dateRange(goal.startDate, lastLoggableDate(goal.endDate, today))
-  const shares = componentShares(goal.components)
-  const loggedByDay = new Map(days.map((day) => [day, new Map<string, number>()]))
+type DailyGoal = Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'entries'>
+
+const daysSoFar = (goal: GoalWindow, today: string) => (today < goal.startDate ? [] : dateRange(goal.startDate, lastLoggableDate(goal.endDate, today)))
+
+/** Each component's running total at the end of every day from the start of the goal through today. */
+export function dailyComponentTotals(goal: DailyGoal, today: string): Map<string, number[]> {
+  const days = daysSoFar(goal, today)
+  const dayIndex = new Map(days.map((day, i) => [day, i]))
+  const totals = new Map(goal.components.map((c) => [c.id, new Array<number>(days.length).fill(0)]))
   for (const entry of entryLines(goal.entries)) {
-    const day = loggedByDay.get(entry.date)
-    if (day && shares.has(entry.componentId)) day.set(entry.componentId, (day.get(entry.componentId) ?? 0) + entry.amount)
+    const i = dayIndex.get(entry.date)
+    const row = totals.get(entry.componentId)
+    if (i !== undefined && row) row[i] += entry.amount
   }
-  const cumulative = new Map<string, number>()
-  return days.map((day) => {
-    for (const [id, amount] of loggedByDay.get(day)!) cumulative.set(id, (cumulative.get(id) ?? 0) + amount)
-    return goal.components.reduce((sum, c) => sum + clamp01((cumulative.get(c.id) ?? 0) / c.target) * shares.get(c.id)!, 0)
-  })
+  for (const row of totals.values()) for (let i = 1; i < row.length; i++) row[i] += row[i - 1]
+  return totals
+}
+
+export function dailyGroupProgress(goal: DailyGoal, today: string, totals = dailyComponentTotals(goal, today)): number[] {
+  const shares = componentShares(goal.components)
+  return daysSoFar(goal, today).map((_, i) => goal.components.reduce((sum, c) => sum + clamp01(totals.get(c.id)![i] / c.target) * shares.get(c.id)!, 0))
 }
 
 export type MemberScore = {
