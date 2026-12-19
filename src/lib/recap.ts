@@ -13,6 +13,50 @@ function leaders(values: Map<string, number>) {
   return { ids, value: best }
 }
 
+export function crewAwards(goal: Pick<GoalDetail, 'startDate' | 'endDate' | 'entries'>) {
+  const comments = new Map<string, Set<string>>()
+  const emojis = new Map<string, Set<string>>()
+  const reactedPosts = new Map<string, Set<string>>()
+  const fans = new Map<string, Set<string>>()
+  const photoDays = new Map<string, Set<string>>()
+
+  function record(metric: Map<string, Set<string>>, id: string, value: string) {
+    const values = metric.get(id) ?? new Set<string>()
+    values.add(value)
+    metric.set(id, values)
+  }
+
+  for (const entry of goal.entries) {
+    if (entry.date < goal.startDate || entry.date > goal.endDate) continue
+    if (entry.photoUrl) record(photoDays, entry.userId, entry.date)
+    for (const { userId } of entry.comments) {
+      if (userId && userId !== entry.userId) record(comments, userId, entry.id)
+    }
+    for (const { emoji, userIds } of entry.reactions) {
+      for (const id of userIds) {
+        if (id === entry.userId) continue
+        record(emojis, id, emoji)
+        record(reactedPosts, id, entry.id)
+        record(fans, entry.userId, id)
+      }
+    }
+  }
+
+  const countLabel = (count: number, singular: string, plural: string) =>
+    `${formatNumber(count)} ${count === 1 ? singular : plural}`
+  const awards = [
+    { name: 'The Chatterbox', metric: comments, detail: (n: number) => `Commented on ${countLabel(n, 'teammate post', 'different teammate posts')}` },
+    { name: 'The Emoji Spammer', metric: emojis, detail: (n: number) => `Reacted with ${countLabel(n, 'emoji', 'different emojis')}` },
+    { name: 'The Hype Man', metric: reactedPosts, detail: (n: number) => `Reacted to ${countLabel(n, 'teammate post', 'different teammate posts')}` },
+    { name: 'The Fan Favorite', metric: fans, detail: (n: number) => `Got reactions from ${countLabel(n, 'teammate', 'different teammates')}` },
+    { name: 'The Paparazzi', metric: photoDays, detail: (n: number) => `Posted workout photos on ${countLabel(n, 'day', 'different days')}` },
+  ]
+  return awards.flatMap(({ name, metric, detail }) => {
+    const { ids, value } = leaders(new Map([...metric].map(([id, values]) => [id, values.size])))
+    return ids.length ? [{ name, ids, reason: detail(value) }] : []
+  })
+}
+
 function longestRun(dates: Set<string>) {
   let longest = 0
   let streak = 0

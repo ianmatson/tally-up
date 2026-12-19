@@ -9,15 +9,20 @@
   import { formatAmount } from '$shared/units'
   import { formatDate, formatDateRange, formatDays, formatNumber, formatShare } from '$lib/format'
   import type { GoalProgress } from '$lib/progress'
-  import { challengeRecap } from '$lib/recap'
+  import { challengeRecap, crewAwards } from '$lib/recap'
   import { Button } from './ui/button'
   import HatchTrack from './HatchTrack.svelte'
 
   let { group, goal, progress, userId }: { group: GroupDetail; goal: GoalDetail; progress: GoalProgress; userId: string } = $props()
 
-  const pages = ['Group finish', 'Your rhythm', 'Your totals', 'Your title', 'Group totals', 'Final summary']
-  let page = $state(0)
+  let position = $state(0)
   const ended = $derived(goal.archived || progress.phase === 'finished')
+  const crew = $derived(ended ? crewAwards(goal) : [])
+  const pages = $derived([
+    'Group finish', 'Your rhythm', 'Your totals', 'Your title', 'Group totals',
+    ...(crew.length ? ['Crew awards'] : []), 'Final summary',
+  ])
+  const page = $derived(Math.min(position, pages.length - 1))
   const recap = $derived(challengeRecap(goal, userId, group.members.length))
   const personal = $derived(recap.personal)
   const title = $derived(recap.titles.get(userId))
@@ -47,6 +52,7 @@
       `${group.name} · ${goal.name}`, formatDateRange(goal.startDate, goal.endDate), result,
       ...activities.map((a) => `${a.name} · ${a.amount}`),
       ...highlights.map((h) => `${h.label} · ${h.who} · ${h.value}`),
+      ...crew.map((award) => `${award.name} · ${names(award.ids)} · ${award.reason}`),
       ...(ended ? roster.map((row) => `${row.member} · ${row.name} · ${row.reason}`) : []),
     ]
     try {
@@ -98,7 +104,7 @@
     </div>
     <p class="sr-only" aria-live="polite">Page {page + 1} of {pages.length}. {pages[page]}.</p>
     {#key page}
-      <div class="recap-page flex min-h-80 min-w-0 flex-col justify-center gap-3 overflow-hidden rounded-2xl p-5 sm:p-7" class:hero={page === 0} class:personal-page={page === 1} class:title-page={page === 3} class:summary-page={page === 5} data-page={page}>
+      <div class="recap-page flex min-h-80 min-w-0 flex-col justify-center gap-3 overflow-hidden rounded-2xl p-5 sm:p-7" class:hero={page === 0} class:personal-page={page === 1} class:title-page={page === 3} class:crew-page={pages[page] === 'Crew awards'} class:summary-page={pages[page] === 'Final summary'} data-page={page}>
         <h3 class="text-sm font-semibold">{pages[page]}</h3>
         {#if page === 0}
           <p class="display-stat">{goalPercent}</p>
@@ -144,6 +150,16 @@
           {/if}
         {:else if page === 4}
           {@render activityTotals()}
+        {:else if pages[page] === 'Crew awards'}
+          <ul class="grid gap-2.5" aria-label="Crew award winners">
+            {#each crew as award (award.name)}
+              <li class="crew-award min-w-0 rounded-xl p-3">
+                <p class="wrap-anywhere text-lg font-semibold leading-tight">{award.name}</p>
+                <p class="wrap-anywhere text-sm font-medium">{names(award.ids)}</p>
+                <p class="crew-reason mt-1 text-xs">{award.reason}</p>
+              </li>
+            {/each}
+          </ul>
         {:else}
           <p class="summary-name wrap-anywhere">{goal.name}</p>
           <p class="summary-meta text-sm">{group.name} · {formatDateRange(goal.startDate, goal.endDate)}</p>
@@ -180,8 +196,8 @@
       </div>
     {/key}
     <div class="mt-3 flex justify-between gap-2" aria-label="Recap pages" role="group">
-      <Button size="sm" variant="outline" class="aria-disabled:opacity-50" aria-disabled={page === 0} onclick={() => page = Math.max(0, page - 1)}><ArrowLeftIcon /> Back</Button>
-      <Button size="sm" onclick={() => page = (page + 1) % pages.length}>
+      <Button size="sm" variant="outline" class="aria-disabled:opacity-50" aria-disabled={page === 0} onclick={() => position = Math.max(0, page - 1)}><ArrowLeftIcon /> Back</Button>
+      <Button size="sm" onclick={() => position = (page + 1) % pages.length}>
         {#if page === pages.length - 1}Replay recap{:else}Next <ArrowRightIcon />{/if}
       </Button>
     </div>
@@ -236,6 +252,19 @@
     text-wrap: balance;
   }
 
+  .crew-page {
+    background: #22233d;
+    color: #f8f4ff;
+  }
+
+  .crew-award {
+    background: #343552;
+  }
+
+  .crew-reason {
+    color: #d1cce7;
+  }
+
   .summary-page {
     background: #151f2c;
     color: #f5f8fc;
@@ -285,7 +314,7 @@
       animation-name: unfold;
     }
 
-    .recap-page[data-page='5'] {
+    .recap-page.crew-page, .recap-page.summary-page {
       animation-name: settle;
     }
 
