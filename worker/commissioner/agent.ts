@@ -1,6 +1,6 @@
 import { definitions, investigation } from './tools'
 import { effectTools, photoTool, type Effect } from './effects'
-import { instructions, parseDraft, replySchema, type Draft } from './prompt'
+import { instructionsFor, parseDraft, replySchema, type Draft } from './prompt'
 import { LIMITS, reserve, settle, type Scope } from './budget'
 
 export const MODEL = 'gpt-6.2-sol'
@@ -58,6 +58,9 @@ function readAnswer(turn: Turn) {
 export async function investigate(db: D1Database, scope: Scope, mention: Mention, model: Model,
   now = new Date(), readPhoto?: () => Promise<string | null>): Promise<Draft & { effect?: Effect }> {
   const tools = await investigation(db, scope, now)
+  const custom = await db.prepare('SELECT body FROM commissioner_personalities WHERE group_id=?')
+    .bind(scope.groupId).first<{ body: string }>()
+  const instructions = instructionsFor(custom?.body)
   const context = await tools.context(mention.entryId, mention.message, mention.commentId)
   const actions = effectTools.filter(tool => {
     if (tool.name === 'pin_comment') return !context.pinnedComment

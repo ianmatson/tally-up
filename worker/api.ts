@@ -26,7 +26,7 @@ import { todayIn } from '../shared/dates'
 import { firstName } from '../shared/format'
 import { type ActivityLine, describeActivity } from '../shared/units'
 import { GROUP_EFFECTS_SQL, groupEffects } from './commissioner/effects'
-import { answerMention, configure, startMention } from './commissioner'
+import { answerMention, configure, setPersonality, startMention } from './commissioner'
 import { COMMENTS_SQL, NOTE_RUNS_SQL, createComment, noteStatuses, threads, type CommentRow, type NoteRunRow } from './comments'
 import { mentionsCommissioner, normalizeReaction } from '../shared/social'
 import { type AppEnv, currentUser } from './auth'
@@ -47,13 +47,14 @@ import {
   type ParsedComponent,
   parseName,
   parseNewGroup,
+  parsePersonality,
   parseRole,
   parseSettingsChange,
   parseSubscription,
 } from './validate'
 
 type Role = 'member' | 'admin'
-type GroupRow = { id: string; name: string; owner_id: string; role: Role; timezone: string; invite_code: string; achievements_enabled: number; commissioner_enabled: number }
+type GroupRow = { id: string; name: string; owner_id: string; role: Role; timezone: string; invite_code: string; achievements_enabled: number; commissioner_enabled: number; commissioner_personality: string | null }
 type GoalRow = { id: string; group_id: string; name: string; start_date: string; end_date: string; archived_at: number | null }
 type GoalAccessRow = GoalRow & { role: Role; timezone: string }
 
@@ -62,6 +63,7 @@ const INVITE_LENGTH = 10
 
 const MEMBER_GROUP_SQL = `SELECT g.id, g.name, g.owner_id, m.role, g.timezone, g.invite_code,
   EXISTS (SELECT 1 FROM commissioner_groups WHERE group_id = g.id) AS commissioner_enabled,
+  (SELECT body FROM commissioner_personalities WHERE group_id = g.id) AS commissioner_personality,
   EXISTS (SELECT 1 FROM achievement_groups WHERE group_id = g.id) AS achievements_enabled FROM groups g
   JOIN memberships m ON m.group_id = g.id AND m.user_id = ?
   WHERE g.id = ?`
@@ -237,6 +239,7 @@ api.get('/groups/:groupId', async (c) => {
       selectedTitle: group.achievements_enabled === 1 ? (titles.results as EarnedTitle[]).find((t) => t.userId === m.id)?.titleId ?? null : null,
     })),
     commissionerEnabled: group.commissioner_enabled === 1,
+    ...(isAdmin && { commissionerPersonality: group.commissioner_personality }),
     commissionerBanner: banner ? { ...banner, dismissed: !!banner.dismissed } : null,
     ...groupEffects(effects.results),
     achievementsEnabled: group.achievements_enabled === 1,
@@ -269,6 +272,12 @@ api.put('/groups/:groupId/commissioner', async (c) => {
   const enabled = (await c.req.json())?.enabled
   if (typeof enabled !== 'boolean') badRequest('Choose whether to enable the Commissioner')
   await configure(c.env.DB, group.id, enabled)
+  return c.body(null, 204)
+})
+
+api.put('/groups/:groupId/commissioner/personality', async (c) => {
+  const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
+  await setPersonality(c.env.DB, group.id, parsePersonality(await c.req.json()))
   return c.body(null, 204)
 })
 
