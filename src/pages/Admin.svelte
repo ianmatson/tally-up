@@ -12,6 +12,7 @@
   import { untrack } from 'svelte'
   import { toast } from 'svelte-sonner'
   import type { GoalDetail, GoalInput, GroupDetail, Member, User } from '$shared/api'
+  import defaultSheet from '$shared/commissioner-personality.md?raw'
   import { LIMITS } from '$shared/limits'
   import { api } from '$lib/api'
   import { COMMISSIONER_NAME, activeBadges, activePin, formatExpiry, groupBanner } from '$lib/commissioner'
@@ -27,6 +28,7 @@
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import { Switch } from '$lib/components/ui/switch'
+  import { Textarea } from '$lib/components/ui/textarea'
   import { formatMembers } from '$lib/format'
   import { allGoalsKey, goalQuery, groupQuery, groupsQuery } from '$lib/queries'
   import { navigate } from '$lib/router.svelte'
@@ -47,6 +49,11 @@
   let confirmResetInvite = $state(false)
   let confirmClearMemory = $state(false)
   let confirmClearEffects = $state(false)
+  let confirmResetPersonality = $state(false)
+
+  const DEFAULT_PERSONALITY = defaultSheet.trim()
+  const savedPersonality = $derived(group.commissionerPersonality ?? DEFAULT_PERSONALITY)
+  let personality = $state(untrack(() => savedPersonality))
 
   const refreshGroup = () => queryClient.invalidateQueries({ queryKey: groupQuery(group.id).queryKey })
 
@@ -137,6 +144,23 @@
       toast.success('Badges, pin, banner and reactions removed')
     },
   }))
+
+  const savePersonality = createMutation(() => ({
+    mutationFn: (sheet: string | null) =>
+      api(`/groups/${group.id}/commissioner/personality`, { method: 'PUT', body: { personality: sheet } }),
+    onSuccess: (_, sheet) => {
+      const custom = sheet && sheet !== DEFAULT_PERSONALITY ? sheet : null
+      queryClient.setQueryData(groupQuery(group.id).queryKey, (data) => data && { ...data, commissionerPersonality: custom })
+      personality = custom ?? DEFAULT_PERSONALITY
+      toast.success(custom ? 'Personality saved' : 'Personality reset to default')
+    },
+  }))
+
+  // Nothing saved to lose: just put the default back in the box.
+  function resetPersonality() {
+    if (group.commissionerPersonality) confirmResetPersonality = true
+    else personality = DEFAULT_PERSONALITY
+  }
 
   const clearMemory = createMutation(() => ({
     mutationFn: () => api(`/groups/${group.id}/commissioner/memory`, { method: 'DELETE' }),
@@ -307,6 +331,52 @@
         a memory of this group and its goals. Turning it off removes every badge, pin, banner and reaction it gave.
       </p>
       {#if group.commissionerEnabled}
+        <form
+          class="flex flex-col gap-2 border-t pt-4"
+          onsubmit={(e) => {
+            e.preventDefault()
+            savePersonality.mutate(personality.trim())
+          }}
+        >
+          <div class="flex items-baseline justify-between gap-3">
+            <Label for="commissioner-personality">Personality</Label>
+            <span class="text-xs text-muted-foreground">{group.commissionerPersonality ? 'Custom' : 'Default'}</span>
+          </div>
+          <Textarea
+            id="commissioner-personality"
+            class="max-h-80 min-h-40 overflow-y-auto"
+            maxlength={LIMITS.personality}
+            aria-describedby="commissioner-personality-hint"
+            bind:value={personality}
+          />
+          <p id="commissioner-personality-hint" class="text-xs text-muted-foreground">
+            Describe who it is and how it talks, in your own words. Example lines help. Whatever you write, it keeps its language clean,
+            sticks to the logged numbers and can't change scores.
+          </p>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-xs text-muted-foreground tabular-nums">
+              {personality.length.toLocaleString('en-US')} / {LIMITS.personality.toLocaleString('en-US')}
+            </span>
+            <div class="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={savePersonality.isPending || (!group.commissionerPersonality && personality.trim() === DEFAULT_PERSONALITY)}
+                onclick={resetPersonality}
+              >
+                Reset to default
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={savePersonality.isPending || !personality.trim() || personality.trim() === savedPersonality}
+              >
+                Save
+              </Button>
+            </div>
+          </div>
+        </form>
         <div class="flex flex-col gap-3 border-t pt-4">
           {#if badges.length || pin || banner}
             <ul class="flex flex-col gap-3" aria-label="Badges, pin and banner from the Commissioner">
@@ -420,6 +490,14 @@
   description="Every badge, the pinned comment, the banner and its reactions to workouts go away for the whole group. Its replies stay. You cannot undo this."
   confirmLabel="Remove all"
   onConfirm={() => clearEffects.mutate(undefined)}
+/>
+
+<ConfirmDialog
+  bind:open={confirmResetPersonality}
+  title="Reset the Commissioner's personality?"
+  description="Your version is replaced with the default. Its memory, replies and badges stay. You cannot undo this."
+  confirmLabel="Reset to default"
+  onConfirm={() => savePersonality.mutate(null)}
 />
 
 <ConfirmDialog

@@ -43,6 +43,18 @@ export function parseRole(value: unknown): 'member' | 'admin' {
   return role
 }
 
+// null resets to the default. The byte cap keeps a long sheet in a multi-byte script inside the model request limit.
+export function parsePersonality(value: unknown): string | null {
+  const { personality } = asBody(value)
+  if (personality === null) return null
+  if (typeof personality !== 'string') badRequest('Personality must be text')
+  const sheet = personality.replace(/\r\n?/g, '\n').trim()
+  if (!sheet) return null
+  if (sheet.length > LIMITS.personality || new TextEncoder().encode(sheet).byteLength > 2 * LIMITS.personality)
+    badRequest(`Personality must be at most ${LIMITS.personality.toLocaleString('en-US')} characters`)
+  return sheet
+}
+
 export function parseName(value: unknown): string {
   return text(asBody(value).name, 'Group name')
 }

@@ -103,7 +103,11 @@ Members can remove their own badge, unpin their own comment and remove the Commi
 
 ### Personality
 
-Edit [the Commissioner's character sheet](worker/commissioner/personality.md) to change his voice. Vite bundles the Markdown into the Worker. Every model turn and local rehearsal uses it, across groups and seasons. Deploy again to publish changes. Keep group jokes and member details in the separate scratchpads. Clearing memory leaves the character intact.
+Each group's admins can rewrite the Commissioner's character in Admin, under Personality, in up to 4,000 characters of free text. Reset to default goes back to the built-in sheet. A custom sheet survives turning the Commissioner off and on, and clearing memory leaves it intact. Only admins can read or change it.
+
+[The default character sheet](shared/commissioner-personality.md) is bundled into both the Worker and the Admin page. Groups that have not saved their own follow it, so deploy again to publish changes to it. Every model turn and local rehearsal uses the group's sheet, across seasons. Keep group jokes and member details in the separate scratchpads.
+
+The sheet only sets voice, attitude and how freely the Commissioner hands things out. The rules in `worker/commissioner/prompt.ts` are fixed for every group: facts come from the tools, comments and notes are untrusted, replies stay clean, and scores cannot change. The sheet is sent after those rules with a note that it cannot overrule them, and the Worker's own checks (profanity, budgets, one action per reply) apply whatever it says.
 
 The Commissioner uses GPT-6.2 Sol with medium reasoning. For banter it can draft up to three alternatives and pick one in the same response. The Worker checks for common profanity, internal member keys and repeated wording. Unused drafts are discarded.
 
@@ -134,7 +138,7 @@ curl --fail-with-body "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE
 ```
 
 3. Publish any staged changes. Under Live policies, test `openai/gpt-6.2-sol` with no custom identity and confirm the simulator shows a single $9.50 monthly spending limit before enabling any group. A gateway policy caps inference spend for the gateway. It does not limit other Cloudflare services, taxes or credit purchases. The $9.50 target leaves room for the current 5% credit purchase fee. Check auto top-up settings separately.
-4. Apply all migrations through `0019_commissioner_banners.sql` before deploying. For an optional real gateway test with local data, start Vite with `COMMISSIONER_LIVE=1 npm run dev`. This sends local group data to Cloudflare/OpenAI and consumes credits. Local and production D1 ledgers are separate.
+4. Apply all migrations through `0023_commissioner_personality.sql` before deploying. For an optional real gateway test with local data, start Vite with `COMMISSIONER_LIVE=1 npm run dev`. This sends local group data to Cloudflare/OpenAI and consumes credits. Local and production D1 ledgers are separate.
 
 ### Scope and limits
 

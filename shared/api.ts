@@ -83,6 +83,8 @@ export type GroupDetail = {
   members: Member[]
   goals: GoalSummary[]
   commissionerEnabled?: boolean
+  // Admins only. null means the built-in default character sheet.
+  commissionerPersonality?: string | null
   commissionerBadges?: CommissionerBadge[]
   commissionerPin?: CommissionerPin | null
   commissionerBanner?: CommissionerBanner | null

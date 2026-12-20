@@ -1,6 +1,7 @@
 import { effectStatements } from './effects'
 import { readSharedPhoto } from './photo'
 import { BudgetExceeded, type Scope } from './budget'
+import { DEFAULT_PERSONALITY } from './prompt'
 import { cloudflareModel, investigate, type Mention, type Model } from './agent'
 
 export async function configure(db: D1Database, id: string, enabled: boolean, reset = false) {
@@ -14,6 +15,14 @@ export async function configure(db: D1Database, id: string, enabled: boolean, re
     db.prepare(`UPDATE commissioner_replies SET group_note=NULL,goal_note=NULL,
       status=CASE WHEN status='pending' THEN 'unavailable' ELSE status END WHERE group_id=?`).bind(id),
   ])
+}
+
+// Saving the default, or nothing, goes back to following the built-in sheet as it changes.
+export async function setPersonality(db: D1Database, id: string, personality: string | null) {
+  if (!personality || personality === DEFAULT_PERSONALITY)
+    await db.prepare('DELETE FROM commissioner_personalities WHERE group_id=?').bind(id).run()
+  else await db.prepare(`INSERT INTO commissioner_personalities (group_id,body) VALUES (?,?)
+    ON CONFLICT(group_id) DO UPDATE SET body=excluded.body`).bind(id, personality).run()
 }
 
 /** What a member tagged the Commissioner in: a comment, or the note of their own entry. */
