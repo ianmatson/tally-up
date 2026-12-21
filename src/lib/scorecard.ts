@@ -57,8 +57,10 @@ export type LogDay = {
  * One row per day of the goal so far. Each activity is judged on its own schedule: a daily one against the day's
  * target, a weekly or monthly one against an even pace through that week or month, so Monday's long run keeps the
  * rest of the week on pace. Targets are fixed when their period opens, from what the group had left at that point.
+ * A null `userId` logs the whole group against its full targets instead of one member against their share.
  */
-export function trainingLog(goal: GoalDetail, userId: string, members: number, today: string) {
+export function trainingLog(goal: GoalDetail, userId: string | null, memberCount: number, today: string) {
+  const members = userId === null ? 1 : memberCount
   const dates = today < goal.startDate ? [] : dateRange(goal.startDate, lastLoggableDate(goal.endDate, today))
   const afterEnd = addDays(goal.endDate, 1)
   const byDate = new Map<string, typeof goal.entries>()
@@ -94,7 +96,7 @@ export function trainingLog(goal: GoalDetail, userId: string, members: number, t
         const period = periods.get(componentId)
         if (!period) continue
         group.set(componentId, (group.get(componentId) ?? 0) + amount)
-        if (entry.userId !== userId) continue
+        if (userId !== null && entry.userId !== userId) continue
         mine.set(componentId, (mine.get(componentId) ?? 0) + amount)
         loggedToday.set(componentId, (loggedToday.get(componentId) ?? 0) + amount)
         period.logged += amount
