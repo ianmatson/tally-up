@@ -1,15 +1,9 @@
 <script lang="ts">
-  import ChevronDownIcon from '@lucide/svelte/icons/chevron-down'
-  import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left'
-  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
-  import type { ComponentPeriod, GoalDetail } from '$shared/api'
-  import { formatAmount } from '$shared/units'
-  import ReachedTotal from '$lib/components/ReachedTotal.svelte'
-  import { formatDate, formatDateRange, formatDayLabel, formatNumberDown, formatPercent, whose } from '$lib/format'
-  import { expand } from '$lib/motion'
+  import type { GoalDetail } from '$shared/api'
+  import LogCalendar from '$lib/components/LogCalendar.svelte'
+  import { formatDate, formatDayLabel, formatPercent, whose } from '$lib/format'
   import type { GoalProgress } from '$lib/progress'
-  import { calendarPages, type LogCell, type TrainingLog } from '$lib/scorecard'
-  import { cn } from '$lib/utils'
+  import type { TrainingLog } from '$lib/scorecard'
 
   let { goal, log, progress, month, who = null }: {
     goal: GoalDetail; log: TrainingLog; progress: GoalProgress; month: boolean
@@ -22,15 +16,9 @@
   const HEIGHT = 168
   const PAD = { left: 38, right: 6, top: 10, bottom: 24 }
   const Y_TICKS = [0, 0.5, 1]
-  const SORT_FROM = 6
-  const SHOWN = 4
-  const TO_DATE: Record<ComponentPeriod, string> = { day: '', week: 'this week so far', month: 'this month so far' }
-  const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
   let width = $state(0)
   let picked = $state<string | null>(null)
-  let turned = $state<number | null>(null)
-  let allRows = $state(false)
 
   const days = $derived(log.days)
   const byDate = $derived(new Map(days.map((day, i) => [day.date, i])))
@@ -51,57 +39,20 @@
   const here = $derived(points[days.length])
   const mark = $derived(points[index + 1])
 
-  const pages = $derived(calendarPages(goal.startDate, goal.endDate))
-  const pageIndex = $derived(Math.min(pages.length - 1, turned ?? Math.max(0, pages.findIndex((p) => p.weeks.some((w) => w.includes(day.date))))))
-  const page = $derived(pages[pageIndex])
-  const weekAverage = (week: (string | null)[]) => {
-    const past = week.flatMap((date) => {
-      const i = date ? byDate.get(date) : undefined
-      return i !== undefined && days[i].cells.length && (finished || date! < progress.today) ? [days[i].fraction] : []
-    })
-    return past.length ? past.reduce((sum, f) => sum + f, 0) / past.length : null
-  }
-
-  const met = (cell: LogCell) => cell.soFar + 1e-9 >= cell.due
-  const gap = (cell: LogCell) => cell.component.weight * (1 - Math.min(1, cell.soFar / cell.due))
-  const rows = $derived(day.cells.length < SORT_FROM ? day.cells : day.cells.toSorted((a, b) => Number(met(a)) - Number(met(b)) || gap(b) - gap(a)))
-  const clipped = $derived(rows.length >= SORT_FROM)
-  const head = $derived(clipped ? rows.slice(0, SHOWN) : rows)
-  const tail = $derived(clipped ? rows.slice(SHOWN) : [])
-
-  function select(date: string) {
-    picked = date
-    turned = null
-    allRows = false
-  }
-
   function scrub(event: PointerEvent) {
     if (event.type === 'pointermove' && !event.buttons) return
     const box = (event.currentTarget as SVGElement).getBoundingClientRect()
     const d = Math.round(((event.clientX - box.left - PAD.left) / plotWidth) * total)
-    select(days[Math.max(0, Math.min(lastIndex, d - 1))].date)
+    picked = days[Math.max(0, Math.min(lastIndex, d - 1))].date
   }
 
   function step(event: KeyboardEvent) {
     const move = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
     if (!move) return
     event.preventDefault()
-    select(days[Math.max(0, Math.min(lastIndex, index + move))].date)
+    picked = days[Math.max(0, Math.min(lastIndex, index + move))].date
   }
 </script>
-
-{#snippet cellRow(cell: LogCell)}
-  {@const c = cell.component}
-  <li class="flex items-baseline justify-between gap-3">
-    <span class="min-w-0 truncate" title={c.name}>
-      {c.name}{#if c.period !== 'day'}<span class="text-xs text-muted-foreground">&nbsp;· {TO_DATE[c.period]}</span>{/if}
-    </span>
-    <span class="tabular max-w-[55%] shrink-0 truncate">
-      <ReachedTotal reached={met(cell)}>{formatNumberDown(cell.soFar)}</ReachedTotal>
-      <span class="text-muted-foreground">/ {formatAmount(cell.due, c.unit)}</span>
-    </span>
-  </li>
-{/snippet}
 
 <section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="arc-heading">
   <div class="flex items-start justify-between gap-3">
@@ -166,99 +117,8 @@
     {/if}
   </p>
 
-  <div class="mt-5 flex items-center justify-between gap-3 border-t pt-4">
-    <h3 class="text-sm font-semibold tracking-tight" aria-live="polite">
-      {page.label || formatDateRange(goal.startDate, goal.endDate)}
-    </h3>
-    {#if pages.length > 1}
-      <div class="-my-1 flex gap-1">
-        <button type="button" class="grid size-8 place-items-center rounded-full bg-secondary transition-colors hover:bg-accent disabled:opacity-40" aria-label="Previous month" disabled={pageIndex === 0} onclick={() => (turned = pageIndex - 1)}>
-          <ChevronLeftIcon class="size-4" />
-        </button>
-        <button type="button" class="grid size-8 place-items-center rounded-full bg-secondary transition-colors hover:bg-accent disabled:opacity-40" aria-label="Next month" disabled={pageIndex === pages.length - 1} onclick={() => (turned = pageIndex + 1)}>
-          <ChevronRightIcon class="size-4" />
-        </button>
-      </div>
-    {/if}
-  </div>
-  <div class="mt-3 grid grid-cols-[repeat(7,minmax(0,1fr))_2.75rem] items-center gap-1">
-    {#each DOW as letter, i (i)}<span class="text-center text-[11px] text-muted-foreground" aria-hidden="true">{letter}</span>{/each}
-    <span class="text-right text-[11px] text-muted-foreground" title="Average for the week">Avg</span>
-    {#each page.weeks as week (week.find(Boolean))}
-      {@const average = weekAverage(week)}
-      {#each week as date, i (i)}
-        {@const logged = date ? days[byDate.get(date) ?? -1] : undefined}
-        {#if !date}
-          <span></span>
-        {:else if !logged}
-          <span class="tabular grid h-9 place-items-center rounded-lg text-xs text-muted-foreground/60" aria-label={formatDate(date)}>{Number(date.slice(8))}</span>
-        {:else}
-          {@const rest = !logged.cells.length}
-          <button
-            type="button"
-            class={cn(
-              'tabular relative h-9 overflow-hidden rounded-lg text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              rest ? 'text-muted-foreground' : logged.missed ? 'hatched border border-hatch text-muted-foreground' : 'bg-secondary',
-              logged.full && 'text-highlight-foreground',
-              date === day.date ? 'ring-2 ring-foreground' : !finished && date === progress.today && 'ring-1 ring-muted-foreground',
-            )}
-            aria-pressed={date === day.date}
-            aria-label="{formatDayLabel(date, progress.today)}, {formatPercent(logged.fraction)}"
-            onclick={() => select(date)}
-          >
-            {#if !rest && !logged.missed}
-              <span class={cn('absolute inset-x-0 bottom-0 bg-highlight', !logged.full && 'opacity-60')} style:height="{logged.full ? 100 : logged.fraction * 100}%"></span>
-            {/if}
-            <span class="relative">{Number(date.slice(8))}</span>
-          </button>
-        {/if}
-      {/each}
-      <span class={cn('tabular text-right text-xs', average === null ? 'text-muted-foreground/60' : average >= 1 ? 'font-semibold' : 'text-muted-foreground')}>
-        {average === null ? '–' : formatPercent(Math.min(1, average))}
-      </span>
-    {/each}
-  </div>
-  <p class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-    <span class="flex items-center gap-1.5"><span class="size-3 rounded-[4px] bg-highlight"></span>{daily ? 'Full day' : 'On pace'}</span>
-    <span class="flex items-center gap-1.5"><span class="relative size-3 overflow-hidden rounded-[4px] bg-secondary"><span class="absolute inset-x-0 bottom-0 h-1/2 bg-highlight opacity-60"></span></span>Partly</span>
-    <span class="flex items-center gap-1.5"><span class="hatched size-3 rounded-[4px] border border-hatch"></span>Nothing logged</span>
-  </p>
-
-  <div class="mt-4 rounded-[14px] bg-secondary/60 px-4 py-3.5 text-sm" aria-live="polite">
-    <div class="flex items-baseline justify-between gap-3">
-      <h3 class="font-semibold tracking-tight">{formatDayLabel(day.date, progress.today)}</h3>
-      {#if rows.length}
-        <span class="tabular shrink-0 text-xs text-muted-foreground">
-          {#if day.full}{daily ? 'Full day' : 'On pace'}{:else}{formatPercent(day.fraction)} {daily ? 'of the day' : 'of pace'}{/if}
-        </span>
-      {/if}
-    </div>
-    {#if rows.length}
-      <ul class="mt-2 flex flex-col gap-1.5">
-        {#each head as cell (cell.component.id)}{@render cellRow(cell)}{/each}
-      </ul>
-      {#if allRows && tail.length}
-        <ul class="mt-1.5 flex flex-col gap-1.5" transition:expand>
-          {#each tail as cell (cell.component.id)}{@render cellRow(cell)}{/each}
-        </ul>
-      {/if}
-      {#if clipped}
-        <button
-          type="button"
-          class="-mx-2 mt-1.5 flex w-[calc(100%+1rem)] items-center justify-between rounded-xl px-2 py-1.5 text-sm font-medium transition-colors hover:bg-accent"
-          aria-expanded={allRows}
-          onclick={() => (allRows = !allRows)}
-        >
-          <span>
-            {allRows ? 'Show fewer' : `Show all ${rows.length} activities`}
-            <span class="font-normal text-muted-foreground">· {rows.filter(met).length} met</span>
-          </span>
-          <ChevronDownIcon class={cn('size-4 text-muted-foreground transition-transform duration-200', allRows && 'rotate-180')} />
-        </button>
-      {/if}
-    {:else}
-      <p class="mt-1 text-xs text-muted-foreground">The group had already reached every target.</p>
-    {/if}
+  <div class="mt-5 border-t pt-4">
+    <LogCalendar {goal} {days} {progress} bind:picked />
   </div>
 
   <dl class="tabular mt-4 grid grid-cols-3 gap-3 border-t pt-4">

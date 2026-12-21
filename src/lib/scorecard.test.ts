@@ -45,6 +45,16 @@ describe('training log', () => {
     expect(trainingLog(logged, 'a', 2, '2026-11-03').days[1]).toMatchObject({ full: false, missed: false })
   })
 
+  it('logs the whole group against its full targets when no member is given', () => {
+    const entries = [entry('p', 60, '2026-11-02'), entry('p', 40, '2026-11-02', 'b'), entry('p', 250, '2026-11-04', 'b')]
+    const { days } = trainingLog(goal([component('p', 5600)], entries), null, 2, '2026-11-04')
+    // 200 a day for the group; 5,500 left over 26 days from day 3.
+    expect(days[0].cells[0]).toMatchObject({ due: 200, soFar: 100 })
+    expect(days.map((d) => d.fraction)).toEqual([0.5, 0, 1])
+    expect(days.map((d) => d.missed)).toEqual([false, true, false])
+    expect(days[2]).toMatchObject({ full: true, cumulative: 350 / 5600 })
+  })
+
   it('marks past days with nothing logged as missed, but not today', () => {
     const { days, missed, full } = trainingLog(goal([component('p', 5600)], [entry('p', 200, '2026-11-03')]), 'a', 2, '2026-11-04')
     expect(days.map((d) => d.missed)).toEqual([true, false, false])

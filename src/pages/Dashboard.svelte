@@ -7,6 +7,7 @@
   import PinnedComment from '$lib/components/PinnedComment.svelte'
   import GoalProgressCard from '$lib/components/GoalProgressCard.svelte'
   import GroupTargetsCard from '$lib/components/GroupTargetsCard.svelte'
+  import LogCalendar from '$lib/components/LogCalendar.svelte'
   import ChallengeRecap from '$lib/components/ChallengeRecap.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
   import UserAvatar from '$lib/components/UserAvatar.svelte'
@@ -16,6 +17,7 @@
   import { install } from '$lib/install.svelte'
   import { personalGoals } from '$lib/personal-goals'
   import { creditEntries, goalProgress, memberScores, rankBy } from '$lib/progress'
+  import { trainingLog } from '$lib/scorecard'
   import { stickyColumn } from '$lib/sticky'
 
   const MEMBER_STACK = 4
@@ -35,6 +37,7 @@
   const recap = $derived(goal?.archived || progress?.phase === 'finished' || progress?.complete)
   // The overall view lists every activity whenever personal progress applies (active goal, member), so it gates the card.
   const showProgress = $derived(!!goal && !recap && personalGoals(group, goal, user.id, now, 'goal').length > 0)
+  const groupDays = $derived(goal && progress ? trainingLog(goal, null, group.members.length, progress.today).days : [])
   const daysToStart = $derived(goal && progress ? daysBetween(progress.today, goal.startDate) : 0)
   const position = $derived.by(() => {
     if (!goal || !progress || progress.phase === 'upcoming') return null
@@ -135,6 +138,13 @@
         <GoalProgressCard {goal} {progress} {daysToStart} breakdown={!recap && !showProgress} />
         {#if showProgress}
           <GroupTargetsCard {group} {goal} {progress} userId={user.id} {now} crownsCloseIn={msUntil(addDays(progress.today, 1), group.timezone, now)} />
+        {/if}
+        {#if groupDays.length && goal.components.length}
+          <section class="rise-in rounded-card bg-card p-4 [animation-delay:120ms] sm:p-5" aria-label="Group calendar">
+            {#key goal.id}
+              <LogCalendar {goal} days={groupDays} {progress} title="Group calendar" detail="popover" />
+            {/key}
+          </section>
         {/if}
       </div>
 
