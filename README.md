@@ -116,7 +116,7 @@ npm run deploy
 
 The Worker sends counts to PostHog (`worker/analytics.ts`): site pages opened, goal links opened, sign-ups, groups created and joined, goals created, and logs. Everything is sent from the server, so there is no analytics script, cookie or change to the security policy. Visitors get a new ID on every page, so PostHog can count views but not unique visitors. Members are recorded under their user ID, with no profile.
 
-To turn it on, set `POSTHOG_PROJECT_TOKEN` in `wrangler.jsonc`. It is a project token (`phc_…`), which can only send events, so it is fine to commit. Use `https://eu.i.posthog.com` for `POSTHOG_HOST` if the project is in the EU. The dev server never sends anything.
+`POSTHOG_PROJECT_TOKEN` in `wrangler.jsonc` says which project gets them. It can only send events, so it is fine to commit. Empty it to send nothing. The dev server never sends anything, but `npm run preview` does: those events have `localhost` in `$host`.
 
 Never send names, emails, notes, group or goal names, or addresses with an ID or invite code in them. If you add an event, check that the privacy policy (`site/src/pages/privacy.astro`) still describes it.
 
