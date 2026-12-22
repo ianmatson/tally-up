@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import { reportError, redactedPath } from './alerts'
+import { trackGoalLink } from './analytics'
 import { api } from './api'
 import { appPage } from './app-shell'
 import { type AppEnv, auth, loadUser } from './auth'
@@ -51,6 +52,10 @@ app.get('/avatars/:userId', avatarImage)
 
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 app.get('/', signedOutHome)
+app.get('/new', (c, next) => {
+  trackGoalLink(c)
+  return next()
+})
 app.get('*', appPage)
 app.notFound(marketingSite)
 

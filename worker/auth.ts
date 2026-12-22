@@ -5,6 +5,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { createMiddleware } from 'hono/factory'
 import { SIGN_IN_PROBLEM_PARAM, type SignInProblem, type User } from '../shared/api'
 import { DAY_MS } from '../shared/dates'
+import { pageKind, track } from './analytics'
 
 export type AppEnv = { Bindings: Env; Variables: { user: User | null } }
 
@@ -71,18 +72,21 @@ export async function userIdByEmail(db: D1Database, email: string): Promise<stri
 
 export const currentUser = (c: Context<AppEnv>) => c.get('user')!
 
-export async function insertUser(db: D1Database, user: { email: string; googleSub?: string; name?: string; avatarUrl?: string }) {
+/** startedFrom is the address of the page they signed up on. */
+export async function insertUser(c: Context<AppEnv>, user: { email: string; googleSub?: string; name?: string; avatarUrl?: string }, startedFrom?: string) {
   const id = crypto.randomUUID()
-  await db
+  await c.env.DB
     .prepare('INSERT INTO users (id, google_sub, email, name, avatar_url, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(id, user.googleSub ?? `${EMAIL_ONLY_PREFIX}${id}`, user.email, user.name ?? '', user.avatarUrl ?? null, Date.now())
     .run()
+  track(c, 'signed_up', { method: user.googleSub ? 'google' : 'email', started_from: pageKind(startedFrom) }, id)
   return id
 }
 
 const googleOwnsEmail = (claims: GoogleClaims) => claims.email.toLowerCase().endsWith('@gmail.com') || !!claims.hd
 
-async function googleUserId(db: D1Database, claims: GoogleClaims): Promise<string> {
+async function googleUserId(c: Context<AppEnv>, claims: GoogleClaims, startedFrom: string): Promise<string> {
+  const db = c.env.DB
   const refresh = (where: string, key: string) =>
     db
       .prepare(
@@ -98,7 +102,7 @@ async function googleUserId(db: D1Database, claims: GoogleClaims): Promise<strin
     (googleOwnsEmail(claims)
       ? await refresh(`id = (SELECT id FROM users WHERE lower(email) = lower(?5) AND google_sub LIKE '${EMAIL_ONLY_PREFIX}%' ORDER BY created_at LIMIT 1)`, claims.email)
       : null)
-  return linked?.id ?? insertUser(db, { email: claims.email, googleSub: claims.sub, name: claims.name, avatarUrl: claims.picture })
+  return linked?.id ?? insertUser(c, { email: claims.email, googleSub: claims.sub, name: claims.name, avatarUrl: claims.picture }, startedFrom)
 }
 
 export const loadUser = createMiddleware<AppEnv>(async (c, next) => {
@@ -166,7 +170,7 @@ auth.get('/google/callback', async (c) => {
   // Anyone can open a Google account under an address they do not own. Taking it would hand them that person's account later.
   if (claims.email_verified !== true) return backWith('unverified')
 
-  await startSession(c, await googleUserId(c.env.DB, claims))
+  await startSession(c, await googleUserId(c, claims, next))
   return c.redirect(next)
 })
 

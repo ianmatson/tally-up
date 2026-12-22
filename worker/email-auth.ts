@@ -133,6 +133,6 @@ emailAuth.post('/verify', async (c) => {
     .bind(inboxKey(email), hash)
     .first()
   if (!used) badRequest(CODE_NO_LONGER_WORKS)
-  await startSession(c, (await userIdByEmail(c.env.DB, email)) ?? (await insertUser(c.env.DB, { email })))
+  await startSession(c, (await userIdByEmail(c.env.DB, email)) ?? (await insertUser(c, { email }, c.req.header('referer'))))
   return c.body(null, 204)
 })

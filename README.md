@@ -112,6 +112,14 @@ npx wrangler secret put TURNSTILE_SECRET_KEY
 npm run deploy
 ```
 
+## Analytics
+
+The Worker sends counts to PostHog (`worker/analytics.ts`): site pages opened, goal links opened, sign-ups, groups created and joined, goals created, and logs. Everything is sent from the server, so there is no analytics script, cookie or change to the security policy. Visitors get a new ID on every page, so PostHog can count views but not unique visitors. Members are recorded under their user ID, with no profile.
+
+`POSTHOG_PROJECT_TOKEN` in `wrangler.jsonc` says which project gets them. It can only send events, so it is fine to commit. Empty it to send nothing. The dev server never sends anything, but `npm run preview` does: those events have `localhost` in `$host`.
+
+Never send names, emails, notes, group or goal names, or addresses with an ID or invite code in them. If you add an event, check that the privacy policy (`site/src/pages/privacy.astro`) still describes it.
+
 ## Protection against abuse
 
 - **Sign-in emails** need to pass a [Turnstile](https://developers.cloudflare.com/turnstile/) check. The site key is in `shared/turnstile.ts` and the secret is `TURNSTILE_SECRET_KEY`. Without the secret the Worker skips the check and logs a warning. One network can ask for 10 codes an hour and the whole app sends at most 100.
