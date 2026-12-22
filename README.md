@@ -106,7 +106,7 @@ Logs, comments, reactions and Commissioner replies show up on everyone's screen 
 
 ## Updating open pages
 
-A page left open keeps running the version it loaded, so `src/lib/app-update.ts` compares its built files with the ones the live site's HTML lists. It checks when the app opens, when someone comes back to it, and every 10 minutes. An old page reloads on opening or coming back. If a dialog is open, a form has been touched, something is saving or the check was slow, it waits for a later return or page change. Each version gets one automatic reload per tab. The dev server has no built files, so test this with `npm run build && npm run preview`.
+A page left open keeps running the version it loaded, so `src/lib/app-update.ts` compares its built files with the ones the live site's HTML lists. It checks when the app opens, when someone comes back to it, and every 10 minutes. An old page reloads on opening or coming back. If a dialog is open, a form has been touched, something is saving or the check was slow, it waits for a later return or page change. A tab reloads itself at most once every 2 minutes, because Cloudflare serves the old and new versions in turns for about a minute after a deploy. The dev server has no built files, so test this with `npm run build && npm run preview`.
 
 ## Member mentions
 

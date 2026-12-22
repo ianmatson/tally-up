@@ -1,7 +1,9 @@
 const CHECK_EVERY_MS = 10 * 60_000
 /** Past this, someone who came back is already using the page, so the reload waits for the next page change. */
 const RELOAD_WITHIN_MS = 3000
-const STORAGE_KEY = 'tally-up:updated-to'
+/** The old and new versions are served in turns for about a minute after a deploy, so a reload can land on either. */
+const RELOAD_COOLDOWN_MS = 2 * 60_000
+const STORAGE_KEY = 'tally-up:updated-at'
 const OPEN_DIALOG = '[role="dialog"], [role="alertdialog"], dialog[open]'
 const FORM_CONTROL = 'form, input, textarea, select'
 
@@ -23,12 +25,13 @@ export function watchForUpdates(isSaving: () => boolean): () => boolean {
   let latest = running
   let edited = false
 
-  /** Allows one reload per version, so a stale copy that keeps coming back cannot cause a loop. */
+  /** Spaces reloads out, so a page that keeps getting an old copy tries again later instead of looping. */
   function claimReload() {
     if (latest === running || isSaving()) return false
     try {
-      if (sessionStorage.getItem(STORAGE_KEY) === latest) return false
-      sessionStorage.setItem(STORAGE_KEY, latest)
+      const sinceLast = Math.abs(Date.now() - Number(sessionStorage.getItem(STORAGE_KEY)))
+      if (sinceLast < RELOAD_COOLDOWN_MS) return false
+      sessionStorage.setItem(STORAGE_KEY, String(Date.now()))
       return true
     } catch {
       return false
