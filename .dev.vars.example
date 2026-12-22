@@ -2,3 +2,6 @@ GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
 VAPID_PRIVATE_KEY=
+
+# Leave empty locally. The dev server skips the bot check on sign-in emails.
+TURNSTILE_SECRET_KEY=

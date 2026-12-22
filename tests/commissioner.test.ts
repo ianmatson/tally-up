@@ -37,6 +37,7 @@ beforeEach(() => {
       ('u1','Sam One','secret1@example.com','1',1),('u2','Sam Two','secret2@example.com','2',1),('u3','Private','x','3',1);
     INSERT INTO groups VALUES ('team','Friends','u1','America/Chicago','secretInvite',1),('outside','Private','u3','UTC','invite',1);
     INSERT INTO memberships (group_id,user_id,joined_at,role) VALUES ('team','u1',1,'admin'),('team','u2',2,'member'),('outside','u3',0,'admin');
+    INSERT INTO achievement_groups VALUES (1,'team');
     INSERT INTO commissioner_groups VALUES ('team','s1');
     INSERT INTO goals VALUES ('current','team','New','2026-12-01','2026-12-31',NULL,2);
   `)
@@ -678,6 +679,7 @@ describe('Commissioner schema', () => {
       INSERT INTO users (id,name,email,google_sub,created_at) VALUES ('u1','Sam','a','1',1),('u2','Bo','b','2',1);
       INSERT INTO groups VALUES ('team','Friends','u1','UTC','invite',1);
       INSERT INTO memberships (group_id,user_id,joined_at,role) VALUES ('team','u1',1,'admin'),('team','u2',1,'member');
+      INSERT INTO achievement_groups VALUES (1,'team');
       INSERT INTO commissioner_groups VALUES ('team','s1');
       INSERT INTO goals VALUES ('goal','team','Goal','2026-12-01','2026-12-31',NULL,1);
       INSERT INTO entries (id,goal_id,user_id,date,occurred_at,created_at) VALUES ('entry','goal','u1','2026-12-02',1,1);

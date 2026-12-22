@@ -303,169 +303,172 @@
     </Card.Content>
   </Card.Root>
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>Commissioner</Card.Title>
-      <Card.Description>
-        An AI that answers in comment threads when a member tags it. While replying it can also give someone a badge, pin a comment, put
-        up a banner for the whole group or react to the workout.
-      </Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-4">
-      <label class="flex items-start justify-between gap-4">
-        <span>
-          <span class="block text-sm font-medium">Let members tag @Commissioner</span>
-          <span class="block text-xs text-muted-foreground">@commish works too.</span>
-        </span>
-        <Switch
-          class="mt-0.5"
-          checked={!!group.commissionerEnabled}
-          disabled={setCommissioner.isPending}
-          aria-describedby="commissioner-disclosure"
-          onCheckedChange={(on) => setCommissioner.mutate(on)}
-        />
-      </label>
-      <p id="commissioner-disclosure" class="text-xs text-muted-foreground">
-        Each tag shares members' display names, workout records, group comments and reactions with AI through Cloudflare and OpenAI. When
-        any member tags it on a workout that has a photo, it can see that photo too, whoever logged the workout. The Commissioner also keeps
-        a memory of this group and its goals. Turning it off removes every badge, pin, banner and reaction it gave.
-      </p>
-      {#if group.commissionerEnabled}
-        <form
-          class="flex flex-col gap-2 border-t pt-4"
-          onsubmit={(e) => {
-            e.preventDefault()
-            savePersonality.mutate(personality.trim())
-          }}
-        >
-          <div class="flex items-baseline justify-between gap-3">
-            <Label for="commissioner-personality">Personality</Label>
-            <span class="text-xs text-muted-foreground">{group.commissionerPersonality ? 'Custom' : 'Default'}</span>
-          </div>
-          <Textarea
-            id="commissioner-personality"
-            class="max-h-80 min-h-40 overflow-y-auto"
-            maxlength={LIMITS.personality}
-            aria-describedby="commissioner-personality-hint"
-            bind:value={personality}
+  <!-- Only the group with titles has the Commissioner. The API refuses it to any other. -->
+  {#if group.achievementsEnabled}
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>Commissioner</Card.Title>
+        <Card.Description>
+          An AI that answers in comment threads when a member tags it. While replying it can also give someone a badge, pin a comment, put
+          up a banner for the whole group or react to the workout.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content class="flex flex-col gap-4">
+        <label class="flex items-start justify-between gap-4">
+          <span>
+            <span class="block text-sm font-medium">Let members tag @Commissioner</span>
+            <span class="block text-xs text-muted-foreground">@commish works too.</span>
+          </span>
+          <Switch
+            class="mt-0.5"
+            checked={!!group.commissionerEnabled}
+            disabled={setCommissioner.isPending}
+            aria-describedby="commissioner-disclosure"
+            onCheckedChange={(on) => setCommissioner.mutate(on)}
           />
-          <p id="commissioner-personality-hint" class="text-xs text-muted-foreground">
-            Describe who it is and how it talks, in your own words. Example lines help. Whatever you write, it keeps its language clean,
-            sticks to the logged numbers and can't change scores.
-          </p>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-xs text-muted-foreground tabular-nums">
-              {personality.length.toLocaleString('en-US')} / {LIMITS.personality.toLocaleString('en-US')}
-            </span>
-            <div class="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={savePersonality.isPending || (!group.commissionerPersonality && personality.trim() === DEFAULT_PERSONALITY)}
-                onclick={resetPersonality}
-              >
-                Reset to default
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={savePersonality.isPending || !personality.trim() || personality.trim() === savedPersonality}
-              >
-                Save
+        </label>
+        <p id="commissioner-disclosure" class="text-xs text-muted-foreground">
+          Each tag shares members' display names, workout records, group comments and reactions with AI through Cloudflare and OpenAI. When
+          any member tags it on a workout that has a photo, it can see that photo too, whoever logged the workout. The Commissioner also keeps
+          a memory of this group and its goals. Turning it off removes every badge, pin, banner and reaction it gave.
+        </p>
+        {#if group.commissionerEnabled}
+          <form
+            class="flex flex-col gap-2 border-t pt-4"
+            onsubmit={(e) => {
+              e.preventDefault()
+              savePersonality.mutate(personality.trim())
+            }}
+          >
+            <div class="flex items-baseline justify-between gap-3">
+              <Label for="commissioner-personality">Personality</Label>
+              <span class="text-xs text-muted-foreground">{group.commissionerPersonality ? 'Custom' : 'Default'}</span>
+            </div>
+            <Textarea
+              id="commissioner-personality"
+              class="max-h-80 min-h-40 overflow-y-auto"
+              maxlength={LIMITS.personality}
+              aria-describedby="commissioner-personality-hint"
+              bind:value={personality}
+            />
+            <p id="commissioner-personality-hint" class="text-xs text-muted-foreground">
+              Describe who it is and how it talks, in your own words. Example lines help. Whatever you write, it keeps its language clean,
+              sticks to the logged numbers and can't change scores.
+            </p>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-xs text-muted-foreground tabular-nums">
+                {personality.length.toLocaleString('en-US')} / {LIMITS.personality.toLocaleString('en-US')}
+              </span>
+              <div class="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={savePersonality.isPending || (!group.commissionerPersonality && personality.trim() === DEFAULT_PERSONALITY)}
+                  onclick={resetPersonality}
+                >
+                  Reset to default
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={savePersonality.isPending || !personality.trim() || personality.trim() === savedPersonality}
+                >
+                  Save
+                </Button>
+              </div>
+            </div>
+          </form>
+          <div class="flex flex-col gap-3 border-t pt-4">
+            {#if badges.length || pin || banner}
+              <ul class="flex flex-col gap-3" aria-label="Badges, pin and banner from the Commissioner">
+                {#each badges as badge (badge.id)}
+                  <li class="flex items-center gap-2 text-sm">
+                    <span class="flex min-w-0 flex-1 flex-col items-start gap-1">
+                      <CommissionerBadgeChip {badge} class="max-w-full shrink" />
+                      <span class="max-w-full truncate text-xs text-muted-foreground">
+                        {memberName(badge.userId)} · {formatExpiry(badge.expiresAt, now)}
+                      </span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
+                      aria-label="Remove the {badge.label} badge from {memberName(badge.userId)}"
+                      disabled={removeEffect.isPending}
+                      onclick={() => removeEffect.mutate([badge.id])}
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                {/each}
+                {#if pin}
+                  <li class="flex items-center gap-2 text-sm">
+                    <span class="flex min-w-0 flex-1 flex-col gap-1">
+                      <span class="flex items-center gap-1.5">
+                        <span class="grid size-5 shrink-0 place-items-center rounded-full bg-highlight text-highlight-foreground" aria-hidden="true">
+                          <PinIcon class="size-3" />
+                        </span>
+                        <span class="truncate text-xs font-medium">{pin.body}</span>
+                      </span>
+                      <span class="truncate text-xs text-muted-foreground">
+                        Pinned comment from {memberName(pin.userId)} · {formatExpiry(pin.expiresAt, now)}
+                      </span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
+                      aria-label="Unpin the comment from {memberName(pin.userId)}"
+                      disabled={removeEffect.isPending}
+                      onclick={() => removeEffect.mutate([pin.id])}
+                    >
+                      Unpin
+                    </Button>
+                  </li>
+                {/if}
+                {#if banner}
+                  <li class="flex items-center gap-2 text-sm">
+                    <span class="flex min-w-0 flex-1 flex-col gap-1">
+                      <span class="flex items-center gap-1.5">
+                        <span class="grid size-5 shrink-0 place-items-center rounded-full bg-highlight text-highlight-foreground" aria-hidden="true">
+                          <MegaphoneIcon class="size-3" />
+                        </span>
+                        <span class="truncate text-xs font-medium">{banner.body}</span>
+                      </span>
+                      <span class="truncate text-xs text-muted-foreground">Banner · up until each member closes it</span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
+                      aria-label="Remove the banner for everyone"
+                      disabled={removeEffect.isPending}
+                      onclick={() => removeEffect.mutate([banner.id])}
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                {/if}
+              </ul>
+            {/if}
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-xs text-muted-foreground">Take back every badge, pin, banner and reaction it has given. Its replies stay.</span>
+              <Button variant="outline" size="sm" class="shrink-0" disabled={clearEffects.isPending} onclick={() => (confirmClearEffects = true)}>
+                Remove all
               </Button>
             </div>
           </div>
-        </form>
-        <div class="flex flex-col gap-3 border-t pt-4">
-          {#if badges.length || pin || banner}
-            <ul class="flex flex-col gap-3" aria-label="Badges, pin and banner from the Commissioner">
-              {#each badges as badge (badge.id)}
-                <li class="flex items-center gap-2 text-sm">
-                  <span class="flex min-w-0 flex-1 flex-col items-start gap-1">
-                    <CommissionerBadgeChip {badge} class="max-w-full shrink" />
-                    <span class="max-w-full truncate text-xs text-muted-foreground">
-                      {memberName(badge.userId)} · {formatExpiry(badge.expiresAt, now)}
-                    </span>
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
-                    aria-label="Remove the {badge.label} badge from {memberName(badge.userId)}"
-                    disabled={removeEffect.isPending}
-                    onclick={() => removeEffect.mutate([badge.id])}
-                  >
-                    Remove
-                  </Button>
-                </li>
-              {/each}
-              {#if pin}
-                <li class="flex items-center gap-2 text-sm">
-                  <span class="flex min-w-0 flex-1 flex-col gap-1">
-                    <span class="flex items-center gap-1.5">
-                      <span class="grid size-5 shrink-0 place-items-center rounded-full bg-highlight text-highlight-foreground" aria-hidden="true">
-                        <PinIcon class="size-3" />
-                      </span>
-                      <span class="truncate text-xs font-medium">{pin.body}</span>
-                    </span>
-                    <span class="truncate text-xs text-muted-foreground">
-                      Pinned comment from {memberName(pin.userId)} · {formatExpiry(pin.expiresAt, now)}
-                    </span>
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
-                    aria-label="Unpin the comment from {memberName(pin.userId)}"
-                    disabled={removeEffect.isPending}
-                    onclick={() => removeEffect.mutate([pin.id])}
-                  >
-                    Unpin
-                  </Button>
-                </li>
-              {/if}
-              {#if banner}
-                <li class="flex items-center gap-2 text-sm">
-                  <span class="flex min-w-0 flex-1 flex-col gap-1">
-                    <span class="flex items-center gap-1.5">
-                      <span class="grid size-5 shrink-0 place-items-center rounded-full bg-highlight text-highlight-foreground" aria-hidden="true">
-                        <MegaphoneIcon class="size-3" />
-                      </span>
-                      <span class="truncate text-xs font-medium">{banner.body}</span>
-                    </span>
-                    <span class="truncate text-xs text-muted-foreground">Banner · up until each member closes it</span>
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
-                    aria-label="Remove the banner for everyone"
-                    disabled={removeEffect.isPending}
-                    onclick={() => removeEffect.mutate([banner.id])}
-                  >
-                    Remove
-                  </Button>
-                </li>
-              {/if}
-            </ul>
-          {/if}
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-xs text-muted-foreground">Take back every badge, pin, banner and reaction it has given. Its replies stay.</span>
-            <Button variant="outline" size="sm" class="shrink-0" disabled={clearEffects.isPending} onclick={() => (confirmClearEffects = true)}>
-              Remove all
+          <div class="flex items-center justify-between gap-3 border-t pt-4">
+            <span class="text-xs text-muted-foreground">Make it forget what it remembers about this group and its goals.</span>
+            <Button variant="outline" size="sm" class="shrink-0" disabled={clearMemory.isPending} onclick={() => (confirmClearMemory = true)}>
+              Clear memory
             </Button>
           </div>
-        </div>
-        <div class="flex items-center justify-between gap-3 border-t pt-4">
-          <span class="text-xs text-muted-foreground">Make it forget what it remembers about this group and its goals.</span>
-          <Button variant="outline" size="sm" class="shrink-0" disabled={clearMemory.isPending} onclick={() => (confirmClearMemory = true)}>
-            Clear memory
-          </Button>
-        </div>
-      {/if}
-    </Card.Content>
-  </Card.Root>
+        {/if}
+      </Card.Content>
+    </Card.Root>
+  {/if}
 </div>
 
 <ConfirmDialog

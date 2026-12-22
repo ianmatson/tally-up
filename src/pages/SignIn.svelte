@@ -8,11 +8,12 @@
   import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
   import { resolveRoute, router } from '$lib/router.svelte'
+  import { takeSignInProblem } from '$lib/session'
 
   const signInHref = $derived(`/auth/google?next=${encodeURIComponent(router.url.pathname + router.url.search)}`)
   const isInvite = $derived(resolveRoute(router.url.pathname).name === 'join')
   let emailOpen = $state(false)
-
+  const problem = takeSignInProblem()
 </script>
 
 <div class="min-h-dvh">
@@ -37,6 +38,9 @@
         Pick a goal with your friends, log every rep and mile, and always know if the crew is on pace.
       </p>
       <div id="sign-in" tabindex="-1" class="mt-8 flex w-full max-w-sm scroll-mt-24 flex-col gap-2.5 outline-none">
+      {#if problem}
+        <p class="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">{problem}</p>
+      {/if}
       <Button href={signInHref} size="lg" class="h-13 gap-3 px-6">
         <svg class="size-5" viewBox="0 0 24 24" aria-hidden="true">
           <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />

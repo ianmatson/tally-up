@@ -3,6 +3,7 @@
   import { createMutation } from '@tanstack/svelte-query'
   import { LIMITS } from '$shared/limits'
   import { api } from '$lib/api'
+  import { humanCheck, type HumanCheck } from '$lib/turnstile'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
   import { Input } from '$lib/components/ui/input'
@@ -18,6 +19,12 @@
   let resendIn = $state(0)
   let codeInput = $state<HTMLInputElement | null>(null)
   let countdown: ReturnType<typeof setInterval> | undefined
+  let check: HumanCheck | undefined
+
+  function mountCheck(container: HTMLElement) {
+    check = humanCheck(container)
+    return () => check?.remove()
+  }
 
   function startCountdown() {
     resendIn = RESEND_SECONDS
@@ -30,7 +37,7 @@
 
   const start = createMutation(() => ({
     meta: { inlineError: true },
-    mutationFn: () => api('/auth/email/start', { method: 'POST', body: { email } }),
+    mutationFn: async () => api('/auth/email/start', { method: 'POST', body: { email, token: await check?.token() } }),
     onSuccess: () => {
       step = 'code'
       code = ''
@@ -129,6 +136,7 @@
           </div>
         </form>
       {/if}
+      <div {@attach mountCheck} class="not-empty:mt-3"></div>
     </div>
   </Drawer.Content>
 </Drawer.Root>

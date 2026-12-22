@@ -1,3 +1,4 @@
+import type { Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { COMPONENT_PERIODS, type ComponentInput, type ComponentPeriod, type EntryInput, type GoalInput, type PushSubscriptionInput } from '../shared/api'
 import { daysBetween, isIsoDate } from '../shared/dates'
@@ -6,6 +7,15 @@ import { LIMITS } from '../shared/limits'
 
 export function badRequest(message: string): never {
   throw new HTTPException(400, { message })
+}
+
+export async function jsonBody(c: Context): Promise<unknown> {
+  try {
+    return await c.req.json()
+  } catch (error) {
+    if (error instanceof SyntaxError) badRequest('Expected a JSON object')
+    throw error
+  }
 }
 
 type Body = Record<string, unknown>
@@ -41,6 +51,12 @@ export function parseRole(value: unknown): 'member' | 'admin' {
   const { role } = asBody(value)
   if (role !== 'member' && role !== 'admin') badRequest('Choose admin or member')
   return role
+}
+
+export function parseEnabled(value: unknown): boolean {
+  const { enabled } = asBody(value)
+  if (typeof enabled !== 'boolean') badRequest('Choose whether to enable the Commissioner')
+  return enabled
 }
 
 // null resets to the default. The byte cap keeps a long sheet in a multi-byte script inside the model request limit.
@@ -191,11 +207,16 @@ function isPushEndpoint(value: unknown): value is string {
   return url.protocol === 'https:' && PUSH_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))
 }
 
+// Base64url, as browsers send them: a 65-byte uncompressed P-256 point, which starts with 0x04, and a 16-byte secret.
+const P256DH_KEY = /^B[\w-]{86}=?$/
+const AUTH_SECRET = /^[\w-]{22}(==)?$/
+const isMatch = (value: unknown, pattern: RegExp): value is string => typeof value === 'string' && pattern.test(value)
+
 export function parseSubscription(value: unknown): PushSubscriptionInput & { timezone: string } {
   const body = asBody(value)
   const keys = asBody(body.keys)
   if (!isPushEndpoint(body.endpoint)) badRequest('Push endpoint is not valid')
-  if (typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') badRequest('Push keys are not valid')
+  if (!isMatch(keys.p256dh, P256DH_KEY) || !isMatch(keys.auth, AUTH_SECRET)) badRequest('Push keys are not valid')
   return { endpoint: body.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth }, timezone: timeZoneOrUtc(body.timezone) }
 }
 
@@ -215,8 +236,9 @@ function email(value: unknown): string {
   return normalized
 }
 
-export function parseEmailStart(value: unknown): string {
-  return email(asBody(value).email)
+export function parseEmailStart(value: unknown): { email: string; token: string | null } {
+  const body = asBody(value)
+  return { email: email(body.email), token: typeof body.token === 'string' ? body.token : null }
 }
 
 export function parseEmailCode(value: unknown): { email: string; code: string } {

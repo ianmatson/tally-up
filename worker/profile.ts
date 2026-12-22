@@ -5,7 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import type { User } from '../shared/api'
 import { type AppEnv, clearSessionCookie, currentUser, UPLOADED_AVATAR_PREFIX } from './auth'
 import { handOverSql } from './membership'
-import { parseProfile } from './validate'
+import { jsonBody, parseProfile } from './validate'
 
 const AVATAR_TYPE = 'image/jpeg'
 const AVATAR_MAX_BYTES = 150_000
@@ -32,7 +32,7 @@ profile.delete('/', async (c) => {
 })
 
 profile.patch('/', async (c) => {
-  const name = parseProfile(await c.req.json())
+  const name = parseProfile(await jsonBody(c))
   const user = currentUser(c)
   await c.env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, user.id).run()
   return c.json({ user: { ...user, name } })

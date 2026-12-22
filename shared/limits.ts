@@ -9,4 +9,7 @@ export const LIMITS = {
   personality: 4000,
   components: 20,
   goalDays: 366,
+  /** Groups one person can be in, and people one group can have. */
+  groups: 30,
+  groupMembers: 100,
 } as const
