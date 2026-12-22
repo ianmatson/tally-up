@@ -11,7 +11,18 @@ export const router = new Router()
 const positions = new Map<number, number>()
 let entry: number = history.state?.entry ?? 0
 
+let needsFullLoad = () => false
+
+/** Sets a check, made on every page change, for whether to load the page from the server instead of switching in place. */
+export function setFullLoadCheck(check: () => boolean) {
+  needsFullLoad = check
+}
+
 export function navigate(to: string, { replace = false } = {}) {
+  const target = new URL(to, window.location.href)
+  if (target.pathname !== window.location.pathname && needsFullLoad()) {
+    return window.location[replace ? 'replace' : 'assign'](target.href)
+  }
   positions.set(entry, pageScrollTop())
   if (!replace) entry = Math.random()
   history[replace ? 'replaceState' : 'pushState']({ entry }, '', to)
@@ -23,6 +34,7 @@ export function navigate(to: string, { replace = false } = {}) {
 }
 
 window.addEventListener('popstate', async () => {
+  if (window.location.pathname !== router.url.pathname && needsFullLoad()) return window.location.reload()
   positions.set(entry, pageScrollTop())
   entry = history.state?.entry ?? 0
   router.url = new URL(window.location.href)

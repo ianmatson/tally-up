@@ -1,10 +1,13 @@
 import { mount } from 'svelte'
 import './app.css'
 import App from './App.svelte'
+import { watchForUpdates } from '$lib/app-update'
 import { registerServiceWorker } from '$lib/push'
-import { navigate } from '$lib/router.svelte'
+import { queryClient } from '$lib/queries'
+import { navigate, setFullLoadCheck } from '$lib/router.svelte'
 
 registerServiceWorker(navigate)
+setFullLoadCheck(watchForUpdates(() => queryClient.isMutating() > 0))
 
 mount(App, { target: document.getElementById('app')! })
 
