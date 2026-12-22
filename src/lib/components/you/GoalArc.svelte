@@ -2,6 +2,7 @@
   import type { GoalDetail } from '$shared/api'
   import CountUp from '$lib/components/CountUp.svelte'
   import LogCalendar from '$lib/components/LogCalendar.svelte'
+  import { smoothPath } from '$lib/chart'
   import { formatDate, formatDayLabel, formatPercent, whose } from '$lib/format'
   import type { GoalProgress } from '$lib/progress'
   import type { TrainingLog } from '$lib/scorecard'
@@ -35,8 +36,8 @@
   const floor = HEIGHT - PAD.bottom
   const x = (d: number) => PAD.left + (d / total) * plotWidth
   const y = (v: number) => PAD.top + (1 - Math.min(1, v)) * (floor - PAD.top)
-  const points = $derived([[x(0), y(0)], ...days.map((d, i) => [x(i + 1), y(d.cumulative)])])
-  const line = $derived(points.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join(' '))
+  const points = $derived([[x(0), y(0)], ...days.map((d, i): [number, number] => [x(i + 1), y(d.cumulative)])] as [number, number][])
+  const line = $derived(smoothPath(points))
   const here = $derived(points[days.length])
   const mark = $derived(points[index + 1])
 
@@ -55,7 +56,7 @@
   }
 </script>
 
-<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="arc-heading">
+<section class="rise-in [animation-delay:60ms] rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="arc-heading">
   <div class="flex items-start justify-between gap-3">
     <div class="min-w-0">
       <h2 id="arc-heading" class="text-[0.8rem] text-muted-foreground">
@@ -99,18 +100,18 @@
           <text x={PAD.left + plotWidth} y={HEIGHT - 6} text-anchor="end" class="fill-muted-foreground text-[11px]">{formatDate(goal.endDate)}</text>
         {/if}
         <line x1={x(0)} y1={y(0)} x2={x(total)} y2={y(1)} stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4 5" opacity="0.6" />
-        <path d="{line} L{here[0].toFixed(1)} {floor} L{PAD.left} {floor} Z" fill="url(#you-area)" />
+        <path d="{line} L{here[0].toFixed(1)} {floor} L{PAD.left} {floor} Z" fill="url(#you-area)" class="appear [animation-delay:200ms]" />
         {#if projecting}
           <line x1={here[0]} y1={here[1]} x2={x(total)} y2={y(log.projection!)} stroke="var(--foreground)" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round" />
           <circle cx={x(total)} cy={y(log.projection!)} r="3.5" fill="var(--card)" stroke="var(--foreground)" stroke-width="2" />
         {/if}
-        <path d={line} fill="none" stroke="var(--foreground)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
-        <line x1={mark[0]} x2={mark[0]} y1={PAD.top} y2={floor} stroke="var(--foreground)" stroke-width="1" opacity="0.3" />
-        <circle cx={mark[0]} cy={mark[1]} r="4.5" fill="var(--foreground)" stroke="var(--card)" stroke-width="2" />
+        <path d={line} pathLength="1" fill="none" stroke="var(--foreground)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" class="draw-line" />
+        {#if picked !== null}<line x1={mark[0]} x2={mark[0]} y1={PAD.top} y2={floor} stroke="var(--foreground)" stroke-width="1" opacity="0.3" />{/if}
+        <circle cx={mark[0]} cy={mark[1]} r="5" fill="var(--highlight)" stroke="var(--foreground)" stroke-width="2" class="appear" />
       {/if}
     </svg>
   </div>
-  <p class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+  <p class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
     <span class="flex items-center gap-2"><span class="w-3 border-t-2 border-foreground"></span>{who ?? 'You'}</span>
     <span class="flex items-center gap-2"><span class="w-3 border-t-[1.5px] border-dashed border-muted-foreground"></span>Even pace</span>
     {#if projecting}

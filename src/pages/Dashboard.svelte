@@ -3,6 +3,7 @@
   import XIcon from '@lucide/svelte/icons/x'
   import type { CommissionerPin, Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import { addDays, daysBetween, msUntil } from '$shared/dates'
+  import EmptyState from '$lib/components/EmptyState.svelte'
   import FeedList from '$lib/components/FeedList.svelte'
   import PinnedComment from '$lib/components/PinnedComment.svelte'
   import GoalProgressCard from '$lib/components/GoalProgressCard.svelte'
@@ -63,7 +64,7 @@
       <h1 class="page-title min-w-0 wrap-anywhere">{recap && goal ? goal.name : greeting(user.name, now)}</h1>
       <button
         type="button"
-        class="flex shrink-0 items-center gap-2 rounded-full bg-card py-1 pr-3 pl-1 text-xs font-medium transition-colors hover:bg-accent"
+        class="press flex shrink-0 items-center gap-2 rounded-full bg-card py-1 pr-3 pl-1 text-xs font-medium shadow-card hover:bg-accent"
         aria-label="Show {formatMembers(group.members.length)}"
         onclick={onShowMembers}
       >
@@ -151,9 +152,7 @@
       <section class="flex flex-col gap-3 pt-3 lg:pt-0" aria-labelledby="activity-heading">
         <h2 id="activity-heading" class="px-1 font-semibold tracking-tight">Activity</h2>
         {#if goal.entries.length === 0}
-          <p class="rounded-card bg-card shadow-card px-5 py-8 text-center text-sm text-muted-foreground">
-            {canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}
-          </p>
+          <EmptyState>{canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}</EmptyState>
         {:else}
           <FeedList {group} {goal} entries={goal.entries} {now} {user} {onOpen} />
         {/if}

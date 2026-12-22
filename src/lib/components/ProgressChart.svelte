@@ -5,8 +5,12 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from 'svelte'
+  import { cubicInOut } from 'svelte/easing'
+  import { Tween } from 'svelte/motion'
   import { smoothPath } from '$lib/chart'
   import { formatDate, formatOrdinal } from '$lib/format'
+  import { playOnce, prefersReducedMotion } from '$lib/motion'
   import { rankSeries } from '$lib/standings'
 
   let { days, series, reference, format, minScale, label, focusId, highlightId, height = 232, mode = 'value', labelIds = null }: {
@@ -36,6 +40,7 @@
   const BACKGROUND_OPACITY = 0.3
   /** Places cross far more often than totals do, so the lines behind the named ones sit further back. */
   const BACKGROUND_OPACITY_PLACES = 0.16
+  const MORPH_MS = 520
 
   const clipId = $props.id()
   let width = $state(0)
@@ -51,7 +56,7 @@
 
   const ranks = $derived(rankSeries(series))
   /** What each line plots: its running total, or its place. */
-  const plotted = $derived(series.map((s, i) => ({ ...s, points: ranking ? ranks[i] : s.values, ranks: ranks[i] })))
+  const plotted = $derived(series.map((s, i) => ({ ...s, index: i, points: ranking ? ranks[i] : s.values, ranks: ranks[i] })))
   const places = $derived(Math.max(2, series.length))
 
   const leader = $derived(Math.max(minScale, ...series.map((s) => s.values[last])))
@@ -69,8 +74,22 @@
 
   const x = (i: number) => left + (last === 0 ? plotWidth / 2 : (i / last) * plotWidth)
   // First place sits at the top, so a line that climbs is a member climbing.
-  const y = (v: number) => (ranking ? PAD.top + ((v - 1) / (places - 1)) * plotHeight : PAD.top + plotHeight - (v / yMax) * plotHeight)
-  const path = (values: number[]) => smoothPath(values.map((v, i) => [x(i), y(v)]))
+  const level = (v: number) => (ranking ? 1 - (v - 1) / (places - 1) : v / yMax)
+  const atLevel = (l: number) => PAD.top + (1 - l) * plotHeight
+  const y = (v: number) => atLevel(level(v))
+  const path = (levels: number[]) => smoothPath(levels.map((l, i) => [x(i), atLevel(l)]))
+
+  // Lines glide to their new places when the ranking or the scale changes. Heights are kept as shares of the plot,
+  // so a resize never animates, and lines that gained a day or a member move at once.
+  const levels = $derived(plotted.map((s) => s.points.map(level)))
+  const shown = new Tween(untrack(() => levels), { duration: MORPH_MS, easing: cubicInOut })
+  $effect(() => {
+    const next = levels
+    const from = untrack(() => shown.current)
+    const sameShape = from.length === next.length && from.every((line, i) => line.length === next[i].length)
+    shown.set(next, { duration: sameShape && !prefersReducedMotion() ? MORPH_MS : 0 })
+  })
+  const lineOf = (s: { index: number }) => shown.current[s.index] ?? levels[s.index]
 
   const emphasis = (id: string) => (id === focusId ? 2 : named.has(id) ? 1 : 0)
   const ordered = $derived(plotted.toSorted((a, b) => emphasis(a.id) - emphasis(b.id)))
@@ -83,7 +102,7 @@
   const endLabels = $derived.by(() => {
     const labels = plotted
       .filter((s) => named.has(s.id))
-      .map((s) => ({ id: s.id, name: s.name, y: y(s.points[last]) }))
+      .map((s) => ({ id: s.id, name: s.name, y: atLevel(lineOf(s)[last] ?? 0) }))
       .sort((a, b) => a.y - b.y)
     for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + MIN_LABEL_GAP)
     const floor = PAD.top + plotHeight
@@ -141,10 +160,14 @@
       onkeydown={onKeydown}
       onblur={() => (hover = null)}
     >
-      {#each yTicks as tick (tick)}
-        <line x1={left} x2={left + plotWidth} y1={y(tick)} y2={y(tick)} stroke="var(--border)" stroke-width="1" />
-        <text x={left - 8} y={y(tick)} dy="0.32em" text-anchor="end" class="fill-muted-foreground text-[11px] tabular">{tickLabel(tick)}</text>
-      {/each}
+      {#key `${mode}:${yMax}:${places}`}
+        <g class="appear">
+          {#each yTicks as tick (tick)}
+            <line x1={left} x2={left + plotWidth} y1={y(tick)} y2={y(tick)} stroke="var(--border)" stroke-width="1" />
+            <text x={left - 8} y={y(tick)} dy="0.32em" text-anchor="end" class="fill-muted-foreground text-[11px] tabular">{tickLabel(tick)}</text>
+          {/each}
+        </g>
+      {/key}
       {#each xTicks as i (i)}
         <text
           x={x(i)}
@@ -159,14 +182,19 @@
       </clipPath>
 
       {#if reference && !ranking}
-        <path d={path(reference)} clip-path="url(#{clipId})" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.7" />
+        <g class="appear">
+          <path d={path(reference.map(level))} clip-path="url(#{clipId})" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4 5" opacity="0.6" />
+        </g>
       {/if}
 
       {#each ordered as s (s.id)}
         {@const strong = s.id === focusId || (focusId === null && s.id === highlightId)}
         <g opacity={opacity(s.id)} class="transition-opacity duration-200">
           <path
-            d={path(s.points)}
+            d={path(lineOf(s))}
+            pathLength="1"
+            class="draw-line"
+            {@attach playOnce}
             fill="none"
             stroke={s.color}
             stroke-width={strong ? 3 : crowded && !named.has(s.id) ? (ranking ? 1 : 1.5) : 2}
@@ -174,19 +202,19 @@
             stroke-linecap="round"
           />
           {#if !crowded || named.has(s.id) || s.id === focusId}
-            <circle cx={x(last)} cy={y(s.points[last])} r="4" fill={s.color} stroke="var(--card)" stroke-width="2" />
+            <circle cx={x(last)} cy={atLevel(lineOf(s)[last] ?? 0)} r="4" fill={s.color} stroke="var(--card)" stroke-width="2" class="appear [animation-delay:450ms]" {@attach playOnce} />
           {/if}
         </g>
       {/each}
 
       {#each endLabels as l (l.id)}
-        <text x={x(last) + 10} y={l.y} dy="0.32em" class="fill-foreground text-[12px] font-medium">{l.name}</text>
+        <text x={x(last) + 10} y={l.y} dy="0.32em" class="appear fill-foreground text-[12px] font-medium [animation-delay:450ms]" {@attach playOnce}>{l.name}</text>
       {/each}
 
       {#if hover !== null}
         <line x1={x(index)} x2={x(index)} y1={PAD.top} y2={PAD.top + plotHeight} stroke="var(--foreground)" stroke-width="1" opacity="0.35" />
         {#each tooltipRows as s (s.id)}
-          <circle cx={x(index)} cy={y(s.points[index])} r="4" fill={s.color} stroke="var(--card)" stroke-width="2" />
+          <circle cx={x(index)} cy={atLevel(lineOf(s)[index] ?? 0)} r="4" fill={s.color} stroke="var(--card)" stroke-width="2" />
         {/each}
       {/if}
     </svg>

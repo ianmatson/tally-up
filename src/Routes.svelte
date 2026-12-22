@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createQuery } from '@tanstack/svelte-query'
   import LoadError from '$lib/components/LoadError.svelte'
+  import LaunchMark from '$lib/components/LaunchMark.svelte'
   import { meQuery } from '$lib/queries'
   import { resolveRoute, router } from '$lib/router.svelte'
   import GroupShell from './pages/GroupShell.svelte'
@@ -20,7 +21,7 @@
 </svelte:head>
 
 {#if me.isPending}
-  <div class="grid min-h-dvh place-items-center text-muted-foreground">Loading…</div>
+  <LaunchMark />
 {:else if me.isError && me.data === undefined}
   <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4">
     <LoadError message="Could not reach the server." onRetry={() => me.refetch()} />

@@ -16,7 +16,7 @@
   <!-- Lets the page fade out under the pill instead of being cut off by the screen edge. -->
   <div class="absolute inset-x-0 bottom-0 -z-10 h-28 bg-linear-to-t from-background/90 to-transparent" aria-hidden="true"></div>
   <div
-    class="pointer-events-auto relative mx-auto grid h-14 max-w-md items-center rounded-full bg-gradient-to-b from-nav/55 to-nav/80 p-1.5 backdrop-blur-md backdrop-saturate-[1.8] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-1px_0_rgb(0_0_0/0.05),0_10px_30px_rgb(0_0_0/0.14)] ring-1 ring-black/5 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_10px_30px_rgb(0_0_0/0.55)] dark:ring-white/10"
+    class="pointer-events-auto relative mx-auto grid h-14 max-w-md items-center rounded-full bg-gradient-to-b from-nav/75 to-nav/90 p-1.5 backdrop-blur-xl backdrop-saturate-[1.8] shadow-[inset_0_1px_0_rgb(255_255_255/0.9),0_1px_2px_rgb(41_37_24/0.06),0_12px_32px_-4px_rgb(41_37_24/0.2)] ring-1 ring-black/5 dark:from-nav/60 dark:to-nav/80 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_10px_30px_rgb(0_0_0/0.55)] dark:ring-white/10"
     style="grid-template-columns: repeat({slots.length}, minmax(0, 1fr))"
   >
     {#if activeIndex >= 0}
@@ -31,7 +31,7 @@
         <a
           href={slot.href}
           class={cn(
-            'relative z-10 grid h-full place-items-center rounded-full text-[0.8rem] font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground',
+            'press relative z-10 grid h-full place-items-center rounded-full text-[0.8rem] font-medium max-[359px]:text-[0.72rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground',
             i === activeIndex ? 'text-primary-foreground' : 'text-foreground/70 hover:text-foreground',
           )}
           aria-current={i === activeIndex ? 'page' : undefined}

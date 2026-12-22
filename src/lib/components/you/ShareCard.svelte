@@ -7,7 +7,7 @@
   import ReachedTotal from '$lib/components/ReachedTotal.svelte'
   import PillTabs from '$lib/components/PillTabs.svelte'
   import { dayWord, formatCountdown, formatNumber, formatNumberDown, memberLabel, roundDays, whose } from '$lib/format'
-  import { expand } from '$lib/motion'
+  import { expand, resize } from '$lib/motion'
   import { memberColors, OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
   import { goalShares, loggedByMember, periodsSpanGoal, personalGoals, sharedPeriodLabel, type PersonalScope } from '$lib/personal-goals'
   import { creditEntries, type GoalProgress, memberScores } from '$lib/progress'
@@ -28,6 +28,7 @@
 
   let scope = $state<PersonalScope>('period')
   let all = $state(false)
+  let card = $state<HTMLElement>()
 
   const finished = $derived(progress.phase === 'finished')
   const whole = $derived(goalShares(group, goal, userId, now))
@@ -115,10 +116,10 @@
   </li>
 {/snippet}
 
-<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="share-heading">
+<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="share-heading" bind:this={card}>
   <div class="flex items-center justify-between gap-3">
     <h2 id="share-heading" class="font-semibold tracking-tight">{who ? `${their} share` : 'Your share'}</h2>
-    {#if tabs}<PillTabs {options} bind:value={scope} label="Period" />{/if}
+    {#if tabs}<PillTabs {options} bind:value={() => scope, (next) => resize(card, () => (scope = next))} label="Period" />{/if}
   </div>
 
   <div class="mt-4 flex items-end justify-between gap-3">

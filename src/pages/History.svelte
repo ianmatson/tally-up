@@ -2,6 +2,7 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import { createQuery } from '@tanstack/svelte-query'
   import type { GoalOutcome, GoalSummary, GroupDetail } from '$shared/api'
+  import EmptyState from '$lib/components/EmptyState.svelte'
   import TallyGlyph from '$lib/components/TallyGlyph.svelte'
   import { Badge } from '$lib/components/ui/badge'
   import { formatDate, formatDateRange, formatOrdinal, formatPercent } from '$lib/format'
@@ -38,7 +39,7 @@
     <p class="mt-0.5 text-sm text-muted-foreground">Every goal this group has taken on</p>
   </div>
   {#if group.goals.length === 0}
-    <p class="rounded-card bg-card shadow-card px-5 py-8 text-center text-sm text-muted-foreground">No goals yet.</p>
+    <EmptyState>No goals yet.</EmptyState>
   {:else}
     <ul class="rise-in divide-y overflow-hidden rounded-card bg-card shadow-card">
       {#each group.goals as goal (goal.id)}
@@ -49,12 +50,14 @@
             class="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-accent"
           >
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2">
-                <span class="truncate font-medium">{goal.name}</span>
-                {#if !goal.archived}<Badge variant="highlight">Current</Badge>{/if}
-              </div>
+              <div class="font-medium wrap-anywhere">{goal.name}</div>
               <div class="truncate text-sm text-muted-foreground">{formatDateRange(goal.startDate, goal.endDate)}</div>
-              {#if outcome}<div class="mt-0.5 text-xs text-muted-foreground">{result(goal, outcome)}</div>{/if}
+              {#if outcome || !goal.archived}
+                <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                  {#if !goal.archived}<Badge variant="highlight">Current</Badge>{/if}
+                  {#if outcome}{result(goal, outcome)}{/if}
+                </div>
+              {/if}
             </div>
             {#if outcome && outcome.phase !== 'upcoming'}
               {@const s = spark(outcome)}

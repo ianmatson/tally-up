@@ -1,5 +1,6 @@
 <script lang="ts">
   import CrownIcon from '@lucide/svelte/icons/crown'
+  import { smoothPath } from '$lib/chart'
   import HatchTrack from './HatchTrack.svelte'
 
   const STEPS = [
@@ -20,9 +21,10 @@
     { emoji: '😂', count: 1, mine: false },
   ]
 
+  const line = smoothPath([[0, 88], [30, 80], [60, 74], [90, 63], [120, 57], [150, 45], [180, 40]])
   const CHART = {
-    line: 'M0,88 L30,80 L60,74 L90,63 L120,57 L150,45 L180,40',
-    area: 'M0,88 L30,80 L60,74 L90,63 L120,57 L150,45 L180,40 L180,96 L0,96Z',
+    line,
+    area: `${line}L180,96L0,96Z`,
     projection: 'M180,40 L262,8',
   }
 </script>
@@ -31,7 +33,7 @@
   <h2 id="how-heading" class="text-sm font-medium text-muted-foreground">How it works</h2>
   <ol class="mt-4 grid gap-3 sm:grid-cols-3">
     {#each STEPS as step, i (step.title)}
-      <li class="flex gap-4 rounded-card bg-card p-5 sm:flex-col sm:gap-3 sm:p-6">
+      <li class="flex gap-4 rounded-card bg-card p-5 shadow-card sm:flex-col sm:gap-3 sm:p-6">
         <span class="tabular grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{i + 1}</span>
         <div>
           <h3 class="font-semibold tracking-tight">{step.title}</h3>
@@ -56,7 +58,7 @@
         <svg viewBox="0 0 270 100" class="w-full">
           <defs>
             <linearGradient id="landing-area" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stop-color="var(--highlight)" stop-opacity="0.6" />
+              <stop offset="0%" stop-color="var(--highlight)" stop-opacity="var(--chart-area-opacity)" />
               <stop offset="100%" stop-color="var(--highlight)" stop-opacity="0" />
             </linearGradient>
           </defs>
@@ -136,6 +138,7 @@
     flex-direction: column;
     border-radius: var(--radius-card);
     background: var(--card);
+    box-shadow: var(--card-shadow);
     padding: 1.25rem;
 
     @media (min-width: 40rem) {

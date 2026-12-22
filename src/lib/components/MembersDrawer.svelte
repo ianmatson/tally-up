@@ -62,7 +62,7 @@
         <Drawer.Description>{group.name} · {formatMembers(group.members.length)}</Drawer.Description>
         <DrawerCloseButton />
       </Drawer.Header>
-      <ul class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
+      <ul class="scroll-fade-b scroll-fade-b-6 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-6">
         {#each group.members as member (member.id)}
           {@const badge = badgeFor(group, member.id, now)}
           {@const canExpand = hasHonors || !!badge}
@@ -100,7 +100,7 @@
           </li>
         {/each}
       </ul>
-      <Drawer.Footer class="pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <Drawer.Footer class="pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {#if group.isAdmin}
           <Button href="/g/{group.id}/admin" variant="secondary" size="lg" class="h-12" onclick={() => (open = false)}>Invite or manage members</Button>
         {/if}

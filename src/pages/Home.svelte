@@ -70,14 +70,14 @@
       {#each groups.data as group, i (group.id)}
         <a
           href="/g/{group.id}"
-          class="rise-in flex items-center gap-3 rounded-card bg-card shadow-card px-4 py-4 transition-colors hover:bg-accent"
+          class="rise-in press flex items-center gap-3 rounded-card bg-card px-4 py-4 shadow-card hover:bg-accent active:scale-[0.985]"
           style="animation-delay: {i * 50}ms"
         >
           <span class="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-sm font-semibold">{initials(group.name)}</span>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2 font-medium">
               <span class="truncate">{group.name}</span>
-              {#if group.isAdmin}<Badge variant="highlight">Admin</Badge>{/if}
+              {#if group.isAdmin}<Badge variant="secondary" class="text-muted-foreground">Admin</Badge>{/if}
             </div>
             <div class="text-sm text-muted-foreground">{formatMembers(group.memberCount)}</div>
           </div>

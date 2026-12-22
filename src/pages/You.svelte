@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import type { Entry, GoalDetail, GroupDetail, User } from '$shared/api'
+  import EmptyState from '$lib/components/EmptyState.svelte'
   import FeedList from '$lib/components/FeedList.svelte'
   import PillSelect from '$lib/components/PillSelect.svelte'
   import MemberHonors from '$lib/components/MemberHonors.svelte'
@@ -12,6 +13,7 @@
   import { formatDate, memberLabel, whose } from '$lib/format'
   import { creditEntries, goalProgress, memberScores } from '$lib/progress'
   import { isCalendarMonth, trainingLog } from '$lib/scorecard'
+  import { stickyColumn } from '$lib/sticky'
 
   let { group, goal, now, user, onOpen }: {
     group: GroupDetail
@@ -72,15 +74,15 @@
     {/if}
   </div>
   {#if !goal || !progress || !member || !log?.days.length}
-    <p class="rounded-card bg-card shadow-card px-5 py-8 text-center text-sm text-muted-foreground">
+    <EmptyState>
       {#if !goal}Your group has no current goal.
       {:else if !member}Join this group to see your share.
       {:else if !goal.components.length}This goal has no activities yet.
       {:else}Your progress will appear when the challenge starts.{/if}
-    </p>
+    </EmptyState>
   {:else}
     <div class="grid items-start gap-3 lg:grid-cols-2 lg:gap-4">
-      <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:gap-4">
+      <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:sticky lg:gap-4" {@attach stickyColumn}>
         <ShareCard {group} {goal} userId={subjectId} viewerId={user.id} {who} {progress} {now} {month} />
         {#if group.members.length > 1}
           <GroupBreakdown {scores} {progress} {group} userId={subjectId} viewerId={user.id} />
@@ -106,7 +108,7 @@
           {#if entries.length}
             <FeedList {group} {goal} {entries} {now} {user} {onOpen} />
           {:else}
-            <p class="rounded-card bg-card shadow-card p-5 text-sm text-muted-foreground">{who ? 'No activity yet.' : 'No activity yet. Tap + to log your first tally.'}</p>
+            <EmptyState>{who ? 'No activity yet.' : 'No activity yet. Tap + to log your first tally.'}</EmptyState>
           {/if}
         </section>
       </div>

@@ -16,7 +16,7 @@
     <DemoPhone />
   </div>
 
-  <div class="rise-in absolute top-[41%] left-0 w-[212px] [animation-delay:500ms]">
+  <div class="rise-in absolute -bottom-5 left-0 w-[212px] [animation-delay:500ms] lg:top-[34%] lg:bottom-auto">
     <div class="float rounded-[20px] bg-card p-3 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.28)] ring-1 ring-black/5 dark:ring-white/10">
       <div class="flex items-center gap-2">
         <span class="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-[0.6rem] font-semibold text-muted-foreground">BO</span>
@@ -35,7 +35,7 @@
     </div>
   </div>
 
-  <div class="rise-in absolute right-0 bottom-[19%] w-[220px] [animation-delay:700ms]">
+  <div class="rise-in absolute right-0 bottom-[10%] w-[220px] [animation-delay:700ms] lg:bottom-[17%]">
     <div class="float float-late flex items-center gap-2.5 rounded-[20px] bg-card p-3 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.28)] ring-1 ring-black/5 dark:ring-white/10">
       <span class="grid size-8 shrink-0 place-items-center rounded-full bg-highlight text-highlight-foreground">
         <CrownIcon class="size-4" />

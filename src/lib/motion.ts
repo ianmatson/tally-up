@@ -23,3 +23,10 @@ export async function resize(node: HTMLElement | undefined, change: () => void) 
 }
 
 export const expand = (node: Element) => slide(node, { duration: prefersReducedMotion() ? 0 : EXPAND_MS, easing: cubicOut })
+
+/** Drops an entrance animation once it has played, so moving the element within its list does not play it again. */
+export function playOnce(node: Element) {
+  const done = () => node.classList.remove('draw-line', 'appear')
+  node.addEventListener('animationend', done, { once: true })
+  return () => node.removeEventListener('animationend', done)
+}

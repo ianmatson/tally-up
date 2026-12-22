@@ -86,7 +86,7 @@
   </th>
 {/snippet}
 
-<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="breakdown-heading">
+<section class="rise-in [animation-delay:60ms] rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="breakdown-heading">
   <h2 id="breakdown-heading" class="font-semibold tracking-tight">Who’s carrying what</h2>
   {#if many && expanded}
     <div class="pt-3" transition:expand>
