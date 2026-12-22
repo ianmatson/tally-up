@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Comment, CommissionerBadge, CommissionerPin, GoalDetail } from '$shared/api'
+import type { Comment, CommissionerBadge, CommissionerPin } from '$shared/api'
 import {
   activeBadges,
   activeBanner,
@@ -166,25 +166,23 @@ describe('Commissioner reactions', () => {
     expect(reactionChips(entry, false).map((c) => [c.emoji, c.commissionerIds])).toEqual([['👍', []], ['🔥', []]])
   })
 
-  it('removes one by reply id, or all, without touching other goals', () => {
-    const goal = { id: 'g', entries: [{ id: 'e', comments }, { id: 'f', comments: [comment('9')] }] } as unknown as GoalDetail
-    const reactionsIn = (g: GoalDetail) => g.entries[0].comments.map((c) => c.commissionerReaction)
-    const one = withoutCommissionerReaction(goal, '2')
-    expect(reactionsIn(one)).toEqual([undefined, undefined, undefined, '🫡', '🔥', '💀'])
-    expect(one.entries[1]).toBe(goal.entries[1])
-    expect(reactionsIn(withoutCommissionerReaction(goal)).filter(Boolean)).toEqual([])
-    expect(withoutCommissionerReaction(goal, 'nope')).toBe(goal)
-    expect(reactionsIn(goal)[1]).toBe('🔥')
+  it('removes one by reply id, or all, without touching other logs', () => {
+    const log = { id: 'e', comments }
+    const reactionsIn = (e: { comments: Comment[] }) => e.comments.map((c) => c.commissionerReaction)
+    expect(reactionsIn(withoutCommissionerReaction(log, '2'))).toEqual([undefined, undefined, undefined, '🫡', '🔥', '💀'])
+    expect(reactionsIn(withoutCommissionerReaction(log)).filter(Boolean)).toEqual([])
+    expect(withoutCommissionerReaction(log, 'nope')).toBe(log)
+    expect(reactionsIn(log)[1]).toBe('🔥')
   })
 
   it('has a signature that moves when a reply arrives, reacts or goes', () => {
-    const goal = (list: Comment[]) => ({ entries: [{ comments: list }] }) as unknown as GoalDetail
-    const base = commissionerSignature(goal(comments))
-    expect(commissionerSignature(goal([...comments]))).toBe(base)
-    expect(commissionerSignature(goal([...comments, comment('7')]))).toBe(base)
-    expect(commissionerSignature(goal([...comments, comment('7', { userId: null })]))).not.toBe(base)
-    expect(commissionerSignature(goal(comments.filter((c) => c.id !== '3')))).not.toBe(base)
-    expect(commissionerSignature(goal(comments.map((c) => (c.id === '2' ? { ...c, commissionerReaction: undefined } : c))))).not.toBe(base)
-    expect(commissionerSignature(undefined)).toBe('')
+    const logs = (list: Comment[]) => [{ comments: list }]
+    const base = commissionerSignature(logs(comments))
+    expect(commissionerSignature(logs([...comments]))).toBe(base)
+    expect(commissionerSignature(logs([...comments, comment('7')]))).toBe(base)
+    expect(commissionerSignature(logs([...comments, comment('7', { userId: null })]))).not.toBe(base)
+    expect(commissionerSignature(logs(comments.filter((c) => c.id !== '3')))).not.toBe(base)
+    expect(commissionerSignature(logs(comments.map((c) => (c.id === '2' ? { ...c, commissionerReaction: undefined } : c))))).not.toBe(base)
+    expect(commissionerSignature([])).toBe('')
   })
 })

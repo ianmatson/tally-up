@@ -1,4 +1,6 @@
 import { achievementStatements, GROUP_TITLES_SQL } from './achievements'
+import { allEntries, crewStats, entryPage, singleEntry } from './feed'
+import { goalScores } from './goal-totals'
 import { groupOutcomes } from './history'
 import { handOverSql, OWNER_TO_ACTOR_SQL, removeMemberSql, SET_ROLE_SQL } from './membership'
 import { type EarnedTitle } from '../shared/achievements'
@@ -10,11 +12,10 @@ import type {
   Comment,
   CommentMention,
   Component,
-  Entry,
-  EntryAmount,
   EntryInput,
-  GoalDetail,
+  GoalResponse,
   GoalSummary,
+  GoalWithEntries,
   GroupDetail,
   GroupSummary,
   InvitePreview,
@@ -28,15 +29,15 @@ import { LIMITS } from '../shared/limits'
 import { type ActivityLine, describeActivity } from '../shared/units'
 import { GROUP_EFFECTS_SQL, groupEffects } from './commissioner/effects'
 import { answerMention, configure, setPersonality, startMention } from './commissioner'
-import { COMMENTS_SQL, NOTE_RUNS_SQL, createComment, noteStatuses, threads, type CommentRow, type NoteRunRow } from './comments'
+import { COMMENTS_SQL, createComment, threads, type CommentRow } from './comments'
 import { mentionsCommissioner, normalizeReaction } from '../shared/social'
 import { type AppEnv, currentUser } from './auth'
 import { notifyUsers, type PushPayload } from './notifications'
 import {
   CLEAR_AMOUNTS_SQL, DELETE_EMPTY_ENTRIES_SQL, ENTRY_ACTIVITY_SQL, GOAL_COMPONENT_COUNT_SQL, INSERT_AMOUNTS_SQL,
-  NOTE_MENTIONS_COLUMN, mentionStatements, noteMentions,
+  mentionStatements, noteMentions,
 } from './entries'
-import { DETACH_PHOTO_SQL, INSERT_PHOTO_SQL, MEMBER_PHOTO_SQL, PHOTO_MAX_BYTES, PHOTO_PATH, PHOTO_TYPE } from './photos'
+import { DETACH_PHOTO_SQL, INSERT_PHOTO_SQL, MEMBER_PHOTO_SQL, PHOTO_MAX_BYTES, PHOTO_TYPE } from './photos'
 import { profile } from './profile'
 import {
   ALL_DAYS_MASK,
@@ -91,7 +92,7 @@ const userId = (c: Context<AppEnv>) => currentUser(c).id
 
 
 function inBackground(c: Context<AppEnv>, work: Promise<unknown>) {
-  c.executionCtx.waitUntil(work.catch((error) => console.error('Notification failed', error)))
+  c.executionCtx.waitUntil(work.catch((error) => console.error('Background work failed', error)))
 }
 
 function newInviteCode(): string {
@@ -283,7 +284,7 @@ api.get('/groups/:groupId/outcomes', async (c) => {
     db.prepare('SELECT * FROM goals WHERE group_id = ? ORDER BY created_at DESC').bind(group.id),
   ])
   const roster = (members.results as (Omit<Member, 'isAdmin'> & { isAdmin: number })[]).map((m) => ({ ...m, isAdmin: m.isAdmin === 1 }))
-  return c.json(await groupOutcomes(db, group, (goals.results as GoalRow[]).map(toGoalSummary), roster, userId(c)))
+  return c.json(await groupOutcomes(db, group, (goals.results as GoalRow[]).map(toGoalSummary), roster, userId(c), (work) => inBackground(c, work)))
 })
 
 api.patch('/groups/:groupId', async (c) => {
@@ -440,73 +441,46 @@ api.post('/groups/:groupId/goals', async (c) => {
   return c.json({ id: goalId }, 201)
 })
 
-type EntryRow = Omit<Entry, 'amounts' | 'reactions' | 'comments'>
-
-async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Promise<GoalDetail> {
-  const [access, components, entries, amounts, reactions, comments, noteRuns] = await db.batch([
-    db.prepare(MEMBER_GOAL_SQL).bind(uid, goalId),
-    db
-      .prepare('SELECT id, name, unit, target, weight, period, relative_to AS relativeTo, ratio FROM components WHERE goal_id = ? ORDER BY position')
-      .bind(goalId),
-    db
-      .prepare(
-        `SELECT e.id, e.user_id AS userId, e.date, e.note, e.occurred_at AS occurredAt,
-           e.created_at AS createdAt, '${PHOTO_PATH}' || p.key AS photoUrl, ${NOTE_MENTIONS_COLUMN}
-         FROM entries e LEFT JOIN photos p ON p.entry_id = e.id
-         WHERE e.goal_id = ? ORDER BY e.created_at DESC`,
-      )
-      .bind(goalId),
-    db
-      .prepare(
-        `SELECT a.entry_id AS entryId, a.component_id AS componentId, a.amount FROM entry_amounts a
-         JOIN entries e ON e.id = a.entry_id WHERE e.goal_id = ?`,
-      )
-      .bind(goalId),
-    db
-      .prepare(
-        `SELECT r.entry_id AS entryId, r.emoji, r.user_id AS userId FROM reactions r JOIN entries e ON e.id = r.entry_id
-         WHERE e.goal_id = ? ORDER BY r.created_at`,
-      )
-      .bind(goalId),
-    db
-      .prepare(
-        `${COMMENTS_SQL} WHERE e.goal_id = ? ORDER BY c.created_at`,
-      )
-      .bind(goalId),
-    db.prepare(`${NOTE_RUNS_SQL} WHERE e.goal_id = ?`).bind(goalId),
+/** A goal with every log. Only for apps left open since before the feed came in pages. Nothing current asks for it. */
+async function goalWithEntries(db: D1Database, goal: GoalRow): Promise<GoalWithEntries> {
+  const [{ results: components }, entries] = await Promise.all([
+    db.prepare('SELECT id, name, unit, target, weight, period, relative_to AS relativeTo, ratio FROM components WHERE goal_id = ? ORDER BY position').bind(goal.id).all<Component>(),
+    allEntries(db, goal.id),
   ])
-  const goal = (access.results[0] as GoalRow | undefined) ?? notFound()
-  const commentsByEntry = threads(comments.results as CommentRow[])
-  const noteStatusByEntry = noteStatuses(noteRuns.results as NoteRunRow[])
-  const amountsByEntry = new Map<string, EntryAmount[]>()
-  for (const { entryId, ...line } of amounts.results as (EntryAmount & { entryId: string })[]) {
-    const list = amountsByEntry.get(entryId) ?? []
-    list.push(line)
-    amountsByEntry.set(entryId, list)
-  }
-  const position = new Map((components.results as Component[]).map((component, i) => [component.id, i]))
-  for (const list of amountsByEntry.values()) list.sort((a, b) => position.get(a.componentId)! - position.get(b.componentId)!)
-  const reactionsByEntry = new Map<string, Map<string, string[]>>()
-  for (const r of reactions.results as { entryId: string; emoji: string; userId: string }[]) {
-    const byEmoji = reactionsByEntry.get(r.entryId) ?? new Map<string, string[]>()
-    byEmoji.set(r.emoji, [...(byEmoji.get(r.emoji) ?? []), r.userId])
-    reactionsByEntry.set(r.entryId, byEmoji)
-  }
-  return {
-    ...toGoalSummary(goal),
-    components: components.results as Component[],
-    entries: (entries.results as (EntryRow & { mentionsJson: string })[]).map(({ mentionsJson, ...entry }) => ({
-      ...entry,
-      ...(mentionsJson !== '[]' && { noteMentions: JSON.parse(mentionsJson) as CommentMention[] }),
-      ...(noteStatusByEntry.has(entry.id) && { commissionerStatus: noteStatusByEntry.get(entry.id) }),
-      amounts: amountsByEntry.get(entry.id) ?? [],
-      reactions: [...(reactionsByEntry.get(entry.id) ?? new Map()).entries()].map(([emoji, userIds]) => ({ emoji, userIds })),
-      comments: commentsByEntry.get(entry.id) ?? [],
-    })),
-  }
+  return { ...toGoalSummary(goal), components, entries }
 }
 
-api.get('/goals/:goalId', async (c) => c.json(await loadGoalDetail(c.env.DB, c.req.param('goalId'), userId(c))))
+api.get('/goals/:goalId', async (c) => c.json(await goalWithEntries(c.env.DB, await memberGoal(c.env.DB, c.req.param('goalId'), userId(c)))))
+
+const LAST_LOGGED_SQL = `SELECT component_id AS id FROM entry_amounts
+  WHERE entry_id = (SELECT id FROM entries WHERE goal_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1)`
+
+api.get('/goals/:goalId/totals', async (c) => {
+  const db = c.env.DB
+  const goalId = c.req.param('goalId')
+  // Read alongside the membership check, which throws before any of it is sent.
+  const [goal, scores, lastLogged] = await Promise.all([
+    memberGoal(db, goalId, userId(c)),
+    goalScores(db, [goalId], (work) => inBackground(c, work)),
+    db.prepare(LAST_LOGGED_SQL).bind(goalId, userId(c)).all<{ id: string }>(),
+  ])
+  const { saved, ...scored } = scores.get(goalId) ?? notFound()
+  const detail: GoalResponse = { ...toGoalSummary(goal), ...scored, ...saved, lastLogged: lastLogged.results.map((row) => row.id) }
+  if (goal.archived_at !== null || todayIn(goal.timezone) > goal.end_date) detail.crew = await crewStats(db, goalId)
+  return c.json(detail)
+})
+
+api.get('/goals/:goalId/entries', async (c) => {
+  const goalId = c.req.param('goalId')
+  const [, page] = await Promise.all([memberGoal(c.env.DB, goalId, userId(c)), entryPage(c.env.DB, goalId, c.req.query('member'), c.req.query('before'))])
+  return c.json(page)
+})
+
+api.get('/goals/:goalId/entries/:entryId', async (c) => {
+  const { goalId, entryId } = c.req.param()
+  const [, entry] = await Promise.all([memberGoal(c.env.DB, goalId, userId(c)), singleEntry(c.env.DB, goalId, entryId)])
+  return c.json(entry ?? notFound())
+})
 
 api.put('/goals/:goalId', async (c) => {
   const goal = await openOwnedGoal(c.env.DB, c.req.param('goalId'), userId(c))
@@ -537,7 +511,7 @@ api.put('/goals/:goalId', async (c) => {
     db.prepare(DELETE_EMPTY_ENTRIES_SQL).bind(goal.id),
     ...achievementStatements(db, goal.id),
   ])
-  return c.json(await loadGoalDetail(db, goal.id, userId(c)))
+  return c.json(await goalWithEntries(db, { ...goal, name: input.name, start_date: input.startDate, end_date: input.endDate }))
 })
 
 api.post('/goals/:goalId/entries', async (c) => {

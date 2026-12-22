@@ -33,7 +33,7 @@ beforeEach(async () => {
   for (const id of MEMBERS) sqlite.prepare('INSERT INTO users (id,name,email,google_sub,created_at) VALUES (?,?,?,?,1)').run(id, id, `${id}@example.org`, id)
   sqlite.exec(`
     INSERT INTO groups VALUES ('g','Team','a','UTC','code',1);
-    INSERT INTO goals VALUES ('go','g','Goal','2026-12-01','2026-12-31',NULL,1);
+    INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('go','g','Goal','2026-12-01','2026-12-31',NULL,1);
   `)
   for (const id of MEMBERS) {
     const { p256dh, auth } = await browserKeys()

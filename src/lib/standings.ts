@@ -61,12 +61,11 @@ export function gapEquivalents(gap: number, components: Component[], shares: Map
 }
 
 /** The last day each member logged inside the goal, up to today. */
-export function lastLogDates(goal: Pick<GoalDetail, 'startDate' | 'endDate' | 'entries'>, today: string): Map<string, string> {
+export function lastLogDates(goal: Pick<GoalDetail, 'endDate' | 'totals'>, today: string): Map<string, string> {
   const end = lastLoggableDate(goal.endDate, today)
   const dates = new Map<string, string>()
-  for (const entry of goal.entries) {
-    if (entry.date < goal.startDate || entry.date > end) continue
-    if (entry.date > (dates.get(entry.userId) ?? '')) dates.set(entry.userId, entry.date)
+  for (const { userId, date } of goal.totals) {
+    if (date <= end && date > (dates.get(userId) ?? '')) dates.set(userId, date)
   }
   return dates
 }

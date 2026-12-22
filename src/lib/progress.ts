@@ -1,4 +1,4 @@
-import type { Component, Entry, EntryAmount, GoalDetail, Member } from '$shared/api'
+import type { Component, DayTotal, GoalDetail, Member } from '$shared/api'
 import { addDays, DAY_MS, dateMs, daysBetween, lastLoggableDate, todayIn, wallClockMs } from '$shared/dates'
 
 const RECENT_DAYS = 7
@@ -15,21 +15,6 @@ export function periodRange(goal: Pick<GoalDetail, 'startDate' | 'endDate'>, tod
   const recentStart = addDays(end, -(RECENT_DAYS - 1))
   const start = period === 'recent' && recentStart > goal.startDate ? recentStart : goal.startDate
   return { start, end }
-}
-
-export type EntryLine = Omit<Entry, 'amounts'> & EntryAmount
-
-export const entryLines = (entries: Entry[]): EntryLine[] =>
-  entries.flatMap(({ amounts, ...entry }) => amounts.map((line) => ({ ...entry, ...line })))
-
-export function entriesInPeriod<E extends { date: string }>(
-  goal: Pick<GoalDetail, 'startDate' | 'endDate'> & { entries: E[] },
-  today: string,
-  period: Period,
-): E[] {
-  if (period === 'all') return goal.entries
-  const { start } = periodRange(goal, today, period)
-  return goal.entries.filter((e) => e.date >= start)
 }
 
 export function dateRange(start: string, end: string): string[] {
@@ -57,35 +42,24 @@ export function cumulativeByMember<E extends { userId: string; date: string }>(
   return daily
 }
 
-export function componentShares(components: Component[]): Map<string, number> {
+export function componentShares(components: Pick<Component, 'id' | 'weight'>[]): Map<string, number> {
   const totalWeight = components.reduce((sum, c) => sum + c.weight, 0)
   return new Map(components.map((c) => [c.id, totalWeight > 0 ? c.weight / totalWeight : 0]))
 }
 
-export type CreditedEntry = EntryLine & { contribution: number }
+export type GoalWindow = Pick<GoalDetail, 'startDate' | 'endDate'>
+export const inWindow = (goal: GoalWindow, { date }: { date: string }) => date >= goal.startDate && date <= goal.endDate
 
-const chronologically = (a: EntryLine, b: EntryLine) =>
-  a.date.localeCompare(b.date) || a.occurredAt - b.occurredAt || a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+/** `contribution` is the share of the whole goal it earned. */
+export type Credited = DayTotal & { contribution: number }
 
-type GoalWindow = Pick<GoalDetail, 'startDate' | 'endDate'>
-const inWindow = (goal: GoalWindow, entry: { date: string }) => entry.date >= goal.startDate && entry.date <= goal.endDate
-
-export function creditEntries(goal: GoalWindow & Pick<GoalDetail, 'components' | 'entries'>): CreditedEntry[] {
-  const { components, entries } = goal
-  const shares = componentShares(components)
-  const targets = new Map(components.map((c) => [c.id, c.target]))
-  const loggedSoFar = new Map<string, number>()
-  const contributions = new Map<EntryLine, number>()
-  const counted = entryLines(entries).filter((e) => inWindow(goal, e))
-  for (const entry of [...counted].sort(chronologically)) {
-    const target = targets.get(entry.componentId)
-    if (target === undefined) continue
-    const before = loggedSoFar.get(entry.componentId) ?? 0
-    loggedSoFar.set(entry.componentId, before + entry.amount)
-    const counted = Math.max(0, Math.min(entry.amount, target - before))
-    contributions.set(entry, (counted / target) * shares.get(entry.componentId)!)
-  }
-  return counted.map((entry) => ({ ...entry, contribution: contributions.get(entry) ?? 0 }))
+export function creditedTotals(goal: Pick<GoalDetail, 'components' | 'totals'>): Credited[] {
+  const shares = componentShares(goal.components)
+  const targets = new Map(goal.components.map((c) => [c.id, c.target]))
+  return goal.totals.flatMap((total) => {
+    const target = targets.get(total.componentId)
+    return target === undefined ? [] : [{ ...total, contribution: (total.counted / target) * shares.get(total.componentId)! }]
+  })
 }
 
 export type ComponentProgress = {
@@ -113,15 +87,15 @@ const FLOAT_PRECISION = 1e6
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
-export function totalsByComponent(goal: GoalWindow & { entries: Entry[] }): Map<string, number> {
+export function totalsByComponent(days: DayTotal[]): Map<string, number> {
   const totals = new Map<string, number>()
-  for (const entry of entryLines(goal.entries).filter((e) => inWindow(goal, e))) totals.set(entry.componentId, (totals.get(entry.componentId) ?? 0) + entry.amount)
+  for (const { componentId, amount } of days) totals.set(componentId, (totals.get(componentId) ?? 0) + amount)
   for (const [id, total] of totals) totals.set(id, Math.round(total * FLOAT_PRECISION) / FLOAT_PRECISION)
   return totals
 }
 
 export function goalProgress(
-  goal: Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'entries'>,
+  goal: Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'totals'>,
   timeZone: string,
   now = new Date(),
 ): GoalProgress {
@@ -132,7 +106,7 @@ export function goalProgress(
   const dayNumber = Math.min(totalDays, Math.max(0, daysBetween(goal.startDate, today) + 1))
   const daysLeft = phase === 'upcoming' ? totalDays : Math.max(0, daysBetween(today, goal.endDate) + 1)
 
-  const totals = totalsByComponent(goal)
+  const totals = totalsByComponent(goal.totals)
   const shares = componentShares(goal.components)
   let overallFraction = 0
   const components = goal.components.map<ComponentProgress>((component) => {
@@ -162,7 +136,7 @@ export function goalProgress(
   }
 }
 
-type DailyGoal = Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'entries'>
+type DailyGoal = Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'totals'>
 
 const daysSoFar = (goal: GoalWindow, today: string) => (today < goal.startDate ? [] : dateRange(goal.startDate, lastLoggableDate(goal.endDate, today)))
 
@@ -171,10 +145,10 @@ export function dailyComponentTotals(goal: DailyGoal, today: string): Map<string
   const days = daysSoFar(goal, today)
   const dayIndex = new Map(days.map((day, i) => [day, i]))
   const totals = new Map(goal.components.map((c) => [c.id, new Array<number>(days.length).fill(0)]))
-  for (const entry of entryLines(goal.entries)) {
-    const i = dayIndex.get(entry.date)
-    const row = totals.get(entry.componentId)
-    if (i !== undefined && row) row[i] += entry.amount
+  for (const { componentId, date, amount } of goal.totals) {
+    const i = dayIndex.get(date)
+    const row = totals.get(componentId)
+    if (i !== undefined && row) row[i] += amount
   }
   for (const row of totals.values()) for (let i = 1; i < row.length; i++) row[i] += row[i - 1]
   return totals
@@ -191,20 +165,20 @@ export type MemberScore = {
   byComponent: Record<string, { amount: number; contribution: number }>
 }
 
-export function memberScores(members: Member[], components: Component[], entries: CreditedEntry[]): MemberScore[] {
+export function memberScores(members: Member[], components: Component[], credited: Pick<Credited, 'userId' | 'componentId' | 'amount' | 'contribution'>[]): MemberScore[] {
   const scores = new Map<string, MemberScore>(
     members.map((member) => [
       member.id,
       { member, contribution: 0, byComponent: Object.fromEntries(components.map((c) => [c.id, { amount: 0, contribution: 0 }])) },
     ]),
   )
-  for (const entry of entries) {
-    const score = scores.get(entry.userId)
-    const part = score?.byComponent[entry.componentId]
+  for (const { userId, componentId, amount, contribution } of credited) {
+    const score = scores.get(userId)
+    const part = score?.byComponent[componentId]
     if (!score || !part) continue
-    score.contribution += entry.contribution
-    part.amount += entry.amount
-    part.contribution += entry.contribution
+    score.contribution += contribution
+    part.amount += amount
+    part.contribution += contribution
   }
   return [...scores.values()]
 }

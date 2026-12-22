@@ -3,7 +3,6 @@
   import XIcon from '@lucide/svelte/icons/x'
   import type { CommissionerPin, Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import { addDays, daysBetween, msUntil } from '$shared/dates'
-  import EmptyState from '$lib/components/EmptyState.svelte'
   import FeedList from '$lib/components/FeedList.svelte'
   import PinnedComment from '$lib/components/PinnedComment.svelte'
   import GoalProgressCard from '$lib/components/GoalProgressCard.svelte'
@@ -17,7 +16,7 @@
   import { greeting } from '$lib/greeting'
   import { install } from '$lib/install.svelte'
   import { personalGoals } from '$lib/personal-goals'
-  import { creditEntries, goalProgress, memberScores, rankBy } from '$lib/progress'
+  import { creditedTotals, goalProgress, memberScores, rankBy } from '$lib/progress'
   import { trainingLog } from '$lib/scorecard'
   import { stickyColumn } from '$lib/sticky'
 
@@ -42,7 +41,7 @@
   const daysToStart = $derived(goal && progress ? daysBetween(progress.today, goal.startDate) : 0)
   const position = $derived.by(() => {
     if (!goal || !progress || progress.phase === 'upcoming') return null
-    const ranked = rankBy(memberScores(group.members, goal.components, creditEntries(goal)), (s) => s.contribution)
+    const ranked = rankBy(memberScores(group.members, goal.components, creditedTotals(goal)), (s) => s.contribution)
     const mine = ranked.find((r) => r.item.member.id === user.id)
     if (!mine) return null
     const tied = ranked.filter((r) => r.rank === mine.rank).length > 1
@@ -151,11 +150,14 @@
 
       <section class="flex flex-col gap-3 pt-3 lg:pt-0" aria-labelledby="activity-heading">
         <h2 id="activity-heading" class="px-1 font-semibold tracking-tight">Activity</h2>
-        {#if goal.entries.length === 0}
-          <EmptyState>{canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}</EmptyState>
-        {:else}
-          <FeedList {group} {goal} entries={goal.entries} {now} {user} {onOpen} />
-        {/if}
+        <FeedList
+          {group}
+          {goal}
+          empty={canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}
+          {now}
+          {user}
+          {onOpen}
+        />
       </section>
     </div>
   {/if}

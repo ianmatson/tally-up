@@ -8,17 +8,19 @@ export function localD1(sqlite: DatabaseSync) {
     const params = /\?\d+/.test(sql)
       ? [Object.fromEntries(args.map((v, i) => ['?' + (i + 1), v]))]
       : args
+    // Like D1, every read and write returns a promise. `rows` is only for `batch`, which has to stay inside its transaction.
     return {
       bind: (...values: SQLInputValue[]) => prepare(sql, values),
-      first: () => statement.get(...params) ?? null,
-      all: () => ({ results: statement.all(...params) }),
-      run: () => ({ meta: statement.run(...params) }),
+      rows: () => ({ results: statement.all(...params) }),
+      first: async () => statement.get(...params) ?? null,
+      all: async () => ({ results: statement.all(...params) }),
+      run: async () => ({ meta: statement.run(...params) }),
     }
   }
-  function batch(items: ReturnType<typeof prepare>[]) {
+  async function batch(items: ReturnType<typeof prepare>[]) {
     sqlite.exec('BEGIN')
     try {
-      const results = items.map(s => s.all())
+      const results = items.map(s => s.rows())
       sqlite.exec('COMMIT')
       return results
     } catch (error) {

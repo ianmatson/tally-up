@@ -1,4 +1,5 @@
 import type { Component, ComponentPeriod, GoalDetail } from '$shared/api'
+import { groupBy } from '$shared/collections'
 import { addDays, daysBetween, lastLoggableDate } from '$shared/dates'
 import { componentShares, dateRange } from './progress'
 import { componentPeriodRange, personalTarget } from './personal-goals'
@@ -63,11 +64,7 @@ export function trainingLog(goal: GoalDetail, userId: string | null, memberCount
   const members = userId === null ? 1 : memberCount
   const dates = today < goal.startDate ? [] : dateRange(goal.startDate, lastLoggableDate(goal.endDate, today))
   const afterEnd = addDays(goal.endDate, 1)
-  const byDate = new Map<string, typeof goal.entries>()
-  for (const entry of goal.entries) {
-    if (!byDate.has(entry.date)) byDate.set(entry.date, [])
-    byDate.get(entry.date)!.push(entry)
-  }
+  const byDate = groupBy(goal.totals, (day) => day.date)
   const shares = componentShares(goal.components)
   const whole = new Map(goal.components.map((c) => [c.id, personalTarget(c.target, members)]))
   const group = new Map<string, number>()
@@ -91,16 +88,14 @@ export function trainingLog(goal: GoalDetail, userId: string | null, memberCount
       }
     }
     const loggedToday = new Map<string, number>()
-    for (const entry of byDate.get(date) ?? []) {
-      for (const { componentId, amount } of entry.amounts) {
-        const period = periods.get(componentId)
-        if (!period) continue
-        group.set(componentId, (group.get(componentId) ?? 0) + amount)
-        if (userId !== null && entry.userId !== userId) continue
-        mine.set(componentId, (mine.get(componentId) ?? 0) + amount)
-        loggedToday.set(componentId, (loggedToday.get(componentId) ?? 0) + amount)
-        period.logged += amount
-      }
+    for (const { userId: loggedBy, componentId, amount } of byDate.get(date) ?? []) {
+      const period = periods.get(componentId)
+      if (!period) continue
+      group.set(componentId, (group.get(componentId) ?? 0) + amount)
+      if (userId !== null && loggedBy !== userId) continue
+      mine.set(componentId, (mine.get(componentId) ?? 0) + amount)
+      loggedToday.set(componentId, (loggedToday.get(componentId) ?? 0) + amount)
+      period.logged += amount
     }
     const cells = goal.components.flatMap<LogCell>((component) => {
       const period = periods.get(component.id)!

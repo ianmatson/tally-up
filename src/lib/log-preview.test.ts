@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Component, Entry, GoalDetail, GroupDetail, Member } from '$shared/api'
 import { logPreview } from './log-preview'
+import { withLogs } from './testing'
 
 const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 1000, weight: 50, period: 'day', relativeTo: null, ratio: null }
 const miles: Component = { id: 'm', name: 'Run', unit: 'miles', target: 100, weight: 50, period: 'day', relativeTo: null, ratio: null }
@@ -12,7 +13,7 @@ let nextId = 0
 const entry = (userId: string, componentId: string, amount: number, date = '2026-12-09'): Entry => ({
   id: String(nextId++), userId, amounts: [{ componentId, amount }], date, note: null, occurredAt: nextId, createdAt: nextId, photoUrl: null, reactions: [], comments: [],
 })
-const goal = (entries: Entry[]): GoalDetail => ({ id: 'goal', name: 'goal', startDate: '2026-12-01', endDate: '2026-12-31', archived: false, components: [pushups, miles], entries })
+const goal = (entries: Entry[]): GoalDetail => withLogs({ id: 'goal', name: 'goal', startDate: '2026-12-01', endDate: '2026-12-31', archived: false, components: [pushups, miles] }, entries)
 
 describe('logPreview', () => {
   it('counts only what fits under the group target', () => {

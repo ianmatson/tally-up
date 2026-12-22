@@ -11,6 +11,17 @@ Stack: Svelte 5 (client-rendered) + TanStack Query + shadcn-svelte, served by a 
 - A member's **contribution** is the part of the goal their logs complete. Logs are credited in date order; once a component reaches its target, later logs for it count for nothing, so members' contributions add up to overall progress.
 - **Days ahead/behind** is `(overall progress − share of the period elapsed) × goal length in days`, using the group creator's time zone.
 
+### Where the numbers are kept
+
+Opening a goal does not load its logs. The Worker sends one total per member, activity and day (plus the few facts that need single logs, like personal bests), and the app works every score out from those in `src/lib`. The feed loads separately, 30 logs at a time.
+
+The totals are saved in `goal_totals`. `goals.revision` goes up on every write that could move a score, by database triggers, and saved totals only count while they have the goal's current revision. The first person to open a goal after a change adds up its logs again (`worker/goal-totals.ts`) and everyone after that reads one row. The table can be emptied at any time. Two things to know when changing this:
+
+- If `totalLogs` in `src/lib/goal-totals.ts` starts to give something different, raise `VERSION` in `worker/goal-totals.ts`, or goals nobody has logged to since keep their old totals.
+- A new column or table that affects scores needs a trigger like the ones in `migrations/0025_goal_totals.sql`.
+
+`GET /api/goals/:id` still returns every log, for apps left open since before this. Nothing current calls it.
+
 ## Personal progress and recaps
 
 The You tab has three cards. **Your share** scores your current targets (or your even share of the whole goal) as a weighted percentage, each activity capped at 100%. **Who's carrying what** compares every member's logs with an even share of the group's pace. **The goal** charts your share day by day, projects your finish from each activity's rate over the last seven full days, and keeps a calendar. On the calendar a daily activity is judged against that day's target and a weekly or monthly one against an even pace through its week or month, so a long run on Monday keeps the rest of the week on pace.

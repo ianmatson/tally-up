@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Component, Entry } from '$shared/api'
 import { crownStatus, crownTallies, currentStandings } from './crowns'
+import { withLogs } from './testing'
 
 const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 100, weight: 50, period: 'day', relativeTo: null, ratio: null }
 const miles: Component = { id: 'm', name: 'Run', unit: 'miles', target: 10, weight: 50, period: 'day', relativeTo: null, ratio: null }
-const goal = (entries: Entry[]) => ({ startDate: '2026-12-01', endDate: '2026-12-31', components: [pushups, miles], entries })
+const goal = (entries: Entry[]) => withLogs({ startDate: '2026-12-01', endDate: '2026-12-31', components: [pushups, miles] }, entries)
 
 let nextId = 0
 const entry = (userId: string, componentId: string, amount: number, date: string): Entry => ({
@@ -79,7 +80,7 @@ describe('daily crowns', () => {
 describe('weekly and monthly crowns', () => {
   // 2026-12-01 is a Tuesday, so the first week runs Dec 1-6 and the next starts Monday Dec 7.
   const weekly: Component = { id: 'w', name: 'Run', unit: 'miles', target: 100, weight: 50, period: 'week', relativeTo: null, ratio: null }
-  const weeklyGoal = (entries: Entry[]) => ({ startDate: '2026-12-01', endDate: '2026-12-09', components: [pushups, weekly], entries })
+  const weeklyGoal = (entries: Entry[]) => withLogs({ startDate: '2026-12-01', endDate: '2026-12-09', components: [pushups, weekly] }, entries)
   const entries = [
     entry('a', 'w', 5, '2026-12-01'),
     entry('b', 'w', 3, '2026-12-02'),
@@ -111,7 +112,7 @@ describe('weekly and monthly crowns', () => {
   })
   it('runs monthly crowns by calendar month', () => {
     const monthly = { ...weekly, period: 'month' as const }
-    const goal = { startDate: '2026-11-20', endDate: '2026-12-31', components: [monthly], entries: [entry('a', 'w', 9, '2026-11-25'), entry('b', 'w', 2, '2026-12-01')] }
+    const goal = withLogs({ startDate: '2026-11-20', endDate: '2026-12-31', components: [monthly] }, [entry('a', 'w', 9, '2026-11-25'), entry('b', 'w', 2, '2026-12-01')])
     expect(crownTallies(goal, '2026-11-30').get('a')?.byComponent.get('w')).toBeUndefined()
     expect(crownTallies(goal, '2026-12-01').get('a')?.byComponent.get('w')).toBe(30)
     expect(crownTallies(goal, '2026-12-01').get('b')?.byComponent.get('w')).toBeUndefined()

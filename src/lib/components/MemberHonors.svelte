@@ -25,7 +25,7 @@
   const badge = $derived(badgeFor(group, member.id, now))
   const removeBadge = createMutation(() => removeEffects(queryClient, group.id))
   const current = $derived(TITLES.find((t) => t.id === member.selectedTitle))
-  const streak = $derived(currentStreak(goal?.entries.filter((e) => e.userId === member.id && e.date >= goal.startDate && e.date <= goal.endDate).map((e) => e.date) ?? [], today))
+  const streak = $derived(currentStreak(goal?.totals.filter((d) => d.userId === member.id).map((d) => d.date) ?? [], today))
   const next = $derived(TITLES.find((t) => t.days > (current?.days ?? 0)))
 </script>
 

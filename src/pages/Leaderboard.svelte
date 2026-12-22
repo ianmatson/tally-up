@@ -23,7 +23,7 @@
   import { daysBetween } from '$shared/dates'
   import {
     componentShares,
-    creditEntries,
+    creditedTotals,
     cumulativeByMember,
     dateRange,
     memberScores,
@@ -59,7 +59,7 @@
   /** Which activity the viewer's catch-up sentence is worded in. Tapping the amount moves to the next. */
   let catchUpIndex = $state(0)
 
-  const credited = $derived(goal ? creditEntries(goal) : [])
+  const credited = $derived(goal ? creditedTotals(goal) : [])
   const crowns = $derived(goal ? crownTallies(goal, today) : new Map())
   const scores = $derived(goal ? memberScores(group.members, goal.components, credited) : [])
   const selectedComponent = $derived(goal?.components.find((c) => c.id === view))
@@ -90,8 +90,8 @@
   })
   const shares = $derived(componentShares(goal?.components ?? []))
   const chartSeries = $derived.by(() => {
-    const valueOf = (e: (typeof credited)[number]) =>
-      selectedComponent ? (e.componentId === selectedComponent.id ? e.amount : 0) : e.contribution
+    const valueOf = (day: (typeof credited)[number]) =>
+      selectedComponent ? (day.componentId === selectedComponent.id ? day.amount : 0) : day.contribution
     const totals = cumulativeByMember(group.members, credited, days, valueOf)
     return group.members.map((m) => ({
       id: m.id,

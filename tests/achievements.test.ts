@@ -31,7 +31,7 @@ function setup(scoped = true) {
   for (const user of ['a', 'b', 'c']) db.prepare('INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, 0)').run(user, user, `${user}@example.com`, user)
   db.exec(`INSERT INTO groups VALUES ('group', 'DG (Daddy Gainz)', 'a', 'America/Chicago', 'invite', 0);
     INSERT INTO memberships VALUES ('group', 'a', 0), ('group', 'b', 0), ('group', 'c', 0);
-    INSERT INTO goals VALUES ('goal', 'group', 'Goal', '2026-11-23', '2026-12-31', NULL, 0);
+    INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('goal', 'group', 'Goal', '2026-11-23', '2026-12-31', NULL, 0);
     INSERT INTO components VALUES ('push', 'goal', 'Push-ups', 'reps', 1000, 2, 0),
       ('run', 'goal', 'Running', 'miles', 100, 10, 1), ('km', 'goal', 'Running', 'km', 100, 6, 2),
       ('squat', 'goal', 'Squats', 'reps', 1000, 1, 3), ('sit', 'goal', 'Sit ups', 'reps', 1000, 1, 4);`)
@@ -61,7 +61,7 @@ describe('permanent titles', () => {
   })
   it('does not combine broken streaks or different goals', () => {
     log('a', 10, '2026-11-23'); log('a', 10, '2026-11-24'); log('a', 10, '2026-11-26')
-    db.exec(`INSERT INTO goals VALUES ('other', 'group', 'Other', '2026-11-23', '2026-12-31', NULL, 1);
+    db.exec(`INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('other', 'group', 'Other', '2026-11-23', '2026-12-31', NULL, 1);
       INSERT INTO components (id, goal_id, name, unit, target, weight, position) VALUES ('other-push', 'other', 'Pushups', 'reps', 100, 1, 0)`)
     log('a', 10, '2026-11-25', 'other-push', 'other')
     expect(titles()).toEqual(['initiate'])
@@ -106,7 +106,7 @@ it('current streak uses calendar dates, preserves yesterday, and resets after a 
 function otherGroup(name = 'Another group') {
   db.prepare("INSERT INTO groups VALUES ('outside', ?, 'a', 'America/Chicago', 'outside-invite', 0)").run(name)
   db.exec(`INSERT INTO memberships (group_id, user_id, joined_at) VALUES ('outside', 'a', 0);
-    INSERT INTO goals VALUES ('outside-goal', 'outside', 'Other goal', '2026-11-23', '2026-12-31', NULL, 0);
+    INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('outside-goal', 'outside', 'Other goal', '2026-11-23', '2026-12-31', NULL, 0);
     INSERT INTO components (id, goal_id, name, unit, target, weight, position) VALUES ('outside-push', 'outside-goal', 'Pushups', 'reps', 100, 1, 0);`)
 }
 

@@ -3,13 +3,13 @@
   import PlusIcon from '@lucide/svelte/icons/plus'
   import SmilePlusIcon from '@lucide/svelte/icons/smile-plus'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
-  import type { Entry, GoalDetail, GroupDetail, Member } from '$shared/api'
+  import type { Entry, GroupDetail, Member } from '$shared/api'
   import { normalizeReaction, QUICK_REACTIONS } from '$shared/social'
   import { api } from '$lib/api'
   import { COMMISSIONER_NAME, canRemoveEffect, reactionChips } from '$lib/commissioner'
   import { removeEffects } from '$lib/commissioner-effects'
   import { memberLabel } from '$lib/format'
-  import { goalQuery } from '$lib/queries'
+  import { goalQuery, patchEntry } from '$lib/queries'
   import { withReaction } from '$lib/social'
   import * as Popover from '$lib/components/ui/popover'
   import EmojiPicker from './EmojiPicker.svelte'
@@ -37,14 +37,8 @@
     mutationFn: ({ emoji, on }: { emoji: string; on: boolean }) =>
       api(`/entries/${entry.id}/reactions/${encodeURIComponent(emoji)}`, { method: on ? 'PUT' : 'DELETE' }),
     onMutate: async ({ emoji, on }) => {
-      const key = goalQuery(goalId).queryKey
-      await queryClient.cancelQueries({ queryKey: key })
-      queryClient.setQueryData(key, (goal: GoalDetail | undefined) =>
-        goal && {
-          ...goal,
-          entries: goal.entries.map((e) => (e.id === entry.id ? { ...e, reactions: withReaction(e.reactions, emoji, userId, on) } : e)),
-        },
-      )
+      await queryClient.cancelQueries({ queryKey: goalQuery(goalId).queryKey })
+      patchEntry(goalId, entry.id, (e) => ({ ...e, reactions: withReaction(e.reactions, emoji, userId, on) }))
     },
     onError: () => queryClient.invalidateQueries({ queryKey: goalQuery(goalId).queryKey }),
   }))

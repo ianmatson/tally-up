@@ -58,10 +58,10 @@
   const refreshGroup = () => queryClient.invalidateQueries({ queryKey: groupQuery(group.id).queryKey })
 
   const saveGoal = createMutation(() => ({
-    mutationFn: (input: GoalInput) => api<GoalDetail>(`/goals/${goal!.id}`, { method: 'PUT', body: input }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(goalQuery(saved.id).queryKey, saved)
+    mutationFn: (input: GoalInput) => api(`/goals/${goal!.id}`, { method: 'PUT', body: input }),
+    onSuccess: async () => {
       refreshGroup()
+      await queryClient.invalidateQueries({ queryKey: goalQuery(goal!.id).queryKey })
       toast.success('Goal saved')
     },
   }))

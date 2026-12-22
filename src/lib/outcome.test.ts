@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Component, Entry, GoalDetail, Member } from '$shared/api'
 import { goalOutcome } from './outcome'
+import { withLogs } from './testing'
 
 const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 100, weight: 100, period: 'day', relativeTo: null, ratio: null }
 const member = (id: string): Member => ({ id, name: id, avatarUrl: null, joinedAt: 0, isAdmin: false })
 const entry = (id: string, userId: string, amount: number, date: string): Entry => ({
   id, userId, amounts: [{ componentId: 'p', amount }], date, note: null, occurredAt: 0, createdAt: 0, photoUrl: null, reactions: [], comments: [],
 })
-const goal = (entries: Entry[], endDate = '2026-12-10'): GoalDetail => ({ id: 'goal', name: 'goal', startDate: '2026-12-01', endDate, archived: false, components: [pushups], entries })
+const goal = (entries: Entry[], endDate = '2026-12-10'): GoalDetail => withLogs({ id: 'goal', name: 'goal', startDate: '2026-12-01', endDate, archived: false, components: [pushups] }, entries)
 const members = ['a', 'b'].map(member)
 
 describe('goalOutcome', () => {

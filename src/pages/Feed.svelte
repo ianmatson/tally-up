@@ -16,7 +16,6 @@
   } = $props()
 
   let scope = $state<'everyone' | 'mine'>('everyone')
-  const entries = $derived(goal?.entries.filter((e) => scope === 'everyone' || e.userId === user.id) ?? [])
 </script>
 
 <div class="mx-auto flex max-w-xl flex-col gap-3">
@@ -34,9 +33,15 @@
 
   {#if !goal}
     <EmptyState>There is no goal yet, so there is nothing in the feed.</EmptyState>
-  {:else if entries.length === 0}
-    <EmptyState>{canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}</EmptyState>
   {:else}
-    <FeedList {group} {goal} {entries} {now} {user} {onOpen} />
+    <FeedList
+      {group}
+      {goal}
+      memberId={scope === 'mine' ? user.id : null}
+      empty={canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}
+      {now}
+      {user}
+      {onOpen}
+    />
   {/if}
 </div>

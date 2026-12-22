@@ -1,8 +1,8 @@
 import type { QueryClient } from '@tanstack/svelte-query'
-import type { GoalDetail, GroupDetail } from '$shared/api'
+import type { GroupDetail } from '$shared/api'
 import { api } from './api'
 import { withoutCommissionerReaction, withoutEffect } from './commissioner'
-import { allGoalsKey, goalQuery, groupQuery } from './queries'
+import { allGoalsKey, groupQuery, patchEntries } from './queries'
 
 /** Refetch whatever the Commissioner's badges, pin, banner and reactions are drawn from. */
 export function refreshEffects(queryClient: QueryClient, groupId: string, goals = false) {
@@ -13,9 +13,7 @@ export function refreshEffects(queryClient: QueryClient, groupId: string, goals 
 /** Forget effects in the cache straight away: one by id, or all of them. */
 export function forgetEffects(queryClient: QueryClient, groupId: string, effectId?: string) {
   const group = queryClient.setQueryData(groupQuery(groupId).queryKey, (data: GroupDetail | undefined) => data && withoutEffect(data, effectId))
-  for (const { id } of group?.goals ?? []) {
-    queryClient.setQueryData(goalQuery(id).queryKey, (goal: GoalDetail | undefined) => goal && withoutCommissionerReaction(goal, effectId))
-  }
+  for (const { id } of group?.goals ?? []) patchEntries(id, (entry) => withoutCommissionerReaction(entry, effectId))
 }
 
 /**

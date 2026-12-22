@@ -19,7 +19,7 @@ beforeEach(() => {
     INSERT INTO groups VALUES ('g','Team','a','UTC','code',1),('dg','Titles','a','UTC','dgcode',1);
     INSERT INTO memberships (group_id,user_id,joined_at,role) VALUES ('g','a',1,'admin'),('dg','a',1,'admin');
     INSERT INTO achievement_groups VALUES (1,'dg');
-    INSERT INTO goals VALUES ('go','g','Goal','2026-12-01','2026-12-31',NULL,1),('dgo','dg','Goal','2026-12-01','2026-12-31',NULL,1);
+    INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('go','g','Goal','2026-12-01','2026-12-31',NULL,1),('dgo','dg','Goal','2026-12-01','2026-12-31',NULL,1);
     INSERT INTO components (id,goal_id,name,unit,target,weight,position,period) VALUES
       ('c1','go','Run','miles',10,50,0,'day'),('c2','go','Squat','reps',10,50,1,'day'),('d1','dgo','Run','miles',10,100,0,'day');
   `)

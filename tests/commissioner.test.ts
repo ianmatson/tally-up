@@ -39,10 +39,10 @@ beforeEach(() => {
     INSERT INTO memberships (group_id,user_id,joined_at,role) VALUES ('team','u1',1,'admin'),('team','u2',2,'member'),('outside','u3',0,'admin');
     INSERT INTO achievement_groups VALUES (1,'team');
     INSERT INTO commissioner_groups VALUES ('team','s1');
-    INSERT INTO goals VALUES ('current','team','New','2026-12-01','2026-12-31',NULL,2);
+    INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('current','team','New','2026-12-01','2026-12-31',NULL,2);
   `)
   sqlite.exec(`
-    INSERT INTO goals VALUES ('old','team','Old','2026-11-01','2026-11-30',1,1),
+    INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('old','team','Old','2026-11-01','2026-11-30',1,1),
       ('private','outside','Private','2026-12-01','2026-12-31',NULL,2);
     INSERT INTO components (id,goal_id,name,unit,target,weight,position,period) VALUES
       ('c','current','Running','miles',10,100,0,'week'), ('p','private','Private','minutes',10,100,0,'day');
@@ -681,7 +681,7 @@ describe('Commissioner schema', () => {
       INSERT INTO memberships (group_id,user_id,joined_at,role) VALUES ('team','u1',1,'admin'),('team','u2',1,'member');
       INSERT INTO achievement_groups VALUES (1,'team');
       INSERT INTO commissioner_groups VALUES ('team','s1');
-      INSERT INTO goals VALUES ('goal','team','Goal','2026-12-01','2026-12-31',NULL,1);
+      INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('goal','team','Goal','2026-12-01','2026-12-31',NULL,1);
       INSERT INTO entries (id,goal_id,user_id,date,occurred_at,created_at) VALUES ('entry','goal','u1','2026-12-02',1,1);
       INSERT INTO comments VALUES ('tag','entry','u1','@commish @Bo',1),('tag2','entry','u1','@commish again',2),('plain','entry','u2','Nice',3);
       INSERT INTO comment_mentions VALUES ('tag','team','u2',9,12);

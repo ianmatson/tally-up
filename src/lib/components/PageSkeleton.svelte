@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { GroupTab } from '$lib/router.svelte'
+  import FeedSkeleton from './FeedSkeleton.svelte'
 
   /** Holds the shape of a tab while its goal loads, so the page settles into place instead of jumping. */
   let { tab }: { tab: GroupTab } = $props()
@@ -8,20 +9,6 @@
   const BAR = 'block rounded-full bg-secondary'
   const width = $derived(tab === 'dashboard' || tab === 'you' ? 'max-w-xl lg:max-w-none' : tab === 'feed' ? 'max-w-xl' : 'max-w-2xl')
 </script>
-
-{#snippet feed(rows: number)}
-  <div class="{CARD} flex flex-col gap-6">
-    {#each { length: rows } as _, i (i)}
-      <div class="flex gap-3">
-        <span class="{BAR} size-6 shrink-0"></span>
-        <span class="flex flex-1 flex-col gap-2 pt-1.5">
-          <span class="{BAR} h-3" style="width: {[78, 62, 70][i % 3]}%"></span>
-          <span class="{BAR} h-2 w-24"></span>
-        </span>
-      </div>
-    {/each}
-  </div>
-{/snippet}
 
 {#snippet chart()}
   <div class={CARD}>
@@ -67,7 +54,7 @@
       {/each}
     </div>
   {:else if tab === 'feed'}
-    <div class="flex flex-col gap-5">{@render feed(3)}{@render feed(4)}</div>
+    <div class="flex flex-col gap-5"><FeedSkeleton rows={3} /><FeedSkeleton rows={4} /></div>
   {:else}
     <div class="flex flex-col gap-3">{@render bars(1)}{@render bars(3)}</div>
   {/if}
