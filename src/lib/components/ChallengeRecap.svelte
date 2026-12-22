@@ -12,6 +12,7 @@
   import { challengeRecap, crewAwards } from '$lib/recap'
   import { Button } from './ui/button'
   import HatchTrack from './HatchTrack.svelte'
+  import TallyGlyph from './TallyGlyph.svelte'
 
   let { group, goal, progress, userId }: { group: GroupDetail; goal: GoalDetail; progress: GoalProgress; userId: string } = $props()
 
@@ -91,7 +92,7 @@
   </dl>
 {/snippet}
 
-<section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="recap">
+<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="recap">
   {#if ended}
     <div class="flex items-center justify-between gap-3">
       <h2 id="recap" class="font-semibold">Challenge recap</h2>
@@ -99,14 +100,16 @@
     </div>
     <div class="my-3 flex gap-1.5" aria-hidden="true">
       {#each pages as title, index (title)}
-        <span class={index <= page ? 'h-1 flex-1 rounded-full bg-foreground' : 'h-1 flex-1 rounded-full bg-secondary'}></span>
+        <span class={index <= page ? 'h-1 flex-1 rounded-full bg-foreground transition-colors duration-300' : 'h-1 flex-1 rounded-full bg-secondary transition-colors duration-300'}></span>
       {/each}
     </div>
     <p class="sr-only" aria-live="polite">Page {page + 1} of {pages.length}. {pages[page]}.</p>
     {#key page}
-      <div class="recap-page flex min-h-80 min-w-0 flex-col justify-center gap-3 overflow-hidden rounded-2xl p-5 sm:p-7" class:hero={page === 0} class:personal-page={page === 1} class:title-page={page === 3} class:crew-page={pages[page] === 'Crew awards'} class:summary-page={pages[page] === 'Final summary'} data-page={page}>
-        <h3 class="text-sm font-semibold">{pages[page]}</h3>
+      <div class="recap-page relative flex min-h-88 min-w-0 flex-col gap-2.5 overflow-hidden rounded-2xl p-5 sm:p-7" class:hero={page === 0} class:personal-page={page === 1} class:title-page={page === 3} class:crew-page={pages[page] === 'Crew awards'} class:summary-page={pages[page] === 'Final summary'} data-page={page}>
+        <!-- Laid out like a poster: the label at the top, the news at the bottom. -->
+        <h3 class="mb-auto pb-4 text-sm font-semibold">{pages[page]}</h3>
         {#if page === 0}
+          <TallyGlyph class="pointer-events-none absolute -top-10 -right-12 size-64 opacity-[0.09] sm:size-80" draw />
           <p class="display-stat">{goalPercent}</p>
           {#if recap.completedOn}
             <p class="font-semibold">{result}</p>
@@ -228,9 +231,7 @@
   }
 
   .hero {
-    background:
-      repeating-linear-gradient(125deg, transparent 0 18px, color-mix(in srgb, var(--highlight-foreground) 8%, transparent) 18px 19px) right / 28% 100% no-repeat,
-      var(--highlight);
+    background: var(--highlight);
     color: var(--highlight-foreground);
   }
 
@@ -246,8 +247,8 @@
 
   .title-reveal {
     font-size: clamp(2.75rem, 8vw, 4.5rem);
-    font-weight: 750;
-    letter-spacing: -0.065em;
+    font-weight: 650;
+    letter-spacing: -0.05em;
     line-height: 1;
     text-wrap: balance;
   }
@@ -273,8 +274,8 @@
 
   .summary-name {
     font-size: clamp(1.6rem, 5vw, 2.45rem);
-    font-weight: 750;
-    letter-spacing: -0.045em;
+    font-weight: 650;
+    letter-spacing: -0.04em;
     line-height: 1.1;
   }
 
@@ -292,8 +293,8 @@
   }
 
   .summary-stats dd {
-    font-size: clamp(1rem, 3.6vw, 1.55rem);
-    font-weight: 750;
+    font-size: clamp(1.125rem, 3.6vw, 1.55rem);
+    font-weight: 650;
     font-variant-numeric: tabular-nums;
   }
 
@@ -340,10 +341,13 @@
   }
 
   .display-stat {
-    font-size: clamp(2.75rem, 9vw, 5.5rem);
-    font-weight: 750;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.065em;
+    font-size: clamp(3.25rem, 14vw, 5.5rem);
+    font-weight: 600;
+    letter-spacing: -0.05em;
     line-height: 0.95;
+  }
+
+  .hero .display-stat {
+    font-size: clamp(4.5rem, 20vw, 6.5rem);
   }
 </style>

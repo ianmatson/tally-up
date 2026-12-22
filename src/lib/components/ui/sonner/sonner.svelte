@@ -2,8 +2,8 @@
 	import { mode } from "mode-watcher";
 	import { Toaster as Sonner, type ToasterProps as SonnerProps } from "svelte-sonner";
 	import Loader2Icon from '@lucide/svelte/icons/loader-2';
-	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import OctagonXIcon from '@lucide/svelte/icons/octagon-x';
+	import TallyGlyph from '$lib/components/TallyGlyph.svelte';
+	import XIcon from '@lucide/svelte/icons/x';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 
@@ -25,10 +25,10 @@
 		<Loader2Icon class="size-4 animate-spin" />
 	{/snippet}
 	{#snippet successIcon()}
-		<CircleCheckIcon class="size-4" />
+		<span class="grid size-7 place-items-center rounded-full bg-highlight text-highlight-foreground"><TallyGlyph class="size-4" draw /></span>
 	{/snippet}
 	{#snippet errorIcon()}
-		<OctagonXIcon class="size-4" />
+		<span class="grid size-7 place-items-center rounded-full bg-destructive/15 text-destructive"><XIcon class="size-4" strokeWidth={2.5} /></span>
 	{/snippet}
 	{#snippet infoIcon()}
 		<InfoIcon class="size-4" />

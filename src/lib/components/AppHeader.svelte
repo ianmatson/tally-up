@@ -16,7 +16,12 @@
   const groups = createQuery(() => ({ ...groupsQuery(), enabled: switcherOpen }))
 </script>
 
-<header class="sticky top-0 z-30 bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+<header class="sticky top-0 z-30 pt-[env(safe-area-inset-top)]">
+  <!-- The page dissolves under the header instead of being cut off by its edge. -->
+  <div
+    class="pointer-events-none absolute inset-x-0 top-0 -bottom-6 -z-10 bg-background [mask-image:linear-gradient(to_bottom,black_58%,rgb(0_0_0/0.72)_74%,rgb(0_0_0/0.24)_90%,transparent)]"
+    aria-hidden="true"
+  ></div>
   <div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
     <a href="/" class="flex items-center gap-2.5 rounded-full text-[0.95rem] font-semibold tracking-tight" aria-label="Tally Up home">
       <BrandMark />
@@ -26,7 +31,7 @@
     {#if currentGroup}
       <DropdownMenu.Root bind:open={switcherOpen}>
         <DropdownMenu.Trigger
-          class="flex h-9 max-w-[11rem] items-center gap-1.5 rounded-full bg-card px-3.5 text-sm font-medium transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:max-w-xs"
+          class="flex h-9 max-w-[11rem] items-center gap-1.5 rounded-full press bg-card px-3.5 text-sm font-medium shadow-card hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:max-w-xs"
         >
           <span class="truncate">{currentGroup.name}</span>
           <ChevronDownIcon class="size-3.5 shrink-0 text-muted-foreground" />

@@ -41,6 +41,16 @@ const MANY: [name: string, unit: string, typical: number, period: string][] = [
 
 const SCENARIOS: Record<string, Scenario> = {
   crew: { group: 'Dev crew', goal: 'Winter push', members: ['bob', 'cara', 'dan'], pastDays: 13, goalDays: 30, components: CREW },
+  // Four activities are the most a phone fits side by side, so this is where column labels are tightest.
+  four: {
+    group: 'Four crew', goal: 'December challenge', members: ['bob', 'cara', 'dan', 'priya', 'marcus'], pastDays: 13, goalDays: 30,
+    components: [
+      { name: 'Pushups', unit: 'reps', target: 9000, relativeTo: null, ratio: null, period: 'day', typical: 60 },
+      { name: 'Situps', unit: 'reps', target: 9000, relativeTo: 0, ratio: 1, period: 'day', typical: 60 },
+      { name: 'Squats', unit: 'reps', target: 9000, relativeTo: 0, ratio: 1, period: 'day', typical: 70 },
+      { name: 'Running', unit: 'miles', target: 150, relativeTo: 0, ratio: 60, period: 'week', typical: 1.2 },
+    ],
+  },
   large: {
     group: 'Big crew', goal: 'Hundred day grind', pastDays: 40, goalDays: 100,
     members: Array.from({ length: 29 }, (_, i) => `m${String(i + 1).padStart(2, '0')}`),

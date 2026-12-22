@@ -39,7 +39,10 @@
       <div id="sign-in" tabindex="-1" class="mt-8 flex w-full max-w-sm scroll-mt-24 flex-col gap-2.5 outline-none">
       <Button href={signInHref} size="lg" class="h-13 gap-3 px-6">
         <svg class="size-5" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.3 14.6 2.3 12 2.3 6.7 2.3 2.4 6.6 2.4 12s4.3 9.7 9.6 9.7c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z" />
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
+          <path fill="#FBBC05" d="M5.84 14.09a6.6 6.6 0 0 1 0-4.18V7.07H2.18a11 11 0 0 0 0 9.86l3.66-2.84z" />
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.07l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
         </svg>
         {isInvite ? 'Continue with Google to join' : 'Continue with Google'}
       </Button>
@@ -77,11 +80,13 @@
 
   <EmailSignIn bind:open={emailOpen} />
 
-  <footer class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-sm text-muted-foreground sm:px-6">
+  <footer class="mx-auto max-w-6xl px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-sm text-muted-foreground sm:px-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-6">
     <span class="flex items-center gap-2"><BrandMark size="sm" /> Tally Up</span>
     <nav class="flex gap-5">
       <a href="/privacy" class="hover:text-foreground">Privacy</a>
       <a href="/terms" class="hover:text-foreground">Terms</a>
     </nav>
+    </div>
   </footer>
 </div>

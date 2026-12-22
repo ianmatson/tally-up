@@ -13,7 +13,7 @@
 </script>
 
 <DropdownMenu.Root>
-  <DropdownMenu.Trigger class="rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label="Account menu">
+  <DropdownMenu.Trigger class="press rounded-full shadow-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label="Account menu">
     <UserAvatar name={user.name} avatarUrl={user.avatarUrl} tone="card" />
   </DropdownMenu.Trigger>
   <DropdownMenu.Content align="end" class="w-60 rounded-2xl p-1.5">

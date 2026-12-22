@@ -10,7 +10,7 @@
   import { crownStatus, currentStandings, type Standing } from '$lib/crowns'
   import { dayWord, formatCountdown, formatNumber, formatNumberDown, formatShare, memberLabel, roundDays } from '$lib/format'
   import { memberColors, OTHER_COLOR } from '$lib/member-colors'
-  import { expand } from '$lib/motion'
+  import { expand, resize } from '$lib/motion'
   import { dailyContributionTarget, type GroupGoal, groupGoals, type PersonalScope, sharedPeriodLabel } from '$lib/personal-goals'
   import { componentShares, creditEntries, type GoalProgress, memberScores } from '$lib/progress'
   import { prioritize } from '$lib/scorecard'
@@ -39,6 +39,7 @@
 
   let scope = $state<PersonalScope>(readScope())
   let all = $state(false)
+  let card = $state<HTMLElement>()
   $effect(() => {
     try {
       localStorage.setItem(SCOPE_KEY, scope)
@@ -167,10 +168,10 @@
   )}
 {/snippet}
 
-<section class="rise-in rounded-card bg-card p-4 [animation-delay:60ms] sm:p-5" aria-labelledby="group-targets-heading">
+<section class="rise-in rounded-card bg-card shadow-card p-4 [animation-delay:60ms] sm:p-5" aria-labelledby="group-targets-heading" bind:this={card}>
   <div class="flex items-center justify-between gap-3">
     <h2 id="group-targets-heading" class="font-semibold tracking-tight">Group targets</h2>
-    <PillSelect bind:value={scope} options={scopeOptions} label="Progress period" size="sm" />
+    <PillSelect bind:value={() => scope, (next) => resize(card, () => (scope = next))} options={scopeOptions} label="Progress period" size="sm" />
   </div>
   {#if group.members.length > 1}
     <ul class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Bar legend">

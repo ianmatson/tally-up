@@ -11,7 +11,7 @@
   import { smoothPath } from '$lib/chart'
   import { OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
   import { componentShares, dailyComponentTotals, dailyGroupProgress, type GoalProgress } from '$lib/progress'
-  import { expand } from '$lib/motion'
+  import { expand, playOnce, resize } from '$lib/motion'
   import { cn } from '$lib/utils'
 
   let { goal, progress, daysToStart, breakdown = true }: {
@@ -49,6 +49,7 @@
   let showBreakdown = $state(false)
   let view = $state<View>(readView())
   let focusId = $state<string | null>(null)
+  let card = $state<HTMLElement>()
   $effect(() => {
     try {
       localStorage.setItem(VIEW_KEY, view)
@@ -152,7 +153,7 @@
   }
 </script>
 
-<section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-label="Group goal">
+<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-label="Group goal" bind:this={card}>
   <div class="flex items-start justify-between gap-3">
     <div>
       <h2 class="text-[0.8rem] text-muted-foreground">Group goal</h2>
@@ -161,7 +162,7 @@
         {#if progress.complete}<TallyGlyph class="size-8" draw />{/if}
       </div>
     </div>
-    {#if canSplit}<PillTabs bind:value={view} options={VIEW_OPTIONS} label="Chart view" />{/if}
+    {#if canSplit}<PillTabs bind:value={() => view, (next) => resize(card, () => (view = next))} options={VIEW_OPTIONS} label="Chart view" />{/if}
   </div>
   <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
     <span class={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-medium', status.ahead ? 'bg-highlight text-highlight-foreground' : 'bg-secondary')}>
@@ -188,7 +189,7 @@
       >
         <defs>
           <linearGradient id="goal-area" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stop-color="var(--highlight)" stop-opacity="0.55" />
+            <stop offset="0%" stop-color="var(--highlight)" stop-opacity="var(--chart-area-opacity)" />
             <stop offset="100%" stop-color="var(--highlight)" stop-opacity="0" />
           </linearGradient>
         </defs>
@@ -214,14 +215,14 @@
           {#each drawn as s (s.id)}
             {@const dimmed = focusId !== null && s.id !== focusId}
             <g opacity={dimmed ? 0.2 : 1} class="transition-opacity duration-200">
-              <path d={path(s.fractions)} pathLength="1" fill="none" stroke={s.color} stroke-width={s.id === focusId ? 3 : 2} stroke-linejoin="round" stroke-linecap="round" class="goal-line" />
-              <circle cx={x(dayEnd(index))} cy={y(s.fractions[index])} r="4" fill={s.color} stroke="var(--card)" stroke-width="2" />
+              <path d={path(s.fractions)} pathLength="1" fill="none" stroke={s.color} stroke-width={s.id === focusId ? 3 : 2} stroke-linejoin="round" stroke-linecap="round" class="draw-line" {@attach playOnce} />
+              <circle cx={x(dayEnd(index))} cy={y(s.fractions[index])} r="4" fill={s.color} stroke="var(--card)" stroke-width="2" class="appear" {@attach playOnce} />
             </g>
           {/each}
         {:else if values.length}
-          <path d={area} fill="url(#goal-area)" class="goal-area" />
-          <path d={line} pathLength="1" fill="none" stroke="var(--foreground)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" class="goal-line" />
-          <circle cx={x(dayEnd(index))} cy={y(values[index])} r="5" fill="var(--highlight)" stroke="var(--foreground)" stroke-width="2" />
+          <path d={area} fill="url(#goal-area)" class="appear [animation-delay:200ms]" />
+          <path d={line} pathLength="1" fill="none" stroke="var(--foreground)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" class="draw-line" />
+          <circle cx={x(dayEnd(index))} cy={y(values[index])} r="5" fill="var(--highlight)" stroke="var(--foreground)" stroke-width="2" class="appear" />
         {/if}
 
         {#if hover !== null}
@@ -233,7 +234,7 @@
         {@const at = x(dayEnd(index))}
         {@const preferred = at > width / 2 ? at - tooltipWidth - 12 : at + 12}
         <div
-          class="pointer-events-none absolute top-0 z-10 w-max max-w-full rounded-xl bg-popover px-3 py-2 text-sm shadow-[0_8px_24px_rgb(0_0_0/0.14)] ring-1 ring-border"
+          class="pointer-events-none absolute top-0 z-10 w-max max-w-full rounded-xl bg-popover px-3 py-2 text-sm shadow-float ring-1 ring-border"
           style="left: {Math.max(0, Math.min(preferred, width - tooltipWidth))}px"
           bind:clientWidth={tooltipWidth}
           role="status"
@@ -266,7 +267,7 @@
     {/if}
   </div>
   {#if split}
-    <ul class="-mx-2 mt-1 flex flex-wrap text-xs" aria-label="Activities. Select one to highlight its line.">
+    <ul class="-mx-2 mt-1.5 flex flex-wrap text-xs" aria-label="Activities. Select one to highlight its line.">
       {#each series.slice(0, PALETTE_SIZE) as s (s.id)}
         <li>
           <button
@@ -289,7 +290,7 @@
       {/if}
     </ul>
   {:else if pace}
-    <p class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    <p class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
       <span class="flex items-center gap-2"><span class="w-3 border-t-[1.5px] border-dashed border-muted-foreground"></span>Even pace</span>
       {#if projected !== null}
         <span class="flex items-center gap-2">
@@ -337,21 +338,3 @@
     {/if}
   {/if}
 </section>
-
-<style>
-  .goal-line {
-    stroke-dasharray: 1;
-    animation: draw-stroke 1100ms var(--ease-out-quint) both;
-    --stroke-length: 1;
-  }
-
-  .goal-area {
-    animation: area-in 900ms var(--ease-out-quint) 200ms both;
-  }
-
-  @keyframes area-in {
-    from {
-      opacity: 0;
-    }
-  }
-</style>

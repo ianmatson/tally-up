@@ -17,7 +17,7 @@
   <Select.Trigger
     aria-label="{label}: {selected}"
     size={size === 'sm' ? 'sm' : 'default'}
-    class={cn('max-w-44 min-w-0 rounded-full border-0 bg-secondary font-medium shadow-none dark:bg-secondary', size === 'sm' ? 'px-3 text-xs' : 'px-3.5')}
+    class={cn('press max-w-44 transition-[color,background-color,scale] min-w-0 rounded-full border-0 bg-secondary font-medium shadow-none hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] dark:bg-secondary dark:hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]', size === 'sm' ? 'px-3 text-xs' : 'px-3.5')}
   >
     <span class="truncate">{selected}</span>
   </Select.Trigger>

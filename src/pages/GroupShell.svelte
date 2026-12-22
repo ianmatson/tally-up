@@ -16,7 +16,7 @@
   import { commissionerSignature } from '$lib/commissioner'
   import { refreshEffects } from '$lib/commissioner-effects'
   import LoadError from '$lib/components/LoadError.svelte'
-  import { Skeleton } from '$lib/components/ui/skeleton'
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte'
   import { rememberLastGroup } from '$lib/last-group'
   import { swipeNavigation } from '$lib/swipe'
   import { goalQuery, groupQuery } from '$lib/queries'
@@ -177,12 +177,7 @@
     <main class="mx-auto max-w-6xl [touch-action:pan-y_pinch-zoom] px-4 pt-2 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6" {@attach swipeTabs}>
       {#if group.data}<CommissionerBanner group={group.data} class="mx-auto mb-3 max-w-xl" />{/if}
       {#if !group.data || (tabGoalId && tabGoal?.isPending)}
-        <div class="mx-auto flex max-w-xl flex-col gap-3 pt-4" aria-busy="true" aria-label="Loading">
-          <Skeleton class="h-8 w-48 rounded-full" />
-          <div class="grid grid-cols-2 gap-3"><Skeleton class="h-28 rounded-card" /><Skeleton class="h-28 rounded-card" /></div>
-          <Skeleton class="h-56 rounded-card" />
-          <Skeleton class="h-40 rounded-card" />
-        </div>
+        <PageSkeleton {tab} />
       {:else if tabGoal?.isError && !tabGoal.data}
         <LoadError message="Could not load this goal." onRetry={() => tabGoal.refetch()} />
       {:else if tab === 'dashboard'}

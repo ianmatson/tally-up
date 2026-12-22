@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { flip } from 'svelte/animate'
+  import { quintOut } from 'svelte/easing'
+  import EmptyState from '$lib/components/EmptyState.svelte'
   import MemberHonors from '$lib/components/MemberHonors.svelte'
   import MemberNameLine from '$lib/components/MemberNameLine.svelte'
   import { formatAmount, unitPlural } from '$shared/units'
@@ -29,7 +32,7 @@
   } from '$lib/progress'
   import { crownTallies } from '$lib/crowns'
   import { memberColors } from '$lib/member-colors'
-  import { expand, resize } from '$lib/motion'
+  import { expand, prefersReducedMotion, resize } from '$lib/motion'
   import { cn } from '$lib/utils'
 
   const OVERALL = 'overall'
@@ -169,7 +172,7 @@
         type="button"
         variant="ghost"
         size="icon"
-        class="shrink-0"
+        class="-my-1 -mr-2 shrink-0"
         aria-label={action}
         title={action}
         onclick={() => {
@@ -216,8 +219,10 @@
 {/snippet}
 
 {#snippet chartLegend()}
-  {#if evenShare && chartMode === 'value'}
-    <p class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+  {#if chartMode === 'rank'}
+    <p class="mt-2.5 text-xs text-muted-foreground">Where everyone stood at the end of each day</p>
+  {:else if evenShare}
+    <p class="mt-2.5 flex items-center gap-2 text-xs text-muted-foreground">
       <span class="w-4 border-t-[1.5px] border-dashed border-muted-foreground"></span>
       Even share if everyone does an equal part
     </p>
@@ -236,10 +241,10 @@
   </div>
 
   {#if !goal}
-    <p class="rounded-card bg-card px-5 py-8 text-center text-sm text-muted-foreground">The leaderboard starts when the group has a goal.</p>
+    <EmptyState>The leaderboard starts when the group has a goal.</EmptyState>
   {:else}
     {#if days.length > 0}
-      <section class="rise-in mb-3 rounded-card bg-card p-4 sm:p-5" aria-labelledby="chart-heading">
+      <section class="rise-in mb-3 rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="chart-heading">
         {@render chartHeader('chart-heading', false)}
         {@render chartModes()}
         {@render chart()}
@@ -275,12 +280,13 @@
         {@const isOpen = expanded === member.id}
         {@const moved = movement.get(member.id) ?? 0}
         <li
-          class={cn('overflow-hidden rounded-card bg-card', isMe && 'ring-2 ring-highlight ring-inset')}
+          animate:flip={{ duration: prefersReducedMotion() ? 0 : 520, easing: quintOut }}
+          class={cn('overflow-hidden rounded-card bg-card shadow-card', isMe && 'ring-2 ring-highlight ring-inset')}
           onpointerenter={() => (hovered = member.id)}
           onpointerleave={() => (hovered = null)}
         >
           <button
-            class="flex w-full items-center gap-3 px-4 py-3.5 text-left"
+            class="flex w-full items-center gap-3 px-4 py-3.5 text-left outline-none transition-colors duration-200 hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.05]"
             aria-expanded={isOpen}
             onclick={() => (expanded = isOpen ? null : member.id)}
           >
@@ -382,7 +388,7 @@
       <Button variant="secondary" class="mt-3 w-full" onclick={() => resize(list, () => (showAllRows = true))}>Show all {rows.length} members</Button>
     {/if}
 
-    <section class="mt-6 rounded-card bg-card px-5 py-3">
+    <section class="mt-6 rounded-card bg-card shadow-card px-5 py-3">
       <button
         type="button"
         class="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between rounded-xl px-2 py-2 text-left font-semibold tracking-tight transition-colors hover:bg-accent"
