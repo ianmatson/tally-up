@@ -1,38 +1,38 @@
-<script lang="ts">
-  import CrownIcon from '@lucide/svelte/icons/crown'
-  import { smoothPath } from '$lib/chart'
-  import HatchTrack from './HatchTrack.svelte'
+---
+import { smoothPath } from '../lib/chart'
+import CrownIcon from './CrownIcon.astro'
+import DemoTrack from './DemoTrack.astro'
 
-  const STEPS = [
-    { title: 'Pick a goal', body: '10,000 pushups and 50 miles by New Year? Choose the activities, the targets, and the dates.' },
-    { title: 'Invite your crew', body: 'Share one link. Friends join from any phone, with no app to install.' },
-    { title: 'Log and race', body: 'Log a set in seconds, watch the group total climb, and fight for the crowns.' },
-  ]
+const STEPS = [
+  { title: 'Pick a goal', body: '10,000 pushups and 50 miles by New Year? Choose the activities, the targets, and the dates.' },
+  { title: 'Invite your crew', body: 'Share one link. Friends join from any phone, with no app to install.' },
+  { title: 'Log and race', body: 'Log a set in seconds, watch the group total climb, and fight for the crowns.' },
+]
 
-  const CROWNS = [
-    { name: 'Top contributor', status: 'You lead · Cy 0.4% behind', value: '1.9%', mine: true },
-    { name: 'Pushups', status: 'Ben leads · You 12 reps behind', value: '80 reps', mine: false },
-    { name: 'Run', status: 'You lead · Ana 0.5 mi behind', value: '3 mi', mine: true },
-  ]
+const CROWNS = [
+  { name: 'Top contributor', status: 'You lead · Cy 0.4% behind', value: '1.9%', mine: true },
+  { name: 'Pushups', status: 'Ben leads · You 12 reps behind', value: '80 reps', mine: false },
+  { name: 'Run', status: 'You lead · Ana 0.5 mi behind', value: '3 mi', mine: true },
+]
 
-  const REACTIONS = [
-    { emoji: '🔥', count: 4, mine: true },
-    { emoji: '💪', count: 2, mine: false },
-    { emoji: '😂', count: 1, mine: false },
-  ]
+const REACTIONS = [
+  { emoji: '🔥', count: 4, mine: true },
+  { emoji: '💪', count: 2, mine: false },
+  { emoji: '😂', count: 1, mine: false },
+]
 
-  const line = smoothPath([[0, 88], [30, 80], [60, 74], [90, 63], [120, 57], [150, 45], [180, 40]])
-  const CHART = {
-    line,
-    area: `${line}L180,96L0,96Z`,
-    projection: 'M180,40 L262,8',
-  }
-</script>
+const line = smoothPath([[0, 88], [30, 80], [60, 74], [90, 63], [120, 57], [150, 45], [180, 40]])
+const CHART = {
+  line,
+  area: `${line}L180,96L0,96Z`,
+  projection: 'M180,40 L262,8',
+}
+---
 
 <section class="mx-auto max-w-6xl px-4 pb-20 sm:px-6" aria-labelledby="how-heading">
   <h2 id="how-heading" class="text-sm font-medium text-muted-foreground">How it works</h2>
   <ol class="mt-4 grid gap-3 sm:grid-cols-3">
-    {#each STEPS as step, i (step.title)}
+    {STEPS.map((step, i) => (
       <li class="flex gap-4 rounded-card bg-card p-5 shadow-card sm:flex-col sm:gap-3 sm:p-6">
         <span class="tabular grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{i + 1}</span>
         <div>
@@ -40,7 +40,7 @@
           <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
         </div>
       </li>
-    {/each}
+    ))}
   </ol>
 </section>
 
@@ -76,9 +76,9 @@
 
     <article class="feature">
       <div class="visual divide-y py-1.5" aria-hidden="true">
-        {#each CROWNS as crown (crown.name)}
+        {CROWNS.map((crown) => (
           <div class="flex items-center gap-2.5 py-2">
-            <span class="grid size-6 shrink-0 place-items-center rounded-full {crown.mine ? 'bg-highlight text-highlight-foreground' : 'bg-secondary text-muted-foreground'}">
+            <span class={`grid size-6 shrink-0 place-items-center rounded-full ${crown.mine ? 'bg-highlight text-highlight-foreground' : 'bg-secondary text-muted-foreground'}`}>
               <CrownIcon class="size-3" />
             </span>
             <span class="min-w-0 flex-1 leading-tight">
@@ -87,7 +87,7 @@
             </span>
             <span class="tabular text-xs font-semibold">{crown.value}</span>
           </div>
-        {/each}
+        ))}
       </div>
       <h3>Win the day</h3>
       <p>Win a daily activity for 1 crown, a weekly activity for 7, or a monthly activity for as many crowns as there are days in the month.</p>
@@ -102,11 +102,11 @@
             <div><span class="font-semibold">40</span> <span class="text-muted-foreground">pushups,</span> <span class="font-semibold">3</span> <span class="text-muted-foreground">miles run, and</span> <span class="font-semibold">60</span> <span class="text-muted-foreground">situps</span></div>
             <div class="mt-1 italic text-muted-foreground">“Before work. Who is next?”</div>
             <div class="mt-2.5 flex flex-wrap gap-1.5">
-              {#each REACTIONS as reaction (reaction.emoji)}
-                <span class="flex items-center gap-1 rounded-full px-2 py-0.5 font-medium {reaction.mine ? 'bg-highlight text-highlight-foreground' : 'bg-secondary'}">
+              {REACTIONS.map((reaction) => (
+                <span class={`flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${reaction.mine ? 'bg-highlight text-highlight-foreground' : 'bg-secondary'}`}>
                   {reaction.emoji}<span class="tabular">{reaction.count}</span>
                 </span>
-              {/each}
+              ))}
             </div>
           </div>
         </div>
@@ -119,11 +119,11 @@
       <div class="visual flex flex-col gap-3" aria-hidden="true">
         <div class="flex flex-col gap-1.5">
           <div class="flex justify-between text-xs"><span class="font-medium">Run</span><span class="tabular text-muted-foreground">50 / 50 mi · done</span></div>
-          <HatchTrack value={1} size="sm" label="Run" />
+          <DemoTrack value={1} />
         </div>
         <div class="flex flex-col gap-1.5">
           <div class="flex justify-between text-xs"><span class="font-medium">Pushups</span><span class="tabular text-muted-foreground">6,120 / 10,000</span></div>
-          <HatchTrack value={0.61} expected={0.7} size="sm" label="Pushups" />
+          <DemoTrack value={0.61} expected={0.7} />
         </div>
       </div>
       <h3>A leaderboard that is fair</h3>

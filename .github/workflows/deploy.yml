@@ -3,6 +3,7 @@ name: Deploy Tally Up
 on:
   push:
     branches: [main]
+    paths-ignore: ['site/**']
 
 permissions:
   contents: read

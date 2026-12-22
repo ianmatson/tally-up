@@ -4,15 +4,16 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "CLOUDFLARE_DEV_REGISTRY_PATH=.wrangler/registry vite",
     "build": "vite build",
-    "preview": "vite preview",
+    "preview": "CLOUDFLARE_DEV_REGISTRY_PATH=.wrangler/registry vite preview",
     "test": "vitest run",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.worker.json",
     "types": "wrangler types",
     "db:migrate:local": "wrangler d1 migrations apply workout-together --local",
     "db:migrate:remote": "wrangler d1 migrations apply workout-together --remote",
     "deploy": "npm run build && wrangler deploy",
+    "dev:site": "CLOUDFLARE_DEV_REGISTRY_PATH=../.wrangler/registry npm --prefix site run preview",
     "dev:seed": "node scripts/dev-seed.ts",
     "commissioner": "node scripts/commissioner.ts"
   },

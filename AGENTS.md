@@ -14,4 +14,8 @@ See "Dev login and sample data" in README.md for resetting the database.
 
 ## Checks
 
-`npm run check`, `npm test` and `npm run build` must pass (CI runs all three).
+`npm run check`, `npm test` and `npm run build` must pass (CI runs all three). For changes in `site/`, run its own `npm run check` and `npm run build` there.
+
+## Marketing site
+
+`site/` (Astro) and the app will move to separate addresses. Do not import between them. See "Marketing site" in README.md.

@@ -4,6 +4,7 @@ import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import { reportError, redactedPath } from './alerts'
 import { api } from './api'
+import { appPage } from './app-shell'
 import { type AppEnv, auth, loadUser } from './auth'
 import { addDevLogin } from './dev-login'
 import { emailAuth, purgeExpiredSignIns } from './email-auth'
@@ -13,6 +14,7 @@ import { purgePhotos } from './photos'
 import { avatarImage } from './profile'
 import { CANONICAL_ORIGIN, SECURITY_HEADERS } from './security-headers'
 import { purgeSendBudget } from './send-budget'
+import { marketingSite, signedOutHome } from './site'
 
 export { GroupLive } from './live'
 
@@ -33,7 +35,8 @@ app.use(async (c, next) => {
   // A WebSocket handshake cannot be rebuilt, and has no page to protect.
   if (c.res.status === 101) return
   c.res = new Response(c.res.body, c.res)
-  for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(name, value)
+  // The marketing site sends its own.
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) if (!c.res.headers.has(name)) c.res.headers.set(name, value)
 })
 app.use(csrf())
 const apiBodyLimit = bodyLimit({ maxSize: MAX_API_BODY_BYTES, onError: (c) => c.json({ error: 'That request is too large' }, 413) })
@@ -46,7 +49,10 @@ app.route('/api', api)
 app.get('/join/:code', invitePage)
 app.get('/avatars/:userId', avatarImage)
 
-app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: 'Not found' }, 404) : c.env.ASSETS.fetch(c.req.raw)))
+app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
+app.get('/', signedOutHome)
+app.get('*', appPage)
+app.notFound(marketingSite)
 
 app.onError((err, c) => {
   if (err instanceof HTTPException) return c.json({ error: err.message }, err.status)

@@ -8,7 +8,7 @@ import { DAY_MS } from '../shared/dates'
 
 export type AppEnv = { Bindings: Env; Variables: { user: User | null } }
 
-const SESSION_COOKIE = 'session'
+export const SESSION_COOKIE = 'session'
 export const UPLOADED_AVATAR_PREFIX = '/avatars/'
 const EMAIL_ONLY_PREFIX = 'email:'
 const SESSION_TTL_MS = 30 * DAY_MS

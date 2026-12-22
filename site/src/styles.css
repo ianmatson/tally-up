@@ -1,0 +1,148 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* The brand colors, kept as the site's own copy so it can change or move without the app. */
+:root {
+	color-scheme: light dark;
+	--background: #ecebe7;
+	--foreground: #151515;
+	--card: #ffffff;
+	--primary: #151515;
+	--primary-foreground: #ffffff;
+	--secondary: #e4e3de;
+	--muted-foreground: #656460;
+	--border: #dddbd5;
+	--ring: #9a9893;
+	--highlight: #f1f36e;
+	--highlight-foreground: #151515;
+	--hatch: #d6d4ce;
+	--nav: #f8f7f4;
+	--series-1: #2a78d6;
+	--series-2: #eb6834;
+	--series-3: #1baf7a;
+	--series-5: #e87ba4;
+	--chart-area-opacity: 0.55;
+	--card-shadow: 0 1px 2px rgb(41 37 24 / 0.04), 0 10px 28px -16px rgb(41 37 24 / 0.14);
+
+	@media (prefers-color-scheme: dark) {
+		--background: #121212;
+		--foreground: #f3f2ee;
+		--card: #1d1d1c;
+		--primary: #f3f2ee;
+		--primary-foreground: #121212;
+		--secondary: #2a2a28;
+		--muted-foreground: #96958f;
+		--border: #2c2c2a;
+		--ring: #6d6c67;
+		--hatch: #393935;
+		--nav: #383834;
+		--series-1: #3987e5;
+		--series-2: #d95926;
+		--series-3: #199e70;
+		--series-5: #d55181;
+		--chart-area-opacity: 0.32;
+		--card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045), inset 0 0 0 1px rgb(255 255 255 / 0.025);
+	}
+}
+
+@theme inline {
+	--font-sans: 'Geist Variable', system-ui, sans-serif;
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-border: var(--border);
+	--color-ring: var(--ring);
+	--color-highlight: var(--highlight);
+	--color-highlight-foreground: var(--highlight-foreground);
+	--color-hatch: var(--hatch);
+	--color-nav: var(--nav);
+	--radius-card: 22px;
+	--shadow-card: var(--card-shadow);
+	--ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@utility hatched {
+	background-image: repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 6px);
+}
+
+/* A chart line that draws itself in. Needs pathLength="1" on the path. */
+@utility draw-line {
+	--stroke-length: 1;
+	stroke-dasharray: 1;
+	animation: draw-stroke 1100ms var(--ease-out-quint) both;
+}
+
+@utility appear {
+	animation: appear 700ms var(--ease-out-quint) both;
+}
+
+@utility rise-in {
+	animation: rise-in 420ms var(--ease-out-quint) both;
+}
+
+@utility tabular {
+	font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+	html {
+		@apply font-sans;
+		-webkit-tap-highlight-color: transparent;
+		text-rendering: optimizeLegibility;
+		-webkit-font-smoothing: antialiased;
+	}
+	body {
+		@apply bg-background text-foreground;
+	}
+	::selection {
+		background: var(--highlight);
+		color: var(--highlight-foreground);
+	}
+	h1,
+	h2,
+	h3 {
+		text-wrap: balance;
+	}
+	p {
+		text-wrap: pretty;
+	}
+}
+
+@keyframes rise-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes draw-stroke {
+	from {
+		stroke-dashoffset: var(--stroke-length, 24);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		animation-delay: 0s !important;
+		transition-duration: 0.01ms !important;
+	}
+}

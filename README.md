@@ -30,6 +30,29 @@ The layout adapts to the goal instead of assuming a size: lists sort by what nee
 
 Home shows a recap when all targets are met, the goal ends or it is archived. Open History in the account menu to revisit past goals. MVP and biggest day use credited contributions. Consistency counts distinct days with logs, including logs beyond an activity target.
 
+## Marketing site
+
+`site/` is a static [Astro](https://astro.build) site: the homepage, privacy and terms, and any guides to come. It is a separate package with its own dependencies, styles and Worker (`tally-up-site`), and shares no code with the app. The two share `tally.ianm.app` until the app moves to an address of its own, so keep it that way: do not import from one into the other.
+
+The app's Worker answers first. It serves the app's own pages (`shared/routes.ts`), files and API, and passes everything else to the site through the `SITE` binding, so a new page in `site/src/pages` needs no change in the app. `/` opens the app for anyone with a session cookie, and the site for everyone else. If both have a file at the same path, the app's wins.
+
+```sh
+cd site && npm install
+npm run dev               # the site alone, with live reload, on http://localhost:4321
+cd .. && npm run dev:site # a built copy the app's dev server can pass requests to. Run it beside npm run dev
+```
+
+The site's security policy is in `site/public/_headers`. It shares the app's origin, so a script on it could act as a signed-in member: keep third-party scripts off it until the split.
+
+Each deploys from its own workflow when its files change. **The site's Worker has to exist before the app's can be deployed with the `SITE` binding**, so create it once with `npm --prefix site run deploy`.
+
+### Splitting them
+
+1. Give the site's Worker the address `tally.ianm.app`, and the app's Worker its new one. Update `CANONICAL_ORIGIN` in `worker/security-headers.ts` and the Google redirect URI.
+2. Set `APP_ORIGIN` in `site/src/lib/app.ts`, and `SITE_HOME` in `src/lib/site.ts`.
+3. Delete `worker/site.ts`, its uses in `worker/index.ts` and the `SITE` binding, and set `not_found_handling` in `wrangler.jsonc` back to `single-page-application`.
+4. Redirect `/join/*`, `/g/*` and the app's other old paths from the site to the app. Sessions, installs and notification permissions do not follow an address change.
+
 ## Local development
 
 ```sh

@@ -1,0 +1,18 @@
+---
+import TallyGlyph from './TallyGlyph.astro'
+
+interface Props {
+  size?: 'sm' | 'md'
+  draw?: boolean
+}
+
+const { size = 'md', draw = false } = Astro.props
+const SIZES = {
+  sm: { mark: 'size-7', glyph: 'size-4' },
+  md: { mark: 'size-8', glyph: 'size-[1.15rem]' },
+}
+---
+
+<span class:list={['relative grid shrink-0 place-items-center rounded-full bg-highlight-foreground text-highlight dark:bg-highlight dark:text-highlight-foreground', SIZES[size].mark]}>
+  <TallyGlyph class={SIZES[size].glyph} draw={draw} />
+</span>

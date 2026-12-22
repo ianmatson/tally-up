@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Static files only. It has no address of its own: the app's Worker passes on every request that is not the app's.
+  "name": "tally-up-site",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page", "html_handling": "drop-trailing-slash" },
+  "workers_dev": false,
+  "preview_urls": false
+}

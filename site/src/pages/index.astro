@@ -1,0 +1,65 @@
+---
+import Features from '../components/Features.astro'
+import Showcase from '../components/Showcase.astro'
+import SiteFooter from '../components/SiteFooter.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import TallyGlyph from '../components/TallyGlyph.astro'
+import Page from '../layouts/Page.astro'
+import { SIGN_IN_URL } from '../lib/app'
+---
+
+<Page
+  title="Tally Up · Group workout goals with friends"
+  description="Set a shared workout goal with your friends, log every rep and mile, and always know if the crew is on pace. Free for friend groups."
+  shareTitle="Tally Up · Hit your goals together"
+  shareDescription="Group workout goals with friends. Log every rep and mile, and know if the crew is on pace."
+>
+  <SiteHeader />
+
+  <main>
+    <div class="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-8 pb-16 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:pt-16">
+      <section class="rise-in flex flex-col items-start">
+        <h1 class="text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.045em] sm:text-6xl lg:text-7xl">
+          Hit your goals<br />
+          <span class="relative inline-block">
+            <span class="relative z-10 dark:text-highlight">together.</span>
+            <span class="absolute inset-x-[-0.08em] bottom-[0.08em] -z-0 h-[0.38em] rounded-sm bg-highlight dark:hidden" aria-hidden="true"></span>
+          </span>
+        </h1>
+        <p class="mt-5 max-w-md text-lg leading-relaxed text-muted-foreground">
+          Pick a goal with your friends, log every rep and mile, and always know if the crew is on pace.
+        </p>
+        <a href={SIGN_IN_URL} class="mt-8 inline-flex h-13 items-center rounded-full bg-primary px-7 font-medium text-primary-foreground transition-[background-color,scale] hover:bg-primary/85 active:scale-[0.97]">
+          Get started
+        </a>
+        <p class="mt-3 text-sm text-muted-foreground">Free for friend groups. No app to install.</p>
+      </section>
+
+      <div class="rise-in [animation-delay:120ms]">
+        <Showcase />
+      </div>
+    </div>
+
+    <Features />
+
+    <section class="mx-auto max-w-6xl px-4 pb-16 sm:px-6" aria-labelledby="cta-heading">
+      <div class="relative overflow-hidden rounded-[28px] bg-highlight p-8 text-highlight-foreground sm:p-12">
+        <TallyGlyph class="absolute -right-10 -bottom-14 size-72 opacity-10 sm:size-96" />
+        <div class="relative flex flex-col items-start gap-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 id="cta-heading" class="max-w-md text-3xl leading-tight font-semibold tracking-[-0.035em] sm:text-4xl">Your crew's next goal starts today.</h2>
+            <p class="mt-2 opacity-70">Free for friend groups. Set it up in a minute.</p>
+          </div>
+          <a
+            href={SIGN_IN_URL}
+            class="inline-flex h-13 shrink-0 items-center rounded-full bg-highlight-foreground px-7 font-medium text-highlight transition-transform hover:-translate-y-0.5 active:translate-y-0"
+          >
+            Get started
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <SiteFooter />
+</Page>

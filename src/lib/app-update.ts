@@ -1,3 +1,5 @@
+/** Always the app, where / is the marketing site for anyone signed out. */
+const APP_SHELL_PATH = '/sign-in'
 const CHECK_EVERY_MS = 10 * 60_000
 /** Past this, someone who came back is already using the page, so the reload waits for the next page change. */
 const RELOAD_WITHIN_MS = 3000
@@ -40,7 +42,7 @@ export function watchForUpdates(isSaving: () => boolean): () => boolean {
 
   async function check() {
     try {
-      const response = await fetch('/', { cache: 'no-cache' })
+      const response = await fetch(APP_SHELL_PATH, { cache: 'no-cache' })
       // Anything without built files is not the app, such as a Wi-Fi sign-in page.
       if (response.ok) latest = versionOf(await response.text()) || latest
     } catch {
