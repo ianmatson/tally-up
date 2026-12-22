@@ -30,7 +30,6 @@
   let left = $state(0)
   let table = $state<HTMLElement>()
 
-  const finished = $derived(progress.phase === 'finished')
   const members = $derived(new Map(group.members.map((m) => [m.id, m])))
   const colors = $derived(memberColors(group.members, scores))
   const scrolls = $derived(progress.components.length >= SCROLL_FROM)
@@ -89,10 +88,6 @@
 
 <section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="breakdown-heading">
   <h2 id="breakdown-heading" class="font-semibold tracking-tight">Who’s carrying what</h2>
-  <p class="mt-1 text-xs text-muted-foreground">
-    {finished ? 'How much of an even share of each target everyone logged.' : 'How much of an even share everyone has logged so far. 100% is right on pace.'}
-  </p>
-
   {#if many && expanded}
     <div class="pt-3" transition:expand>
       <input
