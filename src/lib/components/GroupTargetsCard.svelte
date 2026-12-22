@@ -172,10 +172,6 @@
     <h2 id="group-targets-heading" class="font-semibold tracking-tight">Group targets</h2>
     <PillSelect bind:value={scope} options={scopeOptions} label="Progress period" size="sm" />
   </div>
-
-  <p class="mt-1 text-xs text-muted-foreground">
-    {scope === 'period' ? 'What the group needs each period to stay on course, and who has done it.' : 'The full goal, and who has done it.'}
-  </p>
   {#if group.members.length > 1}
     <ul class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Bar legend">
       {#each colored as member (member.id)}
