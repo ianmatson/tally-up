@@ -15,6 +15,8 @@ const EMAIL_ONLY_PREFIX = 'email:'
 const SESSION_TTL_MS = 30 * DAY_MS
 const SESSION_RENEW_WITHIN_MS = 15 * DAY_MS
 const OAUTH_COOKIE_MAX_AGE_S = 600
+// Outlives the sign-in itself, so finishing too late still leads back to the page they left.
+const OAUTH_NEXT_MAX_AGE_S = DAY_MS / 1000
 
 type GoogleClaims = { sub: string; email: string; email_verified?: boolean; hd?: string; name?: string; picture?: string }
 
@@ -139,7 +141,7 @@ auth.get('/google', (c) => {
   const options = cookieOptions(c, OAUTH_COOKIE_MAX_AGE_S)
   setCookie(c, 'oauth_state', state, options)
   setCookie(c, 'oauth_verifier', verifier, options)
-  setCookie(c, 'oauth_next', sameOriginUrl(c, c.req.query('next')), options)
+  setCookie(c, 'oauth_next', sameOriginUrl(c, c.req.query('next')), cookieOptions(c, OAUTH_NEXT_MAX_AGE_S))
   return c.redirect(url.toString())
 })
 
