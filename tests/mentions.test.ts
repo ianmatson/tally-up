@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { Hono } from 'hono'
 import { memberHandles, memberMentions, mentionsCommissioner } from '../shared/social'
+import { fakeLive } from './harness'
 import { localD1 } from '../scripts/local-d1'
 import type { AppEnv } from '../worker/auth'
 import { api } from '../worker/api'
@@ -50,7 +51,7 @@ describe('tagging people in comments', () => {
   async function request(url: string, init?: RequestInit) {
     const work: Promise<unknown>[] = []
     const response = await app.request(url, init, {
-      DB: localD1(db), WRITE_RATE_LIMITER: { limit: () => ({ success: true }) },
+      DB: localD1(db), LIVE: fakeLive().LIVE, WRITE_RATE_LIMITER: { limit: () => ({ success: true }) },
     }, { waitUntil: p => work.push(p) } as ExecutionContext)
     await Promise.all(work)
     return response

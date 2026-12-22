@@ -11,10 +11,11 @@ import { invitePage } from './invite-page'
 import { sendReminders } from './notifications'
 import { purgePhotos } from './photos'
 import { avatarImage } from './profile'
-import { SECURITY_HEADERS } from './security-headers'
+import { CANONICAL_ORIGIN, SECURITY_HEADERS } from './security-headers'
 import { purgeSendBudget } from './send-budget'
 
-const CANONICAL_ORIGIN = 'https://tally.ianm.app'
+export { GroupLive } from './live'
+
 const LEGACY_HOST_SUFFIX = '.workers.dev'
 const MAX_API_BODY_BYTES = 160_000
 const PHOTO_UPLOAD_PATH = /^\/api\/entries\/[^/]+\/photo$/
@@ -29,6 +30,8 @@ app.use(async (c, next) => {
 })
 app.use(async (c, next) => {
   await next()
+  // A WebSocket handshake cannot be rebuilt, and has no page to protect.
+  if (c.res.status === 101) return
   c.res = new Response(c.res.body, c.res)
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(name, value)
 })

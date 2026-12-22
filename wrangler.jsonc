@@ -19,6 +19,8 @@
       "migrations_dir": "migrations"
     }
   ],
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "GroupLive" }] },
+  "exports": { "GroupLive": { "type": "durable-object", "storage": "sqlite" } },
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "tally-up-photos" }],
   "send_email": [{ "name": "EMAIL" }],
   "ratelimits": [

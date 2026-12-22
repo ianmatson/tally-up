@@ -9,7 +9,7 @@
   import { COMMISSIONER_NAME, canRemoveEffect, reactionChips } from '$lib/commissioner'
   import { removeEffects } from '$lib/commissioner-effects'
   import { memberLabel } from '$lib/format'
-  import { goalQuery, patchEntry } from '$lib/queries'
+  import { ENTRY_EDIT_KEY, goalQuery, patchEntry } from '$lib/queries'
   import { withReaction } from '$lib/social'
   import * as Popover from '$lib/components/ui/popover'
   import EmojiPicker from './EmojiPicker.svelte'
@@ -34,10 +34,13 @@
   let holdStart = { x: 0, y: 0 }
 
   const toggle = createMutation(() => ({
+    mutationKey: ENTRY_EDIT_KEY,
     mutationFn: ({ emoji, on }: { emoji: string; on: boolean }) =>
       api(`/entries/${entry.id}/reactions/${encodeURIComponent(emoji)}`, { method: on ? 'PUT' : 'DELETE' }),
     onMutate: async ({ emoji, on }) => {
-      await queryClient.cancelQueries({ queryKey: goalQuery(goalId).queryKey })
+      // Only the logs under the goal: its scores have no reactions, and may be loading someone's new log.
+      const goalKey = goalQuery(goalId).queryKey
+      await queryClient.cancelQueries({ queryKey: goalKey, predicate: (query) => query.queryKey.length > goalKey.length })
       patchEntry(goalId, entry.id, (e) => ({ ...e, reactions: withReaction(e.reactions, emoji, userId, on) }))
     },
     onError: () => queryClient.invalidateQueries({ queryKey: goalQuery(goalId).queryKey }),

@@ -14,10 +14,12 @@ interface __BaseEnv_Env {
 	GOOGLE_CLIENT_SECRET: string;
 	VAPID_PRIVATE_KEY: string;
 	TURNSTILE_SECRET_KEY: string;
+	LIVE: DurableObjectNamespace<import("./worker/index").GroupLive>;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
 		mainModule: typeof import("./worker/index");
+		durableNamespaces: "GroupLive";
 	}
 	interface Env extends __BaseEnv_Env {}
 }

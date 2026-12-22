@@ -16,6 +16,7 @@
   import { logPreview } from '$lib/log-preview'
   import { MentionComposer } from '$lib/mention-composer.svelte'
   import { mentionOptions } from '$lib/mentions'
+  import { live } from '$lib/live.svelte'
   import { goalQuery } from '$lib/queries'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
@@ -148,9 +149,9 @@
     },
     onSuccess: (_result, { input, entryId, draft }) => {
       finish(entryId ? 'Entry updated' : 'Progress logged', draft)
-      // The Commissioner answers a tag in the note a few seconds later, as a comment. Look again so it shows up without a reload.
+      // The Commissioner answers a tag in the note a few seconds later, as a comment. Without a live connection, look again so it shows up.
       if (group.commissionerEnabled && input.note && mentionsCommissioner(input.note)) {
-        for (const delay of REPLY_CHECKS_MS) setTimeout(() => queryClient.invalidateQueries({ queryKey: goalQuery(goal.id).queryKey }), delay)
+        for (const delay of REPLY_CHECKS_MS) setTimeout(() => live.connected || queryClient.invalidateQueries({ queryKey: goalQuery(goal.id).queryKey }), delay)
       }
     },
   }))

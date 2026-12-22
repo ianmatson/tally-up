@@ -2,6 +2,7 @@ import { type InfiniteData, infiniteQueryOptions, MutationCache, QueryCache, Que
 import { toast } from 'svelte-sonner'
 import type { Entry, EntryPage, GoalDetail, GoalOutcome, GoalResponse, GroupDetail, GroupSummary, InvitePreview, NotificationConfig, User } from '$shared/api'
 import { api, ApiError } from './api'
+import { placeEntry } from './feed'
 import { unpackTotals } from './goal-totals'
 
 const MAX_RETRIES = 2
@@ -10,9 +11,16 @@ function signOutOnExpiredSession(error: Error) {
   if (error instanceof ApiError && error.status === 401) queryClient.setQueryData(meQuery().queryKey, null)
 }
 
+/** Marks mutations that change a log on screen themselves, so a live update never loads over one. */
+export const ENTRY_EDIT_KEY = ['entry-edit'] as const
+let entryEdits = 0
+
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: signOutOnExpiredSession }),
   mutationCache: new MutationCache({
+    onMutate: (_variables, mutation) => {
+      if (mutation.options.mutationKey?.[0] === ENTRY_EDIT_KEY[0]) entryEdits++
+    },
     onError: (error, _variables, _context, mutation) => {
       signOutOnExpiredSession(error)
       if (!mutation.meta?.inlineError) toast.error(error.message)
@@ -55,7 +63,7 @@ export const goalQuery = (goalId: string) =>
 
 // The feed and single logs sit under the goal's key, so anything that refreshes the goal refreshes them too.
 const feedKey = (goalId: string) => ['goal', goalId, 'feed']
-type Feed = InfiniteData<EntryPage, string | null>
+export type Feed = InfiniteData<EntryPage, string | null>
 
 const loadedEntries = (goalId: string, memberId: string | null = null): Entry[] =>
   queryClient.getQueryData<Feed>([...feedKey(goalId), memberId])?.pages.flatMap((page) => page.entries) ?? []
@@ -116,6 +124,54 @@ export const patchEntry = (goalId: string, entryId: string, change: (entry: Entr
 
 /** A log that is already on screen somewhere, so opening it need not wait. */
 export const loadedEntry = (goalId: string, entryId: string): Entry | undefined => loadedEntries(goalId).find((entry) => entry.id === entryId)
+
+const editingEntries = () => queryClient.isMutating({ mutationKey: ENTRY_EDIT_KEY }) > 0
+
+const entryEditsSettled = () =>
+  new Promise<void>((resolve) => {
+    if (!editingEntries()) return resolve()
+    const stop = queryClient.getMutationCache().subscribe(() => {
+      if (editingEntries()) return
+      stop()
+      resolve()
+    })
+  })
+
+const cachedFeeds = (goalId: string) => queryClient.getQueryCache().findAll({ queryKey: feedKey(goalId) })
+
+/**
+ * Loads one log that someone else changed and puts it where it belongs in every feed. Reloading the feeds instead would
+ * fetch each page again.
+ */
+export async function syncEntry(goalId: string, entryId: string, added: boolean) {
+  const { queryKey } = entryQuery(goalId, entryId)
+  const feeds = cachedFeeds(goalId).filter((query) => query.state.data || query.state.fetchStatus !== 'idle')
+  const shown = !!queryClient.getQueryData(queryKey)
+  // A comment on a log that has not been scrolled to yet comes with its page.
+  if (!shown && !(added && feeds.length) && !feeds.some((query) => query.state.fetchStatus !== 'idle') && !loadedInFeeds(goalId, entryId)) return
+  let fresh: Entry | null
+  let editsBefore: number
+  do {
+    await entryEditsSettled()
+    editsBefore = entryEdits
+    fresh = await api<Entry>(`/goals/${goalId}/entries/${entryId}`).catch((error) => {
+      if (error instanceof ApiError && error.status === 404) return null
+      throw error
+    })
+    // A page requested before the change would bring the old copy back.
+    await Promise.allSettled(cachedFeeds(goalId).map((query) => query.state.fetchStatus === 'fetching' && query.promise))
+  } while (editsBefore !== entryEdits || editingEntries())
+  for (const { queryKey: key } of cachedFeeds(goalId)) {
+    const memberId = key.at(-1) as string | null
+    queryClient.setQueryData<Feed>(key, (feed) => feed && placeEntry(feed, entryId, fresh && (!memberId || fresh.userId === memberId) ? fresh : null))
+  }
+  if (fresh && queryClient.getQueryData(queryKey)) queryClient.setQueryData(queryKey, fresh)
+  // Loads again to find out it is gone, which closes its thread.
+  if (!fresh) queryClient.invalidateQueries({ queryKey })
+}
+
+const loadedInFeeds = (goalId: string, entryId: string) =>
+  queryClient.getQueriesData<Feed>({ queryKey: feedKey(goalId) }).some(([, feed]) => feed?.pages.some((page) => page.entries.some((entry) => entry.id === entryId)))
 
 export const inviteQuery = (code: string) =>
   queryOptions({ queryKey: ['invite', code], queryFn: () => api<InvitePreview>(`/invites/${code}`) })

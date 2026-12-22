@@ -1,3 +1,4 @@
+import { publishLive } from '../live-events'
 import { effectStatements } from './effects'
 import { readSharedPhoto } from './photo'
 import { BudgetExceeded, type Scope } from './budget'
@@ -79,10 +80,13 @@ export async function answerMention(env: Env, scope: Scope, id: string, mention:
       LEFT JOIN comments c ON c.id=r.comment_id WHERE r.id=? AND r.status='answered' AND r.created_at=?`)
       .bind(draft.reply, id, now)
     await env.DB.batch([publish, comment, ...(draft.effect ? effectStatements(env.DB, draft.effect, id, scope.groupId, now) : [])])
+    if (draft.effect) await publishLive(env, scope.groupId, { type: 'group' })
   } catch (err) {
     const limited = err instanceof BudgetExceeded || (err instanceof Error && /\b429\b/.test(err.message))
     if (!limited) console.warn('Commissioner reply unavailable', id, err instanceof Error ? err.name : 'unknown')
     await env.DB.prepare("UPDATE commissioner_replies SET status=? WHERE id=? AND status='pending'")
       .bind(limited ? 'limited' : 'unavailable', id).run()
   }
+  // Everyone hears about it, whoever asked: the reply, or that there will not be one.
+  await publishLive(env, scope.groupId, { type: 'thread', goalId: scope.goalId, entryId: mention.entryId })
 }
