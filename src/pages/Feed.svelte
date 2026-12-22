@@ -32,9 +32,9 @@
   <PinnedComment {group} {now} {user} onOpen={onOpenPin} />
 
   {#if !goal}
-    <p class="rounded-card bg-card px-5 py-8 text-center text-sm text-muted-foreground">There is no goal yet, so there is nothing in the feed.</p>
+    <p class="rounded-card bg-card shadow-card px-5 py-8 text-center text-sm text-muted-foreground">There is no goal yet, so there is nothing in the feed.</p>
   {:else if entries.length === 0}
-    <p class="rounded-card bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+    <p class="rounded-card bg-card shadow-card px-5 py-8 text-center text-sm text-muted-foreground">
       {canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}
     </p>
   {:else}

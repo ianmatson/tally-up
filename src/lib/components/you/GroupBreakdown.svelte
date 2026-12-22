@@ -19,8 +19,6 @@
   /** The lead member plus this many others are listed before the rest fold into one average row. */
   const TOP_OTHERS = 4
   const SCROLL_FROM = 5
-  const NAME_WIDTH = 104
-  const COLUMN_WIDTH = 76
   const LOW = 0.5
   const MAX_SHOWN = 9.99
 
@@ -28,6 +26,7 @@
   let search = $state('')
   let width = $state(0)
   let left = $state(0)
+  let tableWidth = $state(0)
   let table = $state<HTMLElement>()
 
   const members = $derived(new Map(group.members.map((m) => [m.id, m])))
@@ -35,7 +34,8 @@
   const scrolls = $derived(progress.components.length >= SCROLL_FROM)
   // With more activities than fit, the ones the group is furthest behind on come first.
   const columns = $derived(scrolls ? progress.components.toSorted((a, b) => a.fraction - b.fraction) : progress.components)
-  const tableWidth = $derived(scrolls ? NAME_WIDTH + columns.length * COLUMN_WIDTH : 0)
+  /** Activities split the room the names leave evenly, but never get narrower than their own label: past that, the table scrolls. */
+  const columnShare = $derived(`${74 / columns.length}%`)
 
   const me = $derived(scores.find((s) => s.member.id === userId)!)
   const others = $derived(scores.filter((s) => s !== me))
@@ -66,11 +66,11 @@
   <td class="p-0.5" {title}>
     <span
       class={cn(
-        'tabular block rounded-lg py-1.5 text-center text-[0.8rem]',
+        'tabular block rounded-[10px] py-1.5 text-center text-[0.8rem] transition-colors duration-200',
         r === null ? 'text-muted-foreground'
           : r >= 1 ? 'bg-highlight font-semibold text-highlight-foreground'
           : plain ? 'font-medium'
-          : r < LOW ? 'text-muted-foreground ring-1 ring-hatch ring-inset'
+          : r < LOW ? 'bg-secondary/45 text-muted-foreground'
           : 'bg-secondary',
       )}
     >{shown(r)}</span>
@@ -78,15 +78,15 @@
 {/snippet}
 
 {#snippet nameCell(label: string, color: string | null, title: string)}
-  <th scope="row" class="sticky left-0 z-10 bg-card py-0.5 pr-2 text-left font-normal" {title}>
+  <th scope="row" class="sticky left-0 z-10 bg-card py-0.5 pr-2 text-left [font-weight:inherit]" {title}>
     <span class="flex items-center gap-2">
       {#if color}<span class="size-2 shrink-0 rounded-full" style:background={color}></span>{/if}
-      <span class="min-w-0 truncate">{label}</span>
+      <span class="w-max max-w-20 truncate sm:max-w-32">{label}</span>
     </span>
   </th>
 {/snippet}
 
-<section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="breakdown-heading">
+<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="breakdown-heading">
   <h2 id="breakdown-heading" class="font-semibold tracking-tight">Who’s carrying what</h2>
   {#if many && expanded}
     <div class="pt-3" transition:expand>
@@ -104,13 +104,13 @@
       onscroll={(event) => (left = event.currentTarget.scrollLeft)}
       data-no-swipe
     >
-      <table class="w-full table-fixed border-separate border-spacing-0 text-sm" style:min-width={tableWidth ? `${tableWidth}px` : undefined}>
+      <table class="w-full border-separate border-spacing-0 text-sm" bind:offsetWidth={tableWidth}>
         <thead>
           <tr>
-            <th class="sticky top-0 left-0 z-20 bg-card" style:width="{NAME_WIDTH}px"><span class="sr-only">Member</span></th>
+            <th class="sticky top-0 left-0 z-20 bg-card"><span class="sr-only">Member</span></th>
             {#each columns as { component: c } (c.id)}
-              <th scope="col" class="sticky top-0 z-10 bg-card px-1 pb-1.5 align-bottom text-xs font-medium text-muted-foreground" title={c.name}>
-                <span class="line-clamp-2 wrap-anywhere">{c.name}</span>
+              <th scope="col" class="sticky top-0 z-10 bg-card px-0.5 pb-2 text-[11px] font-medium text-muted-foreground" style:width={columnShare} title={c.name}>
+                <span class={cn('mx-auto block w-max max-w-24 truncate', scrolls && 'min-w-14')}>{c.name}</span>
               </th>
             {/each}
           </tr>
@@ -134,12 +134,13 @@
               {/each}
             </tr>
           {/if}
+          <tr aria-hidden="true"><td class="h-1.5 p-0"></td></tr>
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row" class="sticky bottom-0 left-0 z-20 border-t bg-card py-2 pr-2 text-left text-xs font-medium text-muted-foreground">Whole group</th>
+            <th scope="row" class="sticky bottom-0 left-0 z-20 border-t bg-card pt-2.5 pr-2 text-left text-[11px] font-medium whitespace-nowrap text-muted-foreground">Whole group</th>
             {#each columns as { component: c, total } (c.id)}
-              <td class="sticky bottom-0 z-10 border-t bg-card px-0.5 py-2" title="{c.name} · {formatAmount(total, c.unit)} of {formatAmount(c.target, c.unit)}">
+              <td class="sticky bottom-0 z-10 border-t bg-card px-0.5 pt-2.5" title="{c.name} · {formatAmount(total, c.unit)} of {formatAmount(c.target, c.unit)}">
                 <span class={cn('tabular block text-center text-[0.8rem] font-medium', total >= c.target * progress.elapsedFraction && 'text-foreground')}>
                   {shown(ratio(total, c.target * progress.elapsedFraction))}
                 </span>

@@ -36,7 +36,7 @@
     { value: 'dark', label: 'Dark' },
   ] as const
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-  const CARD = 'rise-in rounded-card bg-card p-4 sm:p-5'
+  const CARD = 'rise-in rounded-card bg-card shadow-card p-4 sm:p-5'
 
   type DeviceState = 'checking' | 'on' | 'off' | 'blocked'
 
@@ -201,7 +201,7 @@
           </div>
         </div>
       {:else}
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-3">
           <p class="text-muted-foreground">Notifications are off for this device.</p>
           <Button size="sm" disabled={deviceBusy || !config.data} onclick={turnOnDevice}>Turn on</Button>
         </div>
@@ -269,7 +269,7 @@
     </div>
     <div class="mt-5 flex flex-col items-start gap-1 border-t pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <p class="text-xs text-muted-foreground">Remove your account and everything you logged.</p>
-      <Button variant="ghost" size="sm" class="-mx-2.5 text-destructive hover:text-destructive" disabled={deleting} onclick={() => (confirmDelete = true)}>
+      <Button variant="ghost" size="sm" class="-mx-3 text-destructive hover:text-destructive" disabled={deleting} onclick={() => (confirmDelete = true)}>
         {deleting ? 'Deleting…' : 'Delete account'}
       </Button>
     </div>

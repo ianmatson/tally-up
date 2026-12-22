@@ -251,13 +251,8 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <div class="flex items-end justify-between gap-2">
-      <div>
-        <h3 class="text-sm font-medium">Activities</h3>
-        <p class="text-xs text-muted-foreground">
-          {rows.length > 1 ? 'Set what each activity is worth next to one above it. Drag to reorder.' : 'Add more activities to weigh them against each other.'}
-        </p>
-      </div>
+    <div class="flex min-h-8 items-center justify-between gap-2">
+      <h3 class="text-sm font-medium">Activities</h3>
       {#if rows.length > 1}
         <Button variant="outline" size="sm" onclick={splitEvenly}>
           <ScaleIcon />
@@ -265,6 +260,9 @@
         </Button>
       {/if}
     </div>
+    <p class="-mt-2 text-xs text-muted-foreground">
+      {rows.length > 1 ? 'Set what each activity is worth next to one above it. Drag to reorder.' : 'Add more activities to weigh them against each other.'}
+    </p>
 
     <p id="reorder-help" class="sr-only">Drag, or press the up and down arrow keys, to move this activity.</p>
     <div class="flex flex-col gap-3" bind:this={list}>

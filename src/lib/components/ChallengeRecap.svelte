@@ -91,7 +91,7 @@
   </dl>
 {/snippet}
 
-<section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="recap">
+<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="recap">
   {#if ended}
     <div class="flex items-center justify-between gap-3">
       <h2 id="recap" class="font-semibold">Challenge recap</h2>

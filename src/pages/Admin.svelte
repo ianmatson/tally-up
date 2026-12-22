@@ -240,7 +240,7 @@
         }}
       >
         <Input maxlength={LIMITS.name} bind:value={groupName} aria-label="Group name" />
-        <Button type="submit" disabled={!groupName.trim() || groupName.trim() === group.name || renameGroup.isPending}>
+        <Button type="submit" class="h-11" disabled={!groupName.trim() || groupName.trim() === group.name || renameGroup.isPending}>
           Rename
         </Button>
       </form>

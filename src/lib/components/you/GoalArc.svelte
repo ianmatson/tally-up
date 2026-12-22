@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { GoalDetail } from '$shared/api'
+  import CountUp from '$lib/components/CountUp.svelte'
   import LogCalendar from '$lib/components/LogCalendar.svelte'
   import { formatDate, formatDayLabel, formatPercent, whose } from '$lib/format'
   import type { GoalProgress } from '$lib/progress'
@@ -54,25 +55,25 @@
   }
 </script>
 
-<section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-labelledby="arc-heading">
+<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-labelledby="arc-heading">
   <div class="flex items-start justify-between gap-3">
     <div class="min-w-0">
       <h2 id="arc-heading" class="text-[0.8rem] text-muted-foreground">
         {finished ? (daily ? 'Full days' : 'Days on pace') : 'Projected finish'}
       </h2>
       <div class="tabular mt-1 text-[2.6rem] leading-none font-semibold tracking-[-0.04em]">
-        {#if finished}{log.full}{:else if log.projection === null}–{:else}{Math.round(log.projection * 100)}%{/if}
+        {#if finished}<CountUp value={log.full} format={(n) => String(Math.round(n))} />{:else if log.projection === null}–{:else}<CountUp value={log.projection} format={(n) => `${Math.round(n * 100)}%`} />{/if}
       </div>
-      <p class="mt-1.5 text-[0.8rem] text-muted-foreground">
-        {#if finished}out of {total}
-        {:else if log.projection === null}{who ? `${their} projection` : 'Your projection'} starts tomorrow
-        {:else}of {their} share by {formatDate(goal.endDate)}, at {their} recent rate{/if}
-      </p>
     </div>
     <span class="tabular mt-0.5 shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">
       {finished ? 'Finished' : progress.daysLeft === 1 ? 'Last day' : `${progress.daysLeft} days left`}
     </span>
   </div>
+  <p class="mt-1.5 text-[0.8rem] text-muted-foreground">
+    {#if finished}out of {total}
+    {:else if log.projection === null}{who ? `${their} projection` : 'Your projection'} starts tomorrow
+    {:else}of {their} share by {formatDate(goal.endDate)}, at {their} recent rate{/if}
+  </p>
 
   <div class="mt-4" bind:clientWidth={width}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -84,8 +85,8 @@
     >
       <defs>
         <linearGradient id="you-area" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stop-color="var(--highlight)" stop-opacity="0.55" />
-          <stop offset="1" stop-color="var(--highlight)" stop-opacity="0.05" />
+          <stop offset="0" stop-color="var(--highlight)" stop-opacity="var(--chart-area-opacity)" />
+          <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </linearGradient>
       </defs>
       {#if plotWidth}

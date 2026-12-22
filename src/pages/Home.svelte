@@ -70,7 +70,7 @@
       {#each groups.data as group, i (group.id)}
         <a
           href="/g/{group.id}"
-          class="rise-in flex items-center gap-3 rounded-card bg-card px-4 py-4 transition-colors hover:bg-accent"
+          class="rise-in flex items-center gap-3 rounded-card bg-card shadow-card px-4 py-4 transition-colors hover:bg-accent"
           style="animation-delay: {i * 50}ms"
         >
           <span class="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-sm font-semibold">{initials(group.name)}</span>
@@ -85,7 +85,7 @@
         </a>
       {/each}
     {:else}
-      <div class="rounded-card bg-card px-6 py-8 text-center">
+      <div class="rounded-card bg-card shadow-card px-6 py-8 text-center">
         <div class="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-highlight text-highlight-foreground"><TallyGlyph class="size-6" /></div>
         <p class="font-medium">No groups yet</p>
         <p class="mt-1 text-sm text-muted-foreground">Create one below, or open an invite link from a friend.</p>
@@ -93,7 +93,7 @@
     {/if}
   </section>
 
-  <section class="rounded-card bg-card p-5" aria-labelledby="create-heading">
+  <section class="rounded-card bg-card shadow-card p-5" aria-labelledby="create-heading">
     <h2 id="create-heading" class="font-semibold tracking-tight">Create a group</h2>
     <p class="mt-1 text-sm text-muted-foreground">You will be the admin, and you can invite friends with a link.</p>
     <form class="mt-4 flex gap-2" onsubmit={submit}>

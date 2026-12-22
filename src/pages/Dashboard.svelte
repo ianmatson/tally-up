@@ -50,39 +50,39 @@
   const goalQueryString = $derived(goal?.archived ? `?goal=${goal.id}` : '')
   const leaderboardHref = $derived(`/g/${group.id}/leaderboard${goalQueryString}`)
 
-  function subtitle(): string {
-    if (!goal || !progress) return ''
-    if (recap) return formatDateRange(goal.startDate, goal.endDate)
-    if (progress.phase === 'upcoming') return `${goal.name} · starts in ${formatDays(daysToStart)}`
-    return `${goal.name} · day ${progress.dayNumber} of ${progress.totalDays}`
-  }
+  const facts = $derived.by(() => {
+    if (!goal || !progress) return []
+    if (recap) return [formatDateRange(goal.startDate, goal.endDate)]
+    return [goal.name, progress.phase === 'upcoming' ? `starts in ${formatDays(daysToStart)}` : `day ${progress.dayNumber} of ${progress.totalDays}`]
+  })
 </script>
 
 <div class="mx-auto max-w-xl lg:max-w-none">
-  <div class="rise-in flex items-end justify-between gap-3 pt-4 pb-5">
-    <div class="min-w-0">
-      <h1 class="page-title wrap-anywhere">{recap && goal ? goal.name : greeting(user.name, now)}</h1>
-      {#if goal}
-        <p class="mt-0.5 text-sm text-muted-foreground">
-          {subtitle()}{#if position}{' · '}<a href={leaderboardHref} class="font-medium whitespace-nowrap text-foreground underline-offset-2 hover:underline">{position}</a>{/if}
-        </p>
-      {/if}
+  <div class="rise-in pt-4 pb-5">
+    <div class="flex items-center justify-between gap-3">
+      <h1 class="page-title min-w-0 wrap-anywhere">{recap && goal ? goal.name : greeting(user.name, now)}</h1>
+      <button
+        type="button"
+        class="flex shrink-0 items-center gap-2 rounded-full bg-card py-1 pr-3 pl-1 text-xs font-medium transition-colors hover:bg-accent"
+        aria-label="Show {formatMembers(group.members.length)}"
+        onclick={onShowMembers}
+      >
+        <span class="flex -space-x-1">
+          {#each group.members.slice(0, MEMBER_STACK) as member (member.id)}
+            <span class="rounded-full ring-2 ring-card">
+              <UserAvatar name={member.name} avatarUrl={member.avatarUrl} size="sm" tone={member.id === user.id ? 'highlight' : 'muted'} />
+            </span>
+          {/each}
+        </span>
+        <span class="tabular">{group.members.length}</span>
+      </button>
     </div>
-    <button
-      type="button"
-      class="flex shrink-0 items-center gap-2 rounded-full bg-card py-1 pr-3 pl-1 text-xs font-medium transition-colors hover:bg-accent"
-      aria-label="Show {formatMembers(group.members.length)}"
-      onclick={onShowMembers}
-    >
-      <span class="flex -space-x-1">
-        {#each group.members.slice(0, MEMBER_STACK) as member (member.id)}
-          <span class="rounded-full ring-2 ring-card">
-            <UserAvatar name={member.name} avatarUrl={member.avatarUrl} size="sm" tone={member.id === user.id ? 'highlight' : 'muted'} />
-          </span>
-        {/each}
-      </span>
-      <span class="tabular">{group.members.length}</span>
-    </button>
+    {#if goal}
+      <p class="dot-list mt-1 text-sm text-muted-foreground">
+        {#each facts as fact, i (i)}<span>{fact}</span>{/each}
+        {#if position}<span><a href={leaderboardHref} class="font-medium text-foreground underline-offset-2 hover:underline">{position}</a></span>{/if}
+      </p>
+    {/if}
   </div>
 
   {#if install.showTip && !recap}
@@ -108,7 +108,7 @@
   <PinnedComment {group} {now} {user} onOpen={onOpenPin} class="mb-3" />
 
   {#if !goal || !progress}
-    <section class="rise-in rounded-card bg-card p-6">
+    <section class="rise-in rounded-card bg-card shadow-card p-6">
       <div class="mb-4 grid size-12 place-items-center rounded-full bg-highlight text-highlight-foreground">
         <TallyGlyph class="size-6" />
       </div>
@@ -140,7 +140,7 @@
           <GroupTargetsCard {group} {goal} {progress} userId={user.id} {now} crownsCloseIn={msUntil(addDays(progress.today, 1), group.timezone, now)} />
         {/if}
         {#if groupDays.length && goal.components.length}
-          <section class="rise-in rounded-card bg-card p-4 [animation-delay:120ms] sm:p-5" aria-label="Group calendar">
+          <section class="rise-in rounded-card bg-card shadow-card p-4 [animation-delay:120ms] sm:p-5" aria-label="Group calendar">
             {#key goal.id}
               <LogCalendar {goal} days={groupDays} {progress} title="Group calendar" detail="popover" />
             {/key}
@@ -151,7 +151,7 @@
       <section class="flex flex-col gap-3 pt-3 lg:pt-0" aria-labelledby="activity-heading">
         <h2 id="activity-heading" class="px-1 font-semibold tracking-tight">Activity</h2>
         {#if goal.entries.length === 0}
-          <p class="rounded-card bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+          <p class="rounded-card bg-card shadow-card px-5 py-8 text-center text-sm text-muted-foreground">
             {canLog && !goal.archived ? 'Nothing logged yet. Tap + to add the first tally.' : 'Nothing was logged.'}
           </p>
         {:else}

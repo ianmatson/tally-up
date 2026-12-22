@@ -38,9 +38,9 @@
     <p class="mt-0.5 text-sm text-muted-foreground">Every goal this group has taken on</p>
   </div>
   {#if group.goals.length === 0}
-    <p class="rounded-card bg-card px-5 py-8 text-center text-sm text-muted-foreground">No goals yet.</p>
+    <p class="rounded-card bg-card shadow-card px-5 py-8 text-center text-sm text-muted-foreground">No goals yet.</p>
   {:else}
-    <ul class="rise-in divide-y overflow-hidden rounded-card bg-card">
+    <ul class="rise-in divide-y overflow-hidden rounded-card bg-card shadow-card">
       {#each group.goals as goal (goal.id)}
         {@const outcome = byGoal.get(goal.id)}
         <li>

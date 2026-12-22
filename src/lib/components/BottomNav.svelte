@@ -13,6 +13,8 @@
 
 <!-- Rendered in the app shell's overlay. Only the pill takes touches, so the page scrolls and its scrollbar works beside it. -->
 <nav class="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]" aria-label="Group sections">
+  <!-- Lets the page fade out under the pill instead of being cut off by the screen edge. -->
+  <div class="absolute inset-x-0 bottom-0 -z-10 h-28 bg-linear-to-t from-background/90 to-transparent" aria-hidden="true"></div>
   <div
     class="pointer-events-auto relative mx-auto grid h-14 max-w-md items-center rounded-full bg-gradient-to-b from-nav/55 to-nav/80 p-1.5 backdrop-blur-md backdrop-saturate-[1.8] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-1px_0_rgb(0_0_0/0.05),0_10px_30px_rgb(0_0_0/0.14)] ring-1 ring-black/5 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_10px_30px_rgb(0_0_0/0.55)] dark:ring-white/10"
     style="grid-template-columns: repeat({slots.length}, minmax(0, 1fr))"
@@ -39,7 +41,7 @@
       {:else}
         <div class="relative z-10 grid place-items-center">
           <button
-            class="grid size-11 place-items-center rounded-full bg-highlight text-highlight-foreground shadow-sm ring-1 ring-highlight-foreground/20 transition-transform duration-200 ease-spring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground active:scale-90 disabled:opacity-40"
+            class="grid size-11 place-items-center rounded-full bg-highlight text-highlight-foreground shadow-sm ring-1 ring-highlight-foreground/20 transition-transform duration-200 ease-spring hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground active:scale-90 disabled:opacity-40"
             aria-label="Log progress"
             disabled={!canLog}
             onclick={onLog}

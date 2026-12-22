@@ -167,7 +167,7 @@
   )}
 {/snippet}
 
-<section class="rise-in rounded-card bg-card p-4 [animation-delay:60ms] sm:p-5" aria-labelledby="group-targets-heading">
+<section class="rise-in rounded-card bg-card shadow-card p-4 [animation-delay:60ms] sm:p-5" aria-labelledby="group-targets-heading">
   <div class="flex items-center justify-between gap-3">
     <h2 id="group-targets-heading" class="font-semibold tracking-tight">Group targets</h2>
     <PillSelect bind:value={scope} options={scopeOptions} label="Progress period" size="sm" />

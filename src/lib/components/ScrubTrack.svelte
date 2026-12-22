@@ -86,7 +86,7 @@
 
   {#if focused}
     <div
-      class="pointer-events-none absolute bottom-full z-20 mb-2 min-w-44 rounded-xl bg-popover px-3 py-2 text-sm shadow-[0_8px_24px_rgb(0_0_0/0.14)] ring-1 ring-border"
+      class="pointer-events-none absolute bottom-full z-20 mb-2 min-w-44 rounded-xl bg-popover px-3 py-2 text-sm shadow-float ring-1 ring-border"
       style="left: {popoverLeft}px"
       bind:clientWidth={popoverWidth}
       role="status"

@@ -61,10 +61,9 @@
       {/if}
     </div>
     {#if goal && progress}
-      <p class="mt-1 flex gap-1.5 text-sm text-muted-foreground">
-        <span class="min-w-0 truncate">{goal.name}</span>
-        <span class="tabular shrink-0">
-          ·
+      <p class="dot-list mt-1 text-sm text-muted-foreground">
+        <span>{goal.name}</span>
+        <span class="tabular">
           {#if progress.phase === 'upcoming'}starts {formatDate(goal.startDate)}
           {:else if progress.phase === 'finished'}ended {formatDate(goal.endDate)}
           {:else}day {progress.dayNumber} of {progress.totalDays}{/if}
@@ -73,7 +72,7 @@
     {/if}
   </div>
   {#if !goal || !progress || !member || !log?.days.length}
-    <p class="rounded-card bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+    <p class="rounded-card bg-card shadow-card px-5 py-8 text-center text-sm text-muted-foreground">
       {#if !goal}Your group has no current goal.
       {:else if !member}Join this group to see your share.
       {:else if !goal.components.length}This goal has no activities yet.
@@ -92,14 +91,14 @@
           <GoalArc {goal} {log} {progress} {month} {who} />
         {/key}
         {#if progress.phase === 'finished'}
-          <a href="/g/{group.id}" class="flex items-center justify-between rounded-card bg-card p-4 text-sm font-medium transition-colors hover:bg-accent sm:px-5">
+          <a href="/g/{group.id}" class="flex items-center justify-between rounded-card bg-card shadow-card p-4 text-sm font-medium transition-colors hover:bg-accent sm:px-5">
             See the challenge recap <ChevronRightIcon class="size-4 text-muted-foreground" />
           </a>
         {/if}
         {#if tally || group.achievementsEnabled || badge}
           <section class="flex flex-col gap-3" aria-label="Crowns and titles">
             <h2 class="px-1 pt-2 font-semibold tracking-tight">Crowns and titles</h2>
-            <MemberHonors {member} {group} {goal} {tally} today={progress.today} {now} userId={user.id} class="rounded-card bg-card p-4 sm:p-5 [&_li]:bg-secondary" />
+            <MemberHonors {member} {group} {goal} {tally} today={progress.today} {now} userId={user.id} class="rounded-card bg-card shadow-card p-4 sm:p-5 [&_li]:bg-secondary" />
           </section>
         {/if}
         <section class="flex flex-col gap-3" aria-label={activityHeading}>
@@ -107,7 +106,7 @@
           {#if entries.length}
             <FeedList {group} {goal} {entries} {now} {user} {onOpen} />
           {:else}
-            <p class="rounded-card bg-card p-5 text-sm text-muted-foreground">{who ? 'No activity yet.' : 'No activity yet. Tap + to log your first tally.'}</p>
+            <p class="rounded-card bg-card shadow-card p-5 text-sm text-muted-foreground">{who ? 'No activity yet.' : 'No activity yet. Tap + to log your first tally.'}</p>
           {/if}
         </section>
       </div>

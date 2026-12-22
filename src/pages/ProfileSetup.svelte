@@ -8,7 +8,7 @@
 </script>
 
 <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-12">
-  <section class="rise-in rounded-card bg-card p-6 sm:p-7">
+  <section class="rise-in rounded-card bg-card shadow-card p-6 sm:p-7">
     <BrandMark size="lg" />
     <h1 class="mt-5 text-2xl font-semibold tracking-tight">Set up your profile</h1>
     <p class="mt-1 mb-6 text-sm text-muted-foreground">Your groups see this name and photo. You can change them later in Settings.</p>

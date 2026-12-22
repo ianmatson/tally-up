@@ -195,7 +195,7 @@
       {@const gap = 12}
       {@const preferred = x(index) > width / 2 ? x(index) - tooltipWidth - gap : x(index) + gap}
       <div
-        class="pointer-events-none absolute top-2 z-10 min-w-40 rounded-xl bg-popover px-3 py-2 text-sm shadow-[0_8px_24px_rgb(0_0_0/0.14)] ring-1 ring-border"
+        class="pointer-events-none absolute top-2 z-10 min-w-40 rounded-xl bg-popover px-3 py-2 text-sm shadow-float ring-1 ring-border"
         style="left: {Math.min(Math.max(left + 4, preferred), width - tooltipWidth)}px"
         bind:clientWidth={tooltipWidth}
         role="status"

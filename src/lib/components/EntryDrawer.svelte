@@ -220,7 +220,8 @@
                     inputmode="decimal"
                     min="0"
                     step="any"
-                    class="h-11 w-24 rounded-xl text-right text-lg font-semibold tabular-nums"
+                    placeholder="0"
+                    class="h-11 w-24 rounded-xl text-right text-lg font-semibold tabular-nums placeholder:text-muted-foreground/45"
                     bind:value={amounts[component.id]}
                   />
                 </label>

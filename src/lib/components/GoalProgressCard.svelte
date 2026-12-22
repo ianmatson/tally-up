@@ -152,7 +152,7 @@
   }
 </script>
 
-<section class="rise-in rounded-card bg-card p-4 sm:p-5" aria-label="Group goal">
+<section class="rise-in rounded-card bg-card shadow-card p-4 sm:p-5" aria-label="Group goal">
   <div class="flex items-start justify-between gap-3">
     <div>
       <h2 class="text-[0.8rem] text-muted-foreground">Group goal</h2>
@@ -188,7 +188,7 @@
       >
         <defs>
           <linearGradient id="goal-area" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stop-color="var(--highlight)" stop-opacity="0.55" />
+            <stop offset="0%" stop-color="var(--highlight)" stop-opacity="var(--chart-area-opacity)" />
             <stop offset="100%" stop-color="var(--highlight)" stop-opacity="0" />
           </linearGradient>
         </defs>
@@ -233,7 +233,7 @@
         {@const at = x(dayEnd(index))}
         {@const preferred = at > width / 2 ? at - tooltipWidth - 12 : at + 12}
         <div
-          class="pointer-events-none absolute top-0 z-10 w-max max-w-full rounded-xl bg-popover px-3 py-2 text-sm shadow-[0_8px_24px_rgb(0_0_0/0.14)] ring-1 ring-border"
+          class="pointer-events-none absolute top-0 z-10 w-max max-w-full rounded-xl bg-popover px-3 py-2 text-sm shadow-float ring-1 ring-border"
           style="left: {Math.max(0, Math.min(preferred, width - tooltipWidth))}px"
           bind:clientWidth={tooltipWidth}
           role="status"

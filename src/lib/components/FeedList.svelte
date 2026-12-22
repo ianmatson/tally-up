@@ -51,7 +51,7 @@
 {#each days as [date, dayEntries], i (date)}
   <section class="rise-in" style="animation-delay: {Math.min(i, 4) * 40}ms" aria-label={formatDayLabel(date, today)}>
     <h3 class="mb-2 px-1 text-xs font-medium text-muted-foreground">{formatDayLabel(date, today)}</h3>
-    <ul class="flex flex-col divide-y rounded-card bg-card px-4">
+    <ul class="flex flex-col divide-y rounded-card bg-card shadow-card px-4">
       {#each dayEntries as entry (entry.id)}
         <li class="py-3.5">
           <ActivityItem

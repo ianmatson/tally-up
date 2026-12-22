@@ -27,7 +27,7 @@
 
   const SORT_FROM = 6
   const SHOWN = 4
-  const TO_DATE: Record<ComponentPeriod, string> = { day: '', week: 'this week so far', month: 'this month so far' }
+  const TO_DATE: Record<ComponentPeriod, string> = { day: '', week: 'this week', month: 'this month' }
   const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
   /** The most weeks a calendar month touches. Month pages all take this many rows, so paging does not move the page below. */
   const MONTH_ROWS = 6
@@ -76,10 +76,9 @@
 
   const dayClass = (logged: LogDay) =>
     cn(
-      'tabular relative h-9 overflow-hidden rounded-lg text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
-      !logged.cells.length ? 'text-muted-foreground' : logged.missed ? 'hatched border border-hatch text-muted-foreground' : 'bg-secondary',
-      logged.full && 'text-highlight-foreground',
-      logged.date === marked ? 'ring-2 ring-foreground' : !finished && logged.date === progress.today && 'ring-1 ring-muted-foreground',
+      'tabular group/day mx-auto grid h-10 w-full max-w-10 place-items-center rounded-[12px] text-xs font-medium outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring',
+      logged.full ? 'text-highlight-foreground' : (!logged.cells.length || logged.missed) && 'text-muted-foreground',
+      logged.date === marked ? 'bg-secondary ring-1 ring-foreground/20 ring-inset' : 'hover:bg-secondary/60',
     )
   const dayLabel = (logged: LogDay) => `${formatDayLabel(logged.date, progress.today)}, ${formatPercent(logged.fraction)}`
 </script>
@@ -97,11 +96,26 @@
   </li>
 {/snippet}
 
+<!-- A day closes its ring as the group nears that day's targets, and fills in once it gets there. -->
+{#snippet ring(fraction: number, full: boolean)}
+  <svg viewBox="0 0 32 32" class="absolute inset-0 size-full -rotate-90" aria-hidden="true">
+    {#if full}
+      <circle cx="16" cy="16" r="16" class="fill-highlight" />
+    {:else}
+      <circle cx="16" cy="16" r="14.75" fill="none" stroke="var(--hatch)" stroke-width="2.5" />
+      {#if fraction > 0}
+        <circle cx="16" cy="16" r="14.75" fill="none" stroke="var(--foreground)" stroke-width="2.5" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset={1 - Math.min(1, fraction)} class="day-arc" />
+      {/if}
+    {/if}
+  </svg>
+{/snippet}
+
 {#snippet dayFace(logged: LogDay)}
-  {#if logged.cells.length && !logged.missed}
-    <span class={cn('absolute inset-x-0 bottom-0 bg-highlight', !logged.full && 'opacity-60')} style:height="{logged.full ? 100 : logged.fraction * 100}%"></span>
-  {/if}
-  <span class="relative">{Number(logged.date.slice(8))}</span>
+  <span class="relative grid aspect-square w-full max-w-8 place-items-center transition-transform duration-200 ease-out-quint group-active/day:scale-90">
+    {#if logged.cells.length}{@render ring(logged.fraction, logged.full)}{/if}
+    <span class={cn('relative', !finished && logged.date === progress.today && 'font-bold')}>{Number(logged.date.slice(8))}</span>
+    {#if !finished && logged.date === progress.today}<span class="absolute bottom-[12%] size-[3px] rounded-full bg-current"></span>{/if}
+  </span>
 {/snippet}
 
 {#snippet dayDetail(day: LogDay)}
@@ -169,7 +183,7 @@
     </div>
   {/if}
 </div>
-<div class="mt-3 grid grid-cols-[repeat(7,minmax(0,1fr))_2.75rem] items-center gap-1">
+<div class="mt-3 grid grid-cols-[repeat(7,minmax(0,1fr))_2.75rem] items-center gap-x-1 gap-y-0.5">
   {#each DOW as letter, i (i)}<span class="text-center text-[11px] text-muted-foreground" aria-hidden="true">{letter}</span>{/each}
   <span class="text-right text-[11px] text-muted-foreground" title="Average for the week">Avg</span>
   {#each page.weeks as week (week.find(Boolean))}
@@ -179,7 +193,7 @@
       {#if !date}
         <span></span>
       {:else if !logged}
-        <span class="tabular grid h-9 place-items-center rounded-lg text-xs text-muted-foreground/60" aria-label={formatDate(date)}>{Number(date.slice(8))}</span>
+        <span class="tabular grid h-10 place-items-center text-xs text-muted-foreground/60" aria-label={formatDate(date)}>{Number(date.slice(8))}</span>
       {:else if detail === 'popover'}
         <Popover.Root bind:open={() => opened === date, (open) => (opened = open ? date : opened === date ? null : opened)}>
           <Popover.Trigger class={dayClass(logged)} aria-label={dayLabel(logged)}>{@render dayFace(logged)}</Popover.Trigger>
@@ -193,16 +207,16 @@
         </button>
       {/if}
     {/each}
-    <span class={cn('tabular text-right text-xs', average === null ? 'text-muted-foreground/60' : average >= 1 ? 'font-semibold' : 'text-muted-foreground')}>
-      {average === null ? '–' : formatPercent(Math.min(1, average))}
+    <span class={cn('tabular text-right text-xs', average !== null && average >= 1 ? 'font-semibold' : 'text-muted-foreground')}>
+      {average === null ? '' : formatPercent(Math.min(1, average))}
     </span>
   {/each}
-  {#each { length: spareRows } as _, i (i)}<span class="col-span-full h-9" aria-hidden="true"></span>{/each}
+  {#each { length: spareRows } as _, i (i)}<span class="col-span-full h-10" aria-hidden="true"></span>{/each}
 </div>
 <p class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-  <span class="flex items-center gap-1.5"><span class="size-3 rounded-[4px] bg-highlight"></span>{daily ? 'Full day' : 'On pace'}</span>
-  <span class="flex items-center gap-1.5"><span class="relative size-3 overflow-hidden rounded-[4px] bg-secondary"><span class="absolute inset-x-0 bottom-0 h-1/2 bg-highlight opacity-60"></span></span>Partly</span>
-  <span class="flex items-center gap-1.5"><span class="hatched size-3 rounded-[4px] border border-hatch"></span>Nothing logged</span>
+  <span class="flex items-center gap-1.5"><span class="relative size-3">{@render ring(1, true)}</span>{daily ? 'Full day' : 'On pace'}</span>
+  <span class="flex items-center gap-1.5"><span class="relative size-3">{@render ring(0.6, false)}</span>Partly</span>
+  <span class="flex items-center gap-1.5"><span class="relative size-3">{@render ring(0, false)}</span>Nothing logged</span>
 </p>
 
 {#if detail === 'inline'}
@@ -210,3 +224,15 @@
     {@render dayDetail(day)}
   </div>
 {/if}
+
+<style>
+  .day-arc {
+    transition: stroke-dashoffset 700ms var(--ease-out-quint);
+  }
+
+  @starting-style {
+    .day-arc {
+      stroke-dashoffset: 1;
+    }
+  }
+</style>
