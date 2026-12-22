@@ -3,6 +3,5 @@ Allow: /
 Disallow: /api/
 Disallow: /auth/
 Disallow: /g/
-Disallow: /join/
 
 Sitemap: https://tally.ianm.app/sitemap.xml

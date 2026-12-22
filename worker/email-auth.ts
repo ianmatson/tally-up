@@ -4,7 +4,9 @@ import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { LIMITS } from '../shared/limits'
 import { type AppEnv, insertUser, sha256Hex, startSession, userIdByEmail } from './auth'
-import { badRequest, parseEmailCode, parseEmailStart } from './validate'
+import { reserveSend } from './send-budget'
+import { assertHuman } from './turnstile'
+import { badRequest, jsonBody, parseEmailCode, parseEmailStart } from './validate'
 
 const SENDER = { email: 'login@tally.ianm.app', name: 'Tally Up' }
 const CODE_TTL_MS = 10 * 60_000
@@ -14,7 +16,7 @@ const LIMIT_WINDOW_MS = 24 * 60 * 60_000
 const MAX_SENDS_PER_WINDOW = 8
 const MAX_FAILURES_PER_WINDOW = 15
 const GLOBAL_SENDS_PER_HOUR = 100
-const HOUR_MS = 60 * 60_000
+const NETWORK_SENDS_PER_HOUR = 10
 
 const codeHash = (email: string, code: string) => sha256Hex(`${email}:${code}`)
 
@@ -41,7 +43,8 @@ function codeEmail(code: string) {
   }
 }
 
-const MAX_BODY_BYTES = 1024
+// Room for a Turnstile token, which can be 2,048 characters.
+const MAX_BODY_BYTES = 4096
 const CODE_NO_LONGER_WORKS = 'This code no longer works. Send a new one.'
 
 const PLUS_TAG = /\+.*@/
@@ -52,20 +55,20 @@ function inboxKey(email: string): string {
   return `${DOTLESS_DOMAINS.has(domain) ? local.replaceAll('.', '') : local}@${domain}`
 }
 
-export function purgeExpiredCodes(env: Env) {
+export function purgeExpiredSignIns(env: Env) {
   const now = Date.now()
   return env.DB.batch([
     env.DB.prepare('DELETE FROM login_codes WHERE window_start <= ? AND sent_at <= ?').bind(now - LIMIT_WINDOW_MS, now - CODE_TTL_MS),
-    env.DB.prepare('DELETE FROM email_budget WHERE hour < ?').bind(Math.floor(now / HOUR_MS)),
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
   ])
 }
 
-async function reserveSend(db: D1Database, now: number): Promise<boolean> {
-  const slot = await db
-    .prepare('INSERT INTO email_budget (hour, sends) VALUES (?1, 1) ON CONFLICT (hour) DO UPDATE SET sends = sends + 1 WHERE sends < ?2 RETURNING sends')
-    .bind(Math.floor(now / HOUR_MS), GLOBAL_SENDS_PER_HOUR)
-    .first()
-  return slot !== null
+/** One home or office. An IPv6 connection owns a whole /64, so counting single addresses would limit nothing. */
+export function networkOf(ip: string): string {
+  if (!ip.includes(':')) return ip
+  const [head, tail] = ip.split('::').map((part) => part.split(':').filter(Boolean))
+  const groups = tail ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head
+  return groups.slice(0, 4).join(':')
 }
 
 const blankCode = (db: D1Database, key: string, hash: string) =>
@@ -76,9 +79,14 @@ export const emailAuth = new Hono<AppEnv>()
 emailAuth.use(assertNotFlooding, bodyLimit({ maxSize: MAX_BODY_BYTES, onError: () => badRequest('Request too large') }))
 
 emailAuth.post('/start', async (c) => {
-  const email = parseEmailStart(await c.req.json())
+  const { email, token } = parseEmailStart(await jsonBody(c))
+  const ip = c.req.header('cf-connecting-ip')
+  await assertHuman(c.env, token, ip)
   const key = inboxKey(email)
   const now = Date.now()
+  if (ip && !(await reserveSend(c.env.DB, `network:${await sha256Hex(networkOf(ip))}`, NETWORK_SENDS_PER_HOUR, now))) {
+    throw new HTTPException(429, { message: 'Too many codes were sent from your network. Try again in an hour, or continue with Google.' })
+  }
   const code = newCode()
   const hash = await codeHash(email, code)
   const newWindow = 'login_codes.window_start <= ?3 - ?5'
@@ -94,7 +102,7 @@ emailAuth.post('/start', async (c) => {
     .bind(key, hash, now, RESEND_AFTER_MS, LIMIT_WINDOW_MS, MAX_SENDS_PER_WINDOW, MAX_FAILURES_PER_WINDOW)
     .first()
   if (!stored) throw new HTTPException(429, { message: 'A code was sent to this email recently. Wait a bit and try again, or continue with Google.' })
-  if (!(await reserveSend(c.env.DB, now))) {
+  if (!(await reserveSend(c.env.DB, 'sign-in', GLOBAL_SENDS_PER_HOUR, now))) {
     await blankCode(c.env.DB, key, hash)
     throw new HTTPException(429, { message: 'Email sign-in is busy right now. Try again later, or continue with Google.' })
   }
@@ -109,7 +117,7 @@ emailAuth.post('/start', async (c) => {
 })
 
 emailAuth.post('/verify', async (c) => {
-  const { email, code } = parseEmailCode(await c.req.json())
+  const { email, code } = parseEmailCode(await jsonBody(c))
   const attempt = await c.env.DB.prepare(
     `UPDATE login_codes SET attempts = attempts + 1, failures = failures + 1
      WHERE email = ? AND code_hash != '' AND attempts < ? AND failures < ? AND sent_at > ? RETURNING code_hash`,

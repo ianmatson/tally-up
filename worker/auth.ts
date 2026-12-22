@@ -3,7 +3,7 @@ import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { createMiddleware } from 'hono/factory'
-import type { User } from '../shared/api'
+import { SIGN_IN_PROBLEM_PARAM, type SignInProblem, type User } from '../shared/api'
 import { DAY_MS } from '../shared/dates'
 
 export type AppEnv = { Bindings: Env; Variables: { user: User | null } }
@@ -42,8 +42,8 @@ function googleClient(c: Context<AppEnv>) {
 
 export function sameOriginUrl(c: Context, next: string | undefined): string {
   const origin = new URL(c.req.url).origin
-  const target = new URL(next ?? '/', origin)
-  return target.origin === origin ? target.href : `${origin}/`
+  const target = URL.parse(next ?? '/', origin)
+  return target?.origin === origin ? target.href : `${origin}/`
 }
 
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
@@ -80,7 +80,7 @@ export async function insertUser(db: D1Database, user: { email: string; googleSu
   return id
 }
 
-const googleOwnsEmail = (claims: GoogleClaims) => claims.email_verified === true && (claims.email.toLowerCase().endsWith('@gmail.com') || !!claims.hd)
+const googleOwnsEmail = (claims: GoogleClaims) => claims.email.toLowerCase().endsWith('@gmail.com') || !!claims.hd
 
 async function googleUserId(db: D1Database, claims: GoogleClaims): Promise<string> {
   const refresh = (where: string, key: string) =>
@@ -140,23 +140,31 @@ auth.get('/google', (c) => {
 })
 
 auth.get('/google/callback', async (c) => {
-  const { code, state } = c.req.query()
+  const { code, state, error } = c.req.query()
   const storedState = getCookie(c, 'oauth_state')
   const verifier = getCookie(c, 'oauth_verifier')
   const next = sameOriginUrl(c, getCookie(c, 'oauth_next'))
   for (const name of ['oauth_state', 'oauth_verifier', 'oauth_next']) deleteCookie(c, name, { path: '/' })
 
-  if (!code || !state || !verifier || state !== storedState) {
-    return c.text('Sign-in failed. Go back and try again.', 400)
+  // Back to the page they came from. The app explains what went wrong, and says nothing if they chose to cancel.
+  const backWith = (problem: SignInProblem) => {
+    const url = new URL(next)
+    url.searchParams.set(SIGN_IN_PROBLEM_PARAM, problem)
+    return c.redirect(url.href)
   }
+
+  if (error === 'access_denied') return c.redirect(next)
+  if (!code || !state || !verifier || state !== storedState) return backWith('failed')
 
   let claims: GoogleClaims
   try {
     const tokens = await googleClient(c).validateAuthorizationCode(code, verifier)
     claims = decodeIdToken(tokens.idToken()) as GoogleClaims
   } catch {
-    return c.text('Sign-in failed. Go back and try again.', 400)
+    return backWith('failed')
   }
+  // Anyone can open a Google account under an address they do not own. Taking it would hand them that person's account later.
+  if (claims.email_verified !== true) return backWith('unverified')
 
   await startSession(c, await googleUserId(c.env.DB, claims))
   return c.redirect(next)

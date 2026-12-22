@@ -7,6 +7,10 @@ export type User = {
   avatarUrl: string | null
 }
 
+/** Why Google sign-in sent someone back, in the query of the page they return to. */
+export const SIGN_IN_PROBLEM_PARAM = 'sign-in'
+export type SignInProblem = 'failed' | 'unverified'
+
 export type Member = {
   id: string
   name: string

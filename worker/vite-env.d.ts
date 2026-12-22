@@ -2,6 +2,7 @@
 interface ImportMetaEnv {
   readonly DEV: boolean
   readonly COMMISSIONER_LIVE: boolean
+  readonly STARTUP_SCRIPT_HASH: string
 }
 
 interface ImportMeta {

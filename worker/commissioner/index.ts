@@ -6,7 +6,9 @@ import { cloudflareModel, investigate, type Mention, type Model } from './agent'
 
 export async function configure(db: D1Database, id: string, enabled: boolean, reset = false) {
   if (enabled && !reset) {
-    await db.prepare('INSERT OR IGNORE INTO commissioner_groups (group_id,session) VALUES (?,?)').bind(id, crypto.randomUUID()).run()
+    // Only the group that has titles can have one. Everything else here follows from this row existing.
+    await db.prepare('INSERT OR IGNORE INTO commissioner_groups (group_id,session) SELECT group_id,? FROM achievement_groups WHERE group_id=?')
+      .bind(crypto.randomUUID(), id).run()
     return
   }
   await db.batch([

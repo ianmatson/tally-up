@@ -57,8 +57,17 @@ npx wrangler d1 create workout-together      # copy the database_id into wrangle
 npm run db:migrate:remote
 npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
+npx wrangler secret put VAPID_PRIVATE_KEY
+npx wrangler secret put TURNSTILE_SECRET_KEY
 npm run deploy
 ```
+
+## Protection against abuse
+
+- **Sign-in emails** need to pass a [Turnstile](https://developers.cloudflare.com/turnstile/) check. The site key is in `shared/turnstile.ts` and the secret is `TURNSTILE_SECRET_KEY`. Without the secret the Worker skips the check and logs a warning. One network can ask for 10 codes an hour and the whole app sends at most 100.
+- **Accounts** can be in 30 groups, and add 100 logs and 300 comments a day. A group can have 100 members.
+- **The content security policy** in `worker/security-headers.ts` allows scripts from the app itself, Turnstile, and the one inline script in `index.html`, whose hash is worked out at build time. A new outside script, image host or frame has to be added there. The Vite dev server does not enforce it, so check with a production build.
+- **Errors** the Worker did not expect are emailed to the address in `worker/alerts.ts`, at most once an hour. The rest are in the Worker's logs.
 
 ## Scripts
 
@@ -84,7 +93,7 @@ Migration `0017_comment_mentions.sql` stores the tagged member and text position
 
 ## Commissioner
 
-A group admin can enable the Commissioner in Admin. It starts off. A comment containing a standalone `@Commissioner` or `@commish` (case insensitive) asks for one reply in that thread. The Commissioner only acts when tagged. There are no scheduled jobs. Ordinary entries, reads and untagged comments never invoke a model.
+The Commissioner is only available to the group that has titles (see [Titles and crowns](#titles-and-crowns)). Migration `0024_public_readiness.sql` turned it off everywhere else, the API refuses to turn it on for another group, and other groups never see it in Admin. That group's admins can enable it there. It starts off. A comment containing a standalone `@Commissioner` or `@commish` (case insensitive) asks for one reply in that thread. The Commissioner only acts when tagged. There are no scheduled jobs. Ordinary entries, reads and untagged comments never invoke a model.
 
 The Worker posts the human comment immediately, then uses `waitUntil` for a best-effort reply. The drawer checks for a response while open. No retry occurs if the model times out or the Worker is interrupted. The Commissioner has no member account, cannot earn crowns, and cannot edit the scoreboard. An admin can delete a reply. Removing the original comment deletes its reply and associated notes. Deleting a reply also removes any badge, reaction, pin or banner it still owns.
 
@@ -113,6 +122,12 @@ The Commissioner uses GPT-6.2 Sol with medium reasoning. For banter it can draft
 
 ### Local rehearsal
 
+No seeded group has titles, so give them to Dev crew first. This also makes the Commissioner available in its Admin page.
+
+```sh
+npx wrangler d1 execute workout-together --local --command "INSERT INTO achievement_groups SELECT 1, id FROM groups WHERE name = 'Dev crew'"
+```
+
 After migrating and seeding locally, `npm run dev` uses a fixed, labeled response based on the actual group progress. This exercises the tag, tool, storage and display paths without sending data to an AI service. For real wording experiments, use the CLI from this checkout with the local dev database. The dev server can be stopped.
 
 ```sh
@@ -138,7 +153,7 @@ curl --fail-with-body "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE
 ```
 
 3. Publish any staged changes. Under Live policies, test `openai/gpt-6.2-sol` with no custom identity and confirm the simulator shows a single $9.50 monthly spending limit before enabling any group. A gateway policy caps inference spend for the gateway. It does not limit other Cloudflare services, taxes or credit purchases. The $9.50 target leaves room for the current 5% credit purchase fee. Check auto top-up settings separately.
-4. Apply all migrations through `0023_commissioner_personality.sql` before deploying. For an optional real gateway test with local data, start Vite with `COMMISSIONER_LIVE=1 npm run dev`. This sends local group data to Cloudflare/OpenAI and consumes credits. Local and production D1 ledgers are separate.
+4. Apply all migrations through `0024_public_readiness.sql` before deploying. For an optional real gateway test with local data, start Vite with `COMMISSIONER_LIVE=1 npm run dev`. This sends local group data to Cloudflare/OpenAI and consumes credits. Local and production D1 ledgers are separate.
 
 ### Scope and limits
 

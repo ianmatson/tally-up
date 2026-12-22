@@ -22,8 +22,9 @@ import type {
   NotificationConfig,
   NotificationSettings,
 } from '../shared/api'
-import { todayIn } from '../shared/dates'
+import { DAY_MS, todayIn } from '../shared/dates'
 import { firstName } from '../shared/format'
+import { LIMITS } from '../shared/limits'
 import { type ActivityLine, describeActivity } from '../shared/units'
 import { GROUP_EFFECTS_SQL, groupEffects } from './commissioner/effects'
 import { answerMention, configure, setPersonality, startMention } from './commissioner'
@@ -40,7 +41,9 @@ import { profile } from './profile'
 import {
   ALL_DAYS_MASK,
   badRequest,
+  jsonBody,
   parseComment,
+  parseEnabled,
   parseEndpoint,
   parseEntry,
   parseGoal,
@@ -110,6 +113,11 @@ async function adminGroup(db: D1Database, groupId: string, uid: string): Promise
   return group
 }
 
+/** The Commissioner is only for the group that has titles. See migration 0024. */
+function assertCommissionerAllowed(group: GroupRow) {
+  if (group.achievements_enabled !== 1) throw new HTTPException(403, { message: 'The Commissioner is not available for this group' })
+}
+
 async function memberGoal(db: D1Database, goalId: string, uid: string): Promise<GoalAccessRow> {
   return (await db.prepare(MEMBER_GOAL_SQL).bind(uid, goalId).first<GoalAccessRow>()) ?? notFound()
 }
@@ -123,6 +131,23 @@ async function openOwnedGoal(db: D1Database, goalId: string, uid: string): Promi
   if (goal.role !== 'admin') forbidden()
   assertGoalOpen(goal)
   return goal
+}
+
+// Far above what anyone logs by hand. They stop one account from filling the database.
+const DAILY_LIMITS = {
+  entries: { max: 100, message: 'You have logged as much as you can in one day. Try again tomorrow.' },
+  comments: { max: 300, message: 'You have commented as much as you can in one day. Try again tomorrow.' },
+}
+
+async function assertUnderDailyLimit(db: D1Database, table: keyof typeof DAILY_LIMITS, uid: string) {
+  const { max, message } = DAILY_LIMITS[table]
+  const row = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND created_at > ?`).bind(uid, Date.now() - DAY_MS).first<{ n: number }>()
+  if (row!.n >= max) throw new HTTPException(429, { message })
+}
+
+async function assertRoomForGroup(db: D1Database, uid: string) {
+  const row = await db.prepare('SELECT COUNT(*) AS n FROM memberships WHERE user_id = ?').bind(uid).first<{ n: number }>()
+  if (row!.n >= LIMITS.groups) badRequest(`You can be in up to ${LIMITS.groups} groups. Leave one to join or create another.`)
 }
 
 const CLOCK_SKEW_MS = 5 * 60_000
@@ -194,7 +219,8 @@ api.get('/groups', async (c) => {
 })
 
 api.post('/groups', async (c) => {
-  const { name, timezone } = parseNewGroup(await c.req.json())
+  const { name, timezone } = parseNewGroup(await jsonBody(c))
+  await assertRoomForGroup(c.env.DB, userId(c))
   const id = crypto.randomUUID()
   const now = Date.now()
   await c.env.DB.batch([
@@ -262,22 +288,23 @@ api.get('/groups/:groupId/outcomes', async (c) => {
 
 api.patch('/groups/:groupId', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
-  const name = parseName(await c.req.json())
+  const name = parseName(await jsonBody(c))
   await c.env.DB.prepare('UPDATE groups SET name = ? WHERE id = ?').bind(name, group.id).run()
   return c.body(null, 204)
 })
 
 api.put('/groups/:groupId/commissioner', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
-  const enabled = (await c.req.json())?.enabled
-  if (typeof enabled !== 'boolean') badRequest('Choose whether to enable the Commissioner')
+  const enabled = parseEnabled(await jsonBody(c))
+  if (enabled) assertCommissionerAllowed(group)
   await configure(c.env.DB, group.id, enabled)
   return c.body(null, 204)
 })
 
 api.put('/groups/:groupId/commissioner/personality', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
-  await setPersonality(c.env.DB, group.id, parsePersonality(await c.req.json()))
+  assertCommissionerAllowed(group)
+  await setPersonality(c.env.DB, group.id, parsePersonality(await jsonBody(c)))
   return c.body(null, 204)
 })
 
@@ -344,7 +371,7 @@ api.put('/groups/:groupId/members/:userId/role', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
   const memberId = c.req.param('userId')
   if (memberId === userId(c)) badRequest('You cannot change your own role')
-  const role = parseRole(await c.req.json())
+  const role = parseRole(await jsonBody(c))
   const [updated] = await c.env.DB.batch([
     c.env.DB.prepare(SET_ROLE_SQL).bind(memberId, group.id, userId(c), role),
     c.env.DB.prepare(OWNER_TO_ACTOR_SQL).bind(memberId, group.id, userId(c)),
@@ -375,8 +402,17 @@ api.get('/invites/:code', async (c) => {
 })
 
 api.post('/invites/:code', async (c) => {
-  const group = await c.env.DB.prepare('SELECT id FROM groups WHERE invite_code = ?').bind(c.req.param('code')).first<{ id: string }>()
+  const group = await c.env.DB.prepare(
+    `SELECT g.id, (SELECT COUNT(*) FROM memberships WHERE group_id = g.id) AS memberCount,
+       EXISTS (SELECT 1 FROM memberships WHERE group_id = g.id AND user_id = ?) AS alreadyMember
+     FROM groups g WHERE g.invite_code = ?`,
+  )
+    .bind(userId(c), c.req.param('code'))
+    .first<{ id: string; memberCount: number; alreadyMember: number }>()
   if (!group) notFound()
+  if (group.alreadyMember) return c.json({ groupId: group.id })
+  if (group.memberCount >= LIMITS.groupMembers) badRequest(`This group is full. A group can have ${LIMITS.groupMembers} members.`)
+  await assertRoomForGroup(c.env.DB, userId(c))
   await c.env.DB.prepare('INSERT OR IGNORE INTO memberships (group_id, user_id, joined_at) VALUES (?, ?, ?)')
     .bind(group.id, userId(c), Date.now())
     .run()
@@ -385,7 +421,7 @@ api.post('/invites/:code', async (c) => {
 
 api.post('/groups/:groupId/goals', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
-  const input = parseGoal(await c.req.json())
+  const input = parseGoal(await jsonBody(c))
   const goalId = crypto.randomUUID()
   const ids = componentIds(input.components)
   const now = Date.now()
@@ -407,9 +443,7 @@ api.post('/groups/:groupId/goals', async (c) => {
 type EntryRow = Omit<Entry, 'amounts' | 'reactions' | 'comments'>
 
 async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Promise<GoalDetail> {
-  const refresh = achievementStatements(db, goalId)
-  const [access, components, entries, amounts, reactions, comments, noteRuns] = (await db.batch([
-    ...refresh,
+  const [access, components, entries, amounts, reactions, comments, noteRuns] = await db.batch([
     db.prepare(MEMBER_GOAL_SQL).bind(uid, goalId),
     db
       .prepare('SELECT id, name, unit, target, weight, period, relative_to AS relativeTo, ratio FROM components WHERE goal_id = ? ORDER BY position')
@@ -425,8 +459,7 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
     db
       .prepare(
         `SELECT a.entry_id AS entryId, a.component_id AS componentId, a.amount FROM entry_amounts a
-         JOIN entries e ON e.id = a.entry_id JOIN components c ON c.id = a.component_id
-         WHERE e.goal_id = ? ORDER BY c.position`,
+         JOIN entries e ON e.id = a.entry_id WHERE e.goal_id = ?`,
       )
       .bind(goalId),
     db
@@ -441,7 +474,7 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
       )
       .bind(goalId),
     db.prepare(`${NOTE_RUNS_SQL} WHERE e.goal_id = ?`).bind(goalId),
-  ])).slice(refresh.length)
+  ])
   const goal = (access.results[0] as GoalRow | undefined) ?? notFound()
   const commentsByEntry = threads(comments.results as CommentRow[])
   const noteStatusByEntry = noteStatuses(noteRuns.results as NoteRunRow[])
@@ -451,6 +484,8 @@ async function loadGoalDetail(db: D1Database, goalId: string, uid: string): Prom
     list.push(line)
     amountsByEntry.set(entryId, list)
   }
+  const position = new Map((components.results as Component[]).map((component, i) => [component.id, i]))
+  for (const list of amountsByEntry.values()) list.sort((a, b) => position.get(a.componentId)! - position.get(b.componentId)!)
   const reactionsByEntry = new Map<string, Map<string, string[]>>()
   for (const r of reactions.results as { entryId: string; emoji: string; userId: string }[]) {
     const byEmoji = reactionsByEntry.get(r.entryId) ?? new Map<string, string[]>()
@@ -475,7 +510,7 @@ api.get('/goals/:goalId', async (c) => c.json(await loadGoalDetail(c.env.DB, c.r
 
 api.put('/goals/:goalId', async (c) => {
   const goal = await openOwnedGoal(c.env.DB, c.req.param('goalId'), userId(c))
-  const input = parseGoal(await c.req.json())
+  const input = parseGoal(await jsonBody(c))
   const removedIds = input.removedComponentIds
   const db = c.env.DB
   const kept = await db
@@ -500,6 +535,7 @@ api.put('/goals/:goalId', async (c) => {
         : insertComponent(db, goal.id, comp, ids, position),
     ),
     db.prepare(DELETE_EMPTY_ENTRIES_SQL).bind(goal.id),
+    ...achievementStatements(db, goal.id),
   ])
   return c.json(await loadGoalDetail(db, goal.id, userId(c)))
 })
@@ -507,7 +543,8 @@ api.put('/goals/:goalId', async (c) => {
 api.post('/goals/:goalId/entries', async (c) => {
   const goal = await memberGoal(c.env.DB, c.req.param('goalId'), userId(c))
   assertGoalOpen(goal)
-  const input = parseEntry(await c.req.json())
+  const input = parseEntry(await jsonBody(c))
+  await assertUnderDailyLimit(c.env.DB, 'entries', userId(c))
   const date = await loggableDate(c.env.DB, goal, input)
   const id = crypto.randomUUID()
   const mentions = await noteMentions(c.env.DB, goal.group_id, input.note)
@@ -526,7 +563,7 @@ api.post('/goals/:goalId/entries', async (c) => {
 
 api.put('/entries/:entryId', async (c) => {
   const goal = await editableEntry(c.env.DB, c.req.param('entryId'), userId(c))
-  const input = parseEntry(await c.req.json())
+  const input = parseEntry(await jsonBody(c))
   const date = await loggableDate(c.env.DB, goal, input)
   const [mentions, before] = await Promise.all([
     noteMentions(c.env.DB, goal.group_id, input.note),
@@ -674,7 +711,8 @@ api.get('/entries/:entryId/comments', async (c) => {
 
 api.post('/entries/:entryId/comments', async (c) => {
   const entry = await memberEntry(c.env.DB, c.req.param('entryId'), userId(c))
-  const body = parseComment(await c.req.json())
+  const body = parseComment(await jsonBody(c))
+  await assertUnderDailyLimit(c.env.DB, 'comments', userId(c))
   const comment = await createComment(c.env.DB, entry.id, entry.group_id, userId(c), body)
   inBackground(c, notifyComment(c, entry, comment))
   if (entry.session && mentionsCommissioner(body)) {
@@ -803,7 +841,7 @@ api.get('/notifications', async (c) => {
 })
 
 api.patch('/notifications', async (c) => {
-  const { timezone, columns } = parseSettingsChange(await c.req.json())
+  const { timezone, columns } = parseSettingsChange(await jsonBody(c))
   if (columns.length === 0) badRequest('Nothing to change')
   const db = c.env.DB
   await db.batch([
@@ -816,7 +854,7 @@ api.patch('/notifications', async (c) => {
 })
 
 api.post('/push-subscriptions', async (c) => {
-  const sub = parseSubscription(await c.req.json())
+  const sub = parseSubscription(await jsonBody(c))
   const db = c.env.DB
   await db.batch([
     db
@@ -841,7 +879,7 @@ api.post('/push-subscriptions', async (c) => {
 })
 
 api.delete('/push-subscriptions', async (c) => {
-  const endpoint = parseEndpoint(await c.req.json())
+  const endpoint = parseEndpoint(await jsonBody(c))
   await c.env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?').bind(endpoint, userId(c)).run()
   return c.body(null, 204)
 })
