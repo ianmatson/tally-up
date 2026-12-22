@@ -27,6 +27,8 @@ export function groupEffects(rows: unknown[]) {
 const colors = ['gold', 'blue', 'green', 'purple', 'red'] as const
 const emoji = { type: 'string', description: 'One emoji.' }
 const member = { type: 'string', description: 'Member key such as m2, or self for the Commissioner.' }
+/** Badge labels sit beside names, so they have to stay short. */
+const BADGE_LABEL_MAX = 20
 const hours = { type: 'integer', minimum: 1, maximum: 168 }
 function tool(name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []) {
   return { name, description, type: 'function', strict: false,
@@ -36,8 +38,8 @@ export const photoTool = tool('view_photo', 'Look at the photo on the tagged wor
 export const effectTools = [
   tool('post_banner', 'Show one short message at the top of the group until each member dismisses it. Replaces the current banner for everyone.',
     { message: { type: 'string', maxLength: 160, description: 'Standalone plain text. No links or tags.' } }, ['message']),
-  tool('award_badge', 'Give or replace one group badge. Short clean custom label. Omit hours for no expiration.',
-    { member, label: { type: 'string', maxLength: 36 },
+  tool('award_badge', `Give or replace one group badge. Clean custom label, ${BADGE_LABEL_MAX} characters max. Omit hours for no expiration.`,
+    { member, label: { type: 'string', maxLength: BADGE_LABEL_MAX, description: `At most ${BADGE_LABEL_MAX} characters, counting spaces.` },
       description: { type: 'string', maxLength: 140, description: 'One line shown when someone taps the badge. Say what it is for, in your voice, so it lands without the thread.' },
       emoji, color: { type: 'string', enum: colors }, hours },
     ['member', 'label', 'description', 'emoji', 'color']),
@@ -88,8 +90,8 @@ export function effectFor(
   if (name === 'react') return { kind: 'reaction', userId: entry.userId, entryId: entry.id, emoji: normalizeReaction(emoji) }
   if (userId === undefined) return 'Use a roster key or self.'
   const shade = colors.find(c => c === color)
-  if (!shade || typeof label !== 'string' || !label.trim() || label.length > 36 || hasProfanity(label) ||
-      /[\p{C}@]|\b[mcge]\d+\b|https?:/iu.test(label)) return 'Use a palette color and a clean plain label of 1–36 characters.'
+  if (!shade || typeof label !== 'string' || !label.trim() || label.trim().length > BADGE_LABEL_MAX || hasProfanity(label) ||
+      /[\p{C}@]|\b[mcge]\d+\b|https?:/iu.test(label)) return `Use a palette color and a clean plain label of 1–${BADGE_LABEL_MAX} characters.`
   if (typeof description !== 'string' || !description.trim() || description.length > 140 || hasProfanity(description) ||
       /[\p{C}@<>]|\b[mcge]\d+\b|https?:|www\./iu.test(description)) return 'Add a clean one-line description of 1–140 characters without links or tags.'
   return { kind: 'badge', userId, label: label.trim(), description: description.trim(), color: shade, emoji, hours }
