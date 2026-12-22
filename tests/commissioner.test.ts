@@ -582,11 +582,12 @@ describe('Commissioner tools', () => {
   it('rejects unsafe labels, unknown keys, invalid expiry and extra fields', async () => {
     const tools = await ctx()
     await tools.context('late', 'hello')
-    for (const props of [{ label: 'shit' }, { label: 'a'.repeat(37) }, { label: 'm1' }, { label: '   ' }, { member: 'u2' },
+    for (const props of [{ label: 'shit' }, { label: 'a'.repeat(21) }, { label: 'm1' }, { label: '   ' }, { member: 'u2' },
       { description: undefined }, { description: ' ' }, { description: 'a'.repeat(141) }, { description: 'see https://x.test' }, { description: 'damn' },
       { member: 'm3' }, { emoji: '🔥🔥' }, { color: 'pink' }, { hours: 0 }, { hours: 169 }, { hours: 1.5 }, { group: 'outside' }]) {
       expect(typeof tools.propose('award_badge', { ...badge, ...props })).toBe('string')
     }
+    expect(tools.propose('award_badge', { ...badge, label: 'a'.repeat(20) })).toMatchObject({ kind: 'badge', label: 'a'.repeat(20) })
     expect(typeof tools.propose('pin_comment', { comment: 'away' })).toBe('string')
     expect(typeof tools.propose('react', { emoji: 'hi' })).toBe('string')
   })
