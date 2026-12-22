@@ -14,7 +14,7 @@ export function addDevLogin(app: Hono<AppEnv>) {
     if (!HANDLE.test(handle)) return c.text('Use ?as= with letters, numbers or dashes', 400)
     const email = `${handle}@${DEV_EMAIL_DOMAIN}`
     const name = handle.charAt(0).toUpperCase() + handle.slice(1)
-    const id = (await userIdByEmail(c.env.DB, email)) ?? (await insertUser(c.env.DB, { email, name }))
+    const id = (await userIdByEmail(c.env.DB, email)) ?? (await insertUser(c, { email, name }))
     await startSession(c, id)
     return c.redirect(sameOriginUrl(c, c.req.query('next')))
   })

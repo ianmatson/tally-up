@@ -10,6 +10,8 @@ interface __BaseEnv_Env {
 	AI: Ai;
 	ASSETS: Fetcher;
 	SITE: Fetcher /* tally-up-site */;
+	POSTHOG_PROJECT_TOKEN: string;
+	POSTHOG_HOST: string;
 	VAPID_PUBLIC_KEY: "BEDuAfyEu76_ZFZFLlDEelG2Tr4U7g0X117CjA_2-GplPHoWVNneb-1Cmw2gvJID2BNv-sT88eyR8tWJ0WmRc5o";
 	GOOGLE_CLIENT_ID: string;
 	GOOGLE_CLIENT_SECRET: string;

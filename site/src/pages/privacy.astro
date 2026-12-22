@@ -2,7 +2,7 @@
 import Legal from '../layouts/Legal.astro'
 ---
 
-<Legal title="Privacy Policy" description="How Tally Up collects, uses, and protects your information." updated="December 21, 2026">
+<Legal title="Privacy Policy" description="How Tally Up collects, uses, and protects your information." updated="December 22, 2026">
   <p>
     Tally Up is a small app that helps groups of friends track shared workout goals. This policy explains what
     information Tally Up collects, how it is used, and the choices you have.
@@ -37,6 +37,12 @@ import Legal from '../layouts/Legal.astro'
       <strong>Technical logs:</strong> our hosting provider, Cloudflare, processes basic request data such as IP
       address, browser type, and pages requested, to run and secure the service.
     </li>
+    <li>
+      <strong>Usage counts:</strong> which public pages are opened and which site or campaign led there, and when
+      someone opens a ready-made goal, signs up, creates or joins a group, creates a goal, or logs a workout. We do not
+      count visitors with cookies or follow them between pages. Actions in the app are recorded under your random
+      account number, never with your name, email address, photos, notes, or workout amounts.
+    </li>
   </ul>
 
   <h2>How we use your information</h2>
@@ -44,6 +50,7 @@ import Legal from '../layouts/Legal.astro'
     <li>To sign you in and keep you signed in.</li>
     <li>To show your groups, goals, progress, and the leaderboard.</li>
     <li>To send the reminders and notifications you turn on.</li>
+    <li>To learn which pages and features are useful.</li>
     <li>To keep the service working, fix problems, and prevent abuse.</li>
   </ul>
   <p>We do not sell your information, use it for advertising, or share it with advertisers.</p>
@@ -62,7 +69,7 @@ import Legal from '../layouts/Legal.astro'
       <strong>Service providers:</strong> Cloudflare hosts the app, stores its database and photos, and sends sign-in
       code emails. Google handles sign-in if you choose Continue with Google, and a Google profile photo loads from
       Google's servers. Notifications reach your device through your browser's push service, run by Apple, Google,
-      Mozilla, or Microsoft, which cannot read what they say. These companies process data under their own privacy
+      Mozilla, or Microsoft, which cannot read what they say. PostHog stores the usage counts. These companies process data under their own privacy
       policies.
     </li>
     <li>
@@ -92,7 +99,7 @@ import Legal from '../layouts/Legal.astro'
   <h2>How long we keep information</h2>
   <p>
     We keep your account and the content you add until you delete it or ask us to. Workout photos are deleted after 90
-    days. Sign-in sessions expire after 30 days without use and are then deleted. If a group admin removes you from a group, your entries in that group are deleted.
+    days. Usage counts stay after you delete your account, but the account number in them no longer leads to you. Sign-in sessions expire after 30 days without use and are then deleted. If a group admin removes you from a group, your entries in that group are deleted.
   </p>
 
   <h2>Your choices</h2>

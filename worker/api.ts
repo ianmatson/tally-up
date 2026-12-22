@@ -32,6 +32,7 @@ import { GROUP_EFFECTS_SQL, groupEffects } from './commissioner/effects'
 import { answerMention, configure, setPersonality, startMention } from './commissioner'
 import { COMMENTS_SQL, createComment, threads, type CommentRow } from './comments'
 import { mentionsCommissioner, normalizeReaction } from '../shared/social'
+import { openedFromGoalLink, track } from './analytics'
 import { type AppEnv, currentUser } from './auth'
 import { openLive, publishLive, publishRemoval } from './live-events'
 import { notifyUsers, type PushPayload } from './notifications'
@@ -241,6 +242,7 @@ api.post('/groups', async (c) => {
     ),
     c.env.DB.prepare("INSERT INTO memberships (group_id, user_id, joined_at, role) VALUES (?, ?, ?, 'admin')").bind(id, userId(c), now),
   ])
+  track(c, 'group_created', {}, userId(c))
   return c.json({ id }, 201)
 })
 
@@ -443,6 +445,7 @@ api.post('/invites/:code', async (c) => {
   await c.env.DB.prepare('INSERT OR IGNORE INTO memberships (group_id, user_id, joined_at) VALUES (?, ?, ?)')
     .bind(group.id, userId(c), Date.now())
     .run()
+  track(c, 'group_joined', {}, userId(c))
   tellGroup(c, group.id, { type: 'group' })
   return c.json({ groupId: group.id })
 })
@@ -465,6 +468,8 @@ api.post('/groups/:groupId/goals', async (c) => {
     ),
     ...input.components.map((comp, position) => insertComponent(c.env.DB, goalId, comp, ids, position)),
   ])
+  const days = Math.round((Date.parse(input.endDate) - Date.parse(input.startDate)) / DAY_MS) + 1
+  track(c, 'goal_created', { days, activities: input.components.length, from_goal_link: openedFromGoalLink(c) }, userId(c))
   tellGroup(c, group.id, { type: 'all' })
   return c.json({ id: goalId }, 201)
 })
@@ -559,6 +564,7 @@ api.post('/goals/:goalId/entries', async (c) => {
     ...(mentions.length ? mentionStatements(c.env.DB, id, goal.group_id, mentions) : []),
     ...achievementStatements(c.env.DB, goal.id),
   ])
+  track(c, 'log_created', { activities: input.amounts.length, has_note: !!input.note }, userId(c))
   inBackground(c, notifyContribution(c, goal, id, input.note, mentions))
   await summonForNote(c, goal, id, input.note)
   tellGroup(c, goal.group_id, { type: 'entry', goalId: goal.id, entryId: id })

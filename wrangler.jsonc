@@ -31,6 +31,9 @@
   ],
   "limits": { "cpu_ms": 2000 },
   "vars": {
+    // Write-only and safe to publish. Nothing is sent while it is empty.
+    "POSTHOG_PROJECT_TOKEN": "",
+    "POSTHOG_HOST": "https://us.i.posthog.com",
     "VAPID_PUBLIC_KEY": "BEDuAfyEu76_ZFZFLlDEelG2Tr4U7g0X117CjA_2-GplPHoWVNneb-1Cmw2gvJID2BNv-sT88eyR8tWJ0WmRc5o"
   },
   "triggers": { "crons": ["*/15 * * * *"] },
