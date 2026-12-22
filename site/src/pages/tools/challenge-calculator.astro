@@ -1,0 +1,44 @@
+---
+import Field from '../../components/Field.astro'
+import Results from '../../components/Results.astro'
+import Article from '../../layouts/Article.astro'
+import { NEW_GOAL_URL } from '../../lib/app'
+---
+
+<Article title="Group challenge calculator" description="Turn a big number into what each person has to do per day and per week. Works for pushups, miles, steps, minutes or anything else you can count." section={{ name: 'Guides', path: '/guides' }}>
+  <div class="mt-8 grid gap-6 rounded-card bg-card p-5 shadow-card sm:grid-cols-2 sm:gap-8 sm:p-7">
+    <form id="calculator" class="grid grid-cols-2 content-start gap-4">
+      <Field id="activity" label="Activity" type="text" value="Pushups" maxlength={60} />
+      <Field id="unit" label="Counted in" type="text" value="reps" maxlength={20} />
+      <div class="col-span-2"><Field id="target" label="Group target" value={10000} min={1} /></div>
+      <Field id="people" label="People" value={8} min={1} />
+      <Field id="days" label="Days" value={30} min={1} max={366} />
+    </form>
+    <div>
+      <Results results={[
+        { id: 'daily', label: 'Each person, every day' },
+        { id: 'weekly', label: 'Each person, per week' },
+        { id: 'missed', label: 'With one rest day a week' },
+        { id: 'group', label: 'The whole group, per day' },
+      ]} />
+      <a id="start" href={NEW_GOAL_URL} class="mt-4 inline-flex h-12 w-full items-center justify-center rounded-full bg-primary px-6 font-medium text-primary-foreground hover:bg-primary/85 [&[hidden]]:hidden">Start this goal</a>
+    </div>
+  </div>
+  <noscript><p class="mt-4 text-muted-foreground">The calculator needs JavaScript. By hand, it is the target, divided by the people, divided by the days.</p></noscript>
+
+  <div class="prose mt-12">
+    <h2>How to read the result</h2>
+    <p>The daily number assumes that nobody misses a day. Somebody will, so look at <strong>with one rest day a week</strong> as well. If that number looks like too much for the middle person in your group, lower the target now.</p>
+    <h2>Examples</h2>
+    <ul>
+      <li><strong>10,000 pushups, 8 people, 30 days:</strong> 42 a day each. <a href="/goals/10000-pushups-in-a-month">See the goal</a>.</li>
+      <li><strong>1,000,000 steps, 5 people, 30 days:</strong> 6,667 a day each. <a href="/goals/million-steps-challenge">See the goal</a>.</li>
+      <li><strong>1,000 miles, 10 people, 90 days:</strong> 7.8 miles a week each. <a href="/goals/1000-miles-together">See the goal</a>.</li>
+    </ul>
+    <p>Not sure what target to choose? Read <a href="/guides/set-a-group-fitness-goal">how to set a group fitness goal</a>.</p>
+  </div>
+</Article>
+
+<script>
+  import '../../scripts/challenge-calculator'
+</script>

@@ -9,6 +9,7 @@
   import { flip } from 'svelte/animate'
   import type { ComponentPeriod, GoalDetail, GoalInput } from '$shared/api'
   import { addDays, isIsoDate } from '$shared/dates'
+  import { type GoalTemplate, templateDates } from '$shared/goal-template'
   import { LIMITS } from '$shared/limits'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
@@ -25,8 +26,10 @@
     { value: 'month', label: 'Monthly' },
   ]
 
-  let { initial, today, submitLabel, pending, onSubmit }: {
+  let { initial, template = null, today, submitLabel, pending, onSubmit }: {
     initial: GoalDetail | null
+    /** Fills in a new goal, all of it still editable. */
+    template?: GoalTemplate | null
     today: string
     submitLabel: string
     pending: boolean
@@ -38,8 +41,22 @@
 
   const blankRow = (ref: string | null): Row => ({ key: crypto.randomUUID(), name: '', unit: 'reps', target: '', ref, ratio: '', period: 'day' })
 
+  function templateRows({ activities }: GoalTemplate): Row[] {
+    const rates = ratesFromWeights(activities.map(({ target, share }) => ({ target, weight: share })))
+    const keys = activities.map(() => crypto.randomUUID())
+    return activities.map(({ name, unit, target, period }, i) => ({
+      key: keys[i],
+      name,
+      unit,
+      target: String(target),
+      ref: i === 0 ? null : keys[0],
+      ratio: i === 0 ? '' : formatRatio(rates[i] / rates[0]),
+      period,
+    }))
+  }
+
   function initialRows(): Row[] {
-    if (!initial) return [blankRow(null)]
+    if (!initial) return template ? templateRows(template) : [blankRow(null)]
     const rates = ratesFromWeights(initial.components)
     const position = new Map(initial.components.map((c, i) => [c.id, i]))
     return initial.components.map((c, i) => {
@@ -58,10 +75,11 @@
     })
   }
 
+  const dates = untrack(() => initial ?? (template ? templateDates(template, today) : { startDate: today, endDate: addDays(today, DEFAULT_GOAL_DAYS - 1) }))
   const defaults = untrack(() => ({
-    name: initial?.name ?? '',
-    startDate: initial?.startDate ?? today,
-    endDate: initial?.endDate ?? addDays(today, DEFAULT_GOAL_DAYS - 1),
+    name: initial?.name ?? template?.name ?? '',
+    startDate: dates.startDate,
+    endDate: dates.endDate,
     rows: initialRows(),
   }))
 
@@ -90,7 +108,7 @@
     })
   }
 
-  let openKey = $state<string | null>(untrack(() => (initial ? null : defaults.rows[0].key)))
+  let openKey = $state<string | null>(untrack(() => (initial || template ? null : defaults.rows[0].key)))
 
   function problem(row: Row): { field: string; message: string } | null {
     if (!row.name.trim()) return { field: 'name', message: 'Add a name' }

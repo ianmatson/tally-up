@@ -1,0 +1,44 @@
+---
+import { getCollection, render } from 'astro:content'
+import Callout from '../../components/Callout.astro'
+import Article from '../../layouts/Article.astro'
+
+export async function getStaticPaths() {
+  return (await getCollection('compare')).map((page) => ({ params: { id: page.id }, props: { page } }))
+}
+
+const { page } = Astro.props
+const { data } = page
+const { Content } = await render(page)
+const other = data.name.charAt(0).toUpperCase() + data.name.slice(1)
+---
+
+<Article title={data.title} description={data.description} section={{ name: 'Compare', path: '/compare' }}>
+  <table class="mt-10 w-full table-fixed rounded-card bg-card text-left text-sm shadow-card sm:text-[0.9375rem]">
+    <thead>
+      <tr class="border-b align-bottom">
+        <th scope="col" class="w-[31%] py-3 pl-4 sm:w-1/4 sm:pl-6"><span class="sr-only">Feature</span></th>
+        <th scope="col" class="px-3 py-3 font-semibold">Tally Up</th>
+        <th scope="col" class="py-3 pr-4 pl-3 font-semibold sm:pr-6">{other}</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y">
+      {data.rows.map((row) => (
+        <tr class="align-top">
+          <th scope="row" class="py-3 pl-4 font-normal text-muted-foreground sm:pl-6">{row.what}</th>
+          <td class="px-3 py-3">{row.tally}</td>
+          <td class="py-3 pr-4 pl-3 sm:pr-6">{row.other}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  {data.sources.length > 0 && (
+    <p class="mt-4 text-sm text-muted-foreground">
+      We make Tally Up, so check for yourself. Checked in {data.checked} against {data.sources.map(({ label, url }, i) => (
+        <Fragment>{i > 0 && (i === data.sources.length - 1 ? ' and ' : ', ')}<a href={url} class="underline underline-offset-3 hover:text-foreground" rel="noopener">{label}</a></Fragment>
+      ))}. Prices are in US dollars and may have changed.
+    </p>
+  )}
+  <div class="prose mt-10"><Content /></div>
+  <Callout title="Try it with one friend" text="It takes a minute to set up, and it is free. If it does not suit you, you can delete your account in Settings." />
+</Article>

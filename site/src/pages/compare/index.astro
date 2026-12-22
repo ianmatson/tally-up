@@ -1,0 +1,23 @@
+---
+import { getCollection } from 'astro:content'
+import LinkCard from '../../components/LinkCard.astro'
+import Article from '../../layouts/Article.astro'
+
+const pages = (await getCollection('compare')).sort((a, b) => a.data.order - b.data.order)
+---
+
+<Article wide title="How Tally Up compares" description="Tally Up is good at one thing: a group with a shared target and an end date. Here is how it differs from the other ways to do that, and when another one suits you better.">
+  <ul class="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {pages.map(({ id, data }) => <li><LinkCard href={`/compare/${id}`} title={data.title} text={data.description} /></li>)}
+  </ul>
+  <div class="prose mt-14 max-w-[680px]">
+    <h2>Which one should you use?</h2>
+    <ul>
+      <li><strong>You all pay for Strava and only track distance:</strong> use a Strava Group Goal.</li>
+      <li><strong>It is a step challenge and nobody will log by hand:</strong> use something that syncs, such as Stridekick.</li>
+      <li><strong>You want to share gym photos and chat:</strong> use GymRats.</li>
+      <li><strong>There are two of you, with Apple Watches:</strong> use an Activity competition.</li>
+      <li><strong>You have a big number to reach together, in reps or a mix of things:</strong> use Tally Up, or a spreadsheet if someone enjoys looking after one.</li>
+    </ul>
+  </div>
+</Article>

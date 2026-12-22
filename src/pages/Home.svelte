@@ -3,7 +3,7 @@
   import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query'
   import type { User } from '$shared/api'
   import { LIMITS } from '$shared/limits'
-  import { api } from '$lib/api'
+  import { createGroup } from '$lib/api'
   import AppHeader from '$lib/components/AppHeader.svelte'
   import AppShell from '$lib/components/AppShell.svelte'
   import LoadError from '$lib/components/LoadError.svelte'
@@ -35,12 +35,8 @@
   })
   let newGroupName = $state('')
 
-  const createGroup = createMutation(() => ({
-    mutationFn: (name: string) =>
-      api<{ id: string }>('/groups', {
-        method: 'POST',
-        body: { name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-      }),
+  const create = createMutation(() => ({
+    mutationFn: createGroup,
     onSuccess: ({ id }) => {
       queryClient.invalidateQueries({ queryKey: groupsQuery().queryKey })
       navigate(`/g/${id}/admin`)
@@ -49,7 +45,7 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
-    if (newGroupName.trim()) createGroup.mutate(newGroupName.trim())
+    if (newGroupName.trim()) create.mutate(newGroupName.trim())
   }
 </script>
 
@@ -98,7 +94,7 @@
     <p class="mt-1 text-sm text-muted-foreground">You will be the admin, and you can invite friends with a link.</p>
     <form class="mt-4 flex gap-2" onsubmit={submit}>
       <Input placeholder="Group name" maxlength={LIMITS.name} bind:value={newGroupName} aria-label="Group name" />
-      <Button type="submit" class="h-11" disabled={!newGroupName.trim() || createGroup.isPending}>Create</Button>
+      <Button type="submit" class="h-11" disabled={!newGroupName.trim() || create.isPending}>Create</Button>
     </form>
   </section>
 </main>

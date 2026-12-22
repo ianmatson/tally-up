@@ -27,3 +27,6 @@ export async function api<T = void>(path: string, options: { method?: string; bo
 }
 
 export const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
+
+export const createGroup = (name: string) =>
+  api<{ id: string }>('/groups', { method: 'POST', body: { name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } })

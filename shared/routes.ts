@@ -16,6 +16,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'sign-in' }
   | { name: 'groups' }
+  | { name: 'new-goal' }
   | { name: 'settings' }
   | { name: 'join'; code: string }
   | { name: 'group'; groupId: string; tab: GroupTab }
@@ -27,6 +28,7 @@ export function resolveRoute(pathname: string): Route {
   if (segments.length === 0) return { name: 'home' }
   if (segments[0] === 'sign-in' && segments.length === 1) return { name: 'sign-in' }
   if (segments[0] === 'groups' && segments.length === 1) return { name: 'groups' }
+  if (segments[0] === 'new' && segments.length === 1) return { name: 'new-goal' }
   if (segments[0] === 'settings' && segments.length === 1) return { name: 'settings' }
   if (segments[0] === 'join' && segments.length === 2) return { name: 'join', code: segments[1] }
   if (segments[0] === 'g' && (segments.length === 2 || segments.length === 3)) {

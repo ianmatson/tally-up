@@ -1,13 +1,18 @@
 <script lang="ts">
   import MailIcon from '@lucide/svelte/icons/mail'
+  import type { GoalTemplate } from '$shared/goal-template'
   import { resolveRoute } from '$shared/routes'
   import BrandMark from '$lib/components/BrandMark.svelte'
   import EmailSignIn from '$lib/components/EmailSignIn.svelte'
+  import GoalTemplateCard from '$lib/components/GoalTemplateCard.svelte'
   import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
   import { router } from '$lib/router.svelte'
   import { takeSignInProblem } from '$lib/session'
   import { SITE_HOME } from '$lib/site'
+
+  /** `template` is the goal from the link they followed, if there was one. */
+  let { template }: { template: GoalTemplate | null } = $props()
 
   const signInHref = $derived(`/auth/google?next=${encodeURIComponent(router.url.pathname + router.url.search)}`)
   const isInvite = $derived(resolveRoute(router.url.pathname).name === 'join')
@@ -22,8 +27,9 @@
     {#if isInvite}
       <Badge variant="highlight" class="mt-6 h-6 px-3">You have been invited to a group</Badge>
     {/if}
-    <h1 class="mt-5 text-3xl font-semibold tracking-tight">{isInvite ? 'Join your crew on Tally Up' : 'Sign in to Tally Up'}</h1>
+    <h1 class="mt-5 text-3xl font-semibold tracking-tight">{isInvite ? 'Join your crew on Tally Up' : template ? 'Sign in to start this goal' : 'Sign in to Tally Up'}</h1>
     <p class="mt-2 text-balance text-muted-foreground">Hit workout goals with your friends. Log every rep and mile, and always know if the crew is on pace.</p>
+    {#if template}<div class="mt-6 w-full"><GoalTemplateCard {template} /></div>{/if}
     <div class="mt-8 flex w-full flex-col gap-2.5">
       {#if problem}
         <p class="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">{problem}</p>

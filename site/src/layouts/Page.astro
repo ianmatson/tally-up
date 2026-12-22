@@ -9,10 +9,22 @@ interface Props {
   shareTitle?: string
   shareDescription?: string
   noindex?: boolean
+  /** The pages above this one, for search engines to show in place of the address. */
+  trail?: { name: string; path: string }[]
 }
 
-const { title, description, shareTitle = title, shareDescription = description, noindex = false } = Astro.props
+const { title, description, shareTitle = title, shareDescription = description, noindex = false, trail = [] } = Astro.props
 const canonical = new URL(Astro.url.pathname.replace(/(index)?\.html$/, ''), Astro.site)
+const breadcrumbs = trail.length > 0 && {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [...trail, { name: title, path: canonical.pathname }].map(({ name, path }, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name,
+    item: new URL(path, Astro.site).href,
+  })),
+}
 const image = new URL('/og.png', Astro.site)
 ---
 
@@ -40,6 +52,7 @@ const image = new URL('/og.png', Astro.site)
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Tally Up: Hit your goals together. A dashboard showing 53% complete and 4.5 days behind pace." />
     <meta name="twitter:card" content="summary_large_image" />
+    {breadcrumbs && <script is:inline type="application/ld+json" set:html={JSON.stringify(breadcrumbs)} />}
   </head>
   <body>
     <slot />

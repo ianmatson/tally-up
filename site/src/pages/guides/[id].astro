@@ -1,0 +1,25 @@
+---
+import { getCollection, getEntries, render } from 'astro:content'
+import Callout from '../../components/Callout.astro'
+import GoalCards from '../../components/GoalCards.astro'
+import Article from '../../layouts/Article.astro'
+
+export async function getStaticPaths() {
+  return (await getCollection('guides')).map((guide) => ({ params: { id: guide.id }, props: { guide } }))
+}
+
+const { guide } = Astro.props
+const { Content } = await render(guide)
+const goals = await getEntries(guide.data.goals)
+---
+
+<Article title={guide.data.title} description={guide.data.description} section={{ name: 'Guides', path: '/guides' }}>
+  <div class="prose mt-10"><Content /></div>
+  <Callout title="Run your challenge on Tally Up" text="Set a goal, share one link, and always know if the group is on pace. Free, with no app to install." />
+  {goals.length > 0 && (
+    <section class="mt-14" aria-labelledby="goals-heading">
+      <h2 id="goals-heading" class="mb-4 text-[1.375rem] font-semibold tracking-[-0.02em]">Goals to try</h2>
+      <GoalCards goals={goals} />
+    </section>
+  )}
+</Article>

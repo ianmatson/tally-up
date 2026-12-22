@@ -1,0 +1,26 @@
+---
+import SiteFooter from '../components/SiteFooter.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import Page from './Page.astro'
+
+interface Props {
+  title: string
+  description: string
+  /** The list this page belongs to, linked above its title. */
+  section?: { name: string; path: string }
+  wide?: boolean
+}
+
+const { title, description, section, wide = false } = Astro.props
+---
+
+<Page title={`${title} · Tally Up`} description={description} shareTitle={title} trail={section ? [{ name: 'Tally Up', path: '/' }, section] : []}>
+  <SiteHeader />
+  <main class:list={['mx-auto px-4 pt-6 pb-20 sm:px-6 sm:pt-10', wide ? 'max-w-6xl' : 'max-w-[720px]']}>
+    {section && <a href={section.path} class="text-sm font-medium text-muted-foreground hover:text-foreground">{section.name}</a>}
+    <h1 class="mt-2 max-w-3xl text-3xl leading-[1.1] font-semibold tracking-[-0.035em] sm:text-[2.75rem]">{title}</h1>
+    <p class="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground">{description}</p>
+    <slot />
+  </main>
+  <SiteFooter />
+</Page>
