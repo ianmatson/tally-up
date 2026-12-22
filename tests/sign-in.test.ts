@@ -96,6 +96,15 @@ describe('coming back from Google', () => {
     expect((await callback('code=c&state=other')).headers.get('location')).toBe('https://tally.ianm.app/join/abc?sign-in=failed')
   })
 
+  it('returns to the page they left when they finish too late', async () => {
+    const started = await app.request('https://tally.ianm.app/auth/google?next=%2Fnew%3Fname%3DPlank', {}, env)
+    const maxAge = (cookie: string) => Number(cookie.match(/Max-Age=(\d+)/)![1])
+    const kept = started.headers.getSetCookie().filter((cookie) => maxAge(cookie) > 3600)
+    const response = await app.request('https://tally.ianm.app/auth/google/callback?code=c&state=s', { headers: { cookie: kept.map((cookie) => cookie.split(';')[0]).join('; ') } }, env)
+    expect(response.headers.get('location')).toBe('https://tally.ianm.app/new?name=Plank&sign-in=failed')
+    expect(count('sessions')).toBe(0)
+  })
+
   it('sends a broken or foreign return address home', async () => {
     for (const next of ['http://[', 'https://evil.example/', '//evil.example']) {
       const response = await app.request(`https://tally.ianm.app/auth/google?next=${encodeURIComponent(next)}`, {}, env)
