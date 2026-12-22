@@ -31,7 +31,7 @@
   import { describeActivity } from '$shared/units'
   import { MentionComposer } from '$lib/mention-composer.svelte'
   import { mentionOptions } from '$lib/mentions'
-  import { goalQuery } from '$lib/queries'
+  import { entryQuery, patchEntry } from '$lib/queries'
   import { cn } from '$lib/utils'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
@@ -94,9 +94,9 @@
   })
 
   function updateComments(entryId: string, change: (comments: Comment[]) => Comment[]) {
-    queryClient.setQueryData(goalQuery(goal.id).queryKey, (data: GoalDetail | undefined) =>
-      data && { ...data, entries: data.entries.map((e) => (e.id === entryId ? { ...e, comments: change(e.comments) } : e)) },
-    )
+    // A copy of the entry requested before this change would undo it.
+    queryClient.cancelQueries({ queryKey: entryQuery(goal.id, entryId).queryKey })
+    patchEntry(goal.id, entryId, (e) => ({ ...e, comments: change(e.comments) }))
   }
 
   const post = createMutation(() => ({
@@ -141,9 +141,9 @@
     async function poll() {
       if (fetching || document.hidden) return
       fetching = true
-      // A reply to the note changes the entry too, so it comes with the whole goal.
+      // A reply to the note changes the entry too, not just its comments.
       if (awaitingReply.endsWith(NOTE)) {
-        await queryClient.invalidateQueries({ queryKey: goalQuery(goal.id).queryKey })
+        await queryClient.fetchQuery({ ...entryQuery(goal.id, entryId), staleTime: 0 }).catch(() => {})
         fetching = false
         return
       }

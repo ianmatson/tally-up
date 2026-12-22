@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Component, Entry } from '$shared/api'
+import type { Component, DayTotal } from '$shared/api'
 import { chartFocus, gapEquivalents, lastLogDates, rankMovement, rankSeries, ranksOf } from './standings'
 
 describe('ranksOf', () => {
@@ -60,10 +60,10 @@ describe('gapEquivalents', () => {
 })
 
 describe('lastLogDates', () => {
-  const entry = (userId: string, date: string) => ({ userId, date }) as Entry
+  const total = (userId: string, date: string): DayTotal => ({ userId, date, componentId: 'p', amount: 1, counted: 1 })
 
   it('finds each member\'s latest log inside the goal, up to today', () => {
-    const goal = { startDate: '2026-12-01', endDate: '2026-12-31', entries: [entry('a', '2026-12-03'), entry('a', '2026-12-05'), entry('a', '2026-12-09'), entry('b', '2026-11-30')] }
+    const goal = { endDate: '2026-12-31', totals: [total('a', '2026-12-05'), total('a', '2026-12-03'), total('a', '2026-12-09')] }
     expect([...lastLogDates(goal, '2026-12-06')]).toEqual([['a', '2026-12-05']])
   })
 })

@@ -1,6 +1,6 @@
 import type { Component, ComponentPeriod, GoalDetail, GroupDetail } from '$shared/api'
 import { addDays, dateMs, daysBetween, msUntil, todayIn } from '$shared/dates'
-import { componentShares, entryLines, totalsByComponent } from './progress'
+import { componentShares, totalsByComponent } from './progress'
 
 const FLOAT_PRECISION = 1e6
 const WHOLE_UNIT_FROM = 10
@@ -40,11 +40,11 @@ export function sharedPeriodLabel(components: Component[]): string | null {
 export function loggedByMember(goal: GoalDetail, today: string, scope: PersonalScope): Map<string, Map<string, number>> {
   const starts = new Map(goal.components.map((c) => [c.id, scope === 'goal' ? goal.startDate : componentPeriodRange(c.period, today).start]))
   const logged = new Map(goal.components.map((c) => [c.id, new Map<string, number>()]))
-  for (const line of entryLines(goal.entries)) {
-    const start = starts.get(line.componentId)
-    if (!start || line.date < start || line.date < goal.startDate || line.date > today) continue
-    const byMember = logged.get(line.componentId)!
-    byMember.set(line.userId, (byMember.get(line.userId) ?? 0) + line.amount)
+  for (const { userId, componentId, date, amount } of goal.totals) {
+    const start = starts.get(componentId)
+    if (!start || date < start || date > today) continue
+    const byMember = logged.get(componentId)!
+    byMember.set(userId, (byMember.get(userId) ?? 0) + amount)
   }
   for (const byMember of logged.values()) for (const [id, amount] of byMember) byMember.set(id, clean(amount))
   return logged
@@ -52,7 +52,7 @@ export function loggedByMember(goal: GoalDetail, today: string, scope: PersonalS
 
 // Reconstruct the opening balance so logs in the current period only advance the bar.
 function openingTotals(goal: GoalDetail, start: string) {
-  return totalsByComponent({ ...goal, entries: goal.entries.filter((entry) => entry.date < start) })
+  return totalsByComponent(goal.totals.filter(({ date }) => date < start))
 }
 
 export function dailyContributionTarget(goal: GoalDetail, today: string, memberCount: number) {
@@ -68,8 +68,8 @@ export function goalShares(group: GroupDetail, goal: GoalDetail, userId: string,
   const today = todayIn(group.timezone, now)
   if (!group.members.some((m) => m.id === userId) || today < goal.startDate) return []
   const logged = new Map<string, number>()
-  for (const line of entryLines(goal.entries)) {
-    if (line.userId === userId && line.date >= goal.startDate && line.date <= goal.endDate) logged.set(line.componentId, (logged.get(line.componentId) ?? 0) + line.amount)
+  for (const day of goal.totals) {
+    if (day.userId === userId) logged.set(day.componentId, (logged.get(day.componentId) ?? 0) + day.amount)
   }
   const msLeft = Math.max(0, msUntil(addDays(goal.endDate, 1), group.timezone, now))
   return goal.components.map((component) => {
@@ -93,9 +93,9 @@ export function personalGoals(group: GroupDetail, goal: GoalDetail, userId: stri
   if (goal.archived || !group.members.some((m) => m.id === userId) || today < goal.startDate || today > goal.endDate) return []
   if (scope === 'goal') return goalShares(group, goal, userId, now)
 
-  const mine = entryLines(goal.entries).filter((e) => e.userId === userId && e.date >= goal.startDate && e.date <= today)
+  const mine = goal.totals.filter((d) => d.userId === userId && d.date <= today)
   const loggedSince = (componentId: string, start: string) =>
-    clean(mine.filter((e) => e.componentId === componentId && e.date >= start).reduce((sum, e) => sum + e.amount, 0))
+    clean(mine.filter((d) => d.componentId === componentId && d.date >= start).reduce((sum, d) => sum + d.amount, 0))
 
   const balances = new Map<string, Map<string, number>>()
   return goal.components.flatMap((component) => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Component, ComponentPeriod, Entry, GoalDetail } from '$shared/api'
 import { calendarPages, isCalendarMonth, prioritize, score, trainingLog } from './scorecard'
+import { withLogs } from './testing'
 
 const component = (id: string, target: number, period: ComponentPeriod = 'day', weight = 1): Component =>
   ({ id, name: id, unit: 'reps', target, weight, period, relativeTo: null, ratio: null })
@@ -10,7 +11,7 @@ const entry = (componentId: string, amount: number, date: string, userId = 'a'):
 })
 // Monday 2 Nov to Sunday 29 Nov 2026: four whole weeks.
 const goal = (components: Component[], entries: Entry[] = [], endDate = '2026-11-29'): GoalDetail =>
-  ({ id: 'g', name: 'Goal', startDate: '2026-11-02', endDate, archived: false, components, entries })
+  withLogs({ id: 'g', name: 'Goal', startDate: '2026-11-02', endDate, archived: false, components }, entries)
 
 describe('score', () => {
   it('caps each activity so extra in one cannot cover another', () => {
@@ -36,8 +37,9 @@ describe('prioritize', () => {
 
 describe('training log', () => {
   it('holds a daily target while that day is logged against it', () => {
-    const base = goal([component('p', 5600)], [entry('p', 100, '2026-11-02', 'b')])
-    const logged = { ...base, entries: [...base.entries, entry('p', 60, '2026-11-03'), entry('p', 500, '2026-11-03', 'b')] }
+    const first = entry('p', 100, '2026-11-02', 'b')
+    const base = goal([component('p', 5600)], [first])
+    const logged = goal([component('p', 5600)], [first, entry('p', 60, '2026-11-03'), entry('p', 500, '2026-11-03', 'b')])
     for (const snapshot of [base, logged]) {
       // 5,500 left on day 2, over 27 days and 2 members.
       expect(trainingLog(snapshot, 'a', 2, '2026-11-03').days[1].cells[0].due).toBe(102)

@@ -1,9 +1,10 @@
-import type { Component, GoalDetail } from '$shared/api'
+import type { Component, CrewStats, GoalDetail } from '$shared/api'
+import { groupBy } from '$shared/collections'
 import { addDays, daysBetween } from '$shared/dates'
 import { formatAmount } from '$shared/units'
 import { formatDate, formatNumber, formatShare } from './format'
 import { personalTarget } from './personal-goals'
-import { creditEntries, dateRange, type CreditedEntry } from './progress'
+import { type Credited, creditedTotals, dateRange } from './progress'
 import { score } from './scorecard'
 
 function leaders(values: Map<string, number>) {
@@ -13,46 +14,18 @@ function leaders(values: Map<string, number>) {
   return { ids, value: best }
 }
 
-export function crewAwards(goal: Pick<GoalDetail, 'startDate' | 'endDate' | 'entries'>) {
-  const comments = new Map<string, Set<string>>()
-  const emojis = new Map<string, Set<string>>()
-  const reactedPosts = new Map<string, Set<string>>()
-  const fans = new Map<string, Set<string>>()
-  const photoDays = new Map<string, Set<string>>()
-
-  function record(metric: Map<string, Set<string>>, id: string, value: string) {
-    const values = metric.get(id) ?? new Set<string>()
-    values.add(value)
-    metric.set(id, values)
-  }
-
-  for (const entry of goal.entries) {
-    if (entry.date < goal.startDate || entry.date > goal.endDate) continue
-    if (entry.photoUrl) record(photoDays, entry.userId, entry.date)
-    for (const { userId } of entry.comments) {
-      if (userId && userId !== entry.userId) record(comments, userId, entry.id)
-    }
-    for (const { emoji, userIds } of entry.reactions) {
-      for (const id of userIds) {
-        if (id === entry.userId) continue
-        record(emojis, id, emoji)
-        record(reactedPosts, id, entry.id)
-        record(fans, entry.userId, id)
-      }
-    }
-  }
-
+export function crewAwards(stats: CrewStats) {
   const countLabel = (count: number, singular: string, plural: string) =>
     `${formatNumber(count)} ${count === 1 ? singular : plural}`
   const awards = [
-    { name: 'The Chatterbox', metric: comments, detail: (n: number) => `Commented on ${countLabel(n, 'teammate post', 'different teammate posts')}` },
-    { name: 'The Emoji Spammer', metric: emojis, detail: (n: number) => `Reacted with ${countLabel(n, 'emoji', 'different emojis')}` },
-    { name: 'The Hype Man', metric: reactedPosts, detail: (n: number) => `Reacted to ${countLabel(n, 'teammate post', 'different teammate posts')}` },
-    { name: 'The Fan Favorite', metric: fans, detail: (n: number) => `Got reactions from ${countLabel(n, 'teammate', 'different teammates')}` },
-    { name: 'The Paparazzi', metric: photoDays, detail: (n: number) => `Posted workout photos on ${countLabel(n, 'day', 'different days')}` },
+    { name: 'The Chatterbox', metric: stats.postsCommentedOn, detail: (n: number) => `Commented on ${countLabel(n, 'teammate post', 'different teammate posts')}` },
+    { name: 'The Emoji Spammer', metric: stats.emojisUsed, detail: (n: number) => `Reacted with ${countLabel(n, 'emoji', 'different emojis')}` },
+    { name: 'The Hype Man', metric: stats.postsReactedTo, detail: (n: number) => `Reacted to ${countLabel(n, 'teammate post', 'different teammate posts')}` },
+    { name: 'The Fan Favorite', metric: stats.fans, detail: (n: number) => `Got reactions from ${countLabel(n, 'teammate', 'different teammates')}` },
+    { name: 'The Paparazzi', metric: stats.photoDays, detail: (n: number) => `Posted workout photos on ${countLabel(n, 'day', 'different days')}` },
   ]
   return awards.flatMap(({ name, metric, detail }) => {
-    const { ids, value } = leaders(new Map([...metric].map(([id, values]) => [id, values.size])))
+    const { ids, value } = leaders(new Map(Object.entries(metric)))
     return ids.length ? [{ name, ids, reason: detail(value) }] : []
   })
 }
@@ -81,20 +54,14 @@ function longestBreak(dates: Set<string>) {
   return longest
 }
 
-type RecapGoal = Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'entries'>
+type RecapGoal = Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'totals' | 'logCounts'>
 
-function dailyFinishers(goal: RecapGoal, lines: CreditedEntry[], members: number, candidates: string[]) {
+function dailyFinishers(goal: RecapGoal, credited: Credited[], members: number, candidates: string[]) {
   const components = new Map<string, Component>(goal.components.filter((c) => c.period === 'day').map((c) => [c.id, c]))
   const stats = new Map(candidates.map((id) => [id, { full: 0, average: 0 }]))
   if (!components.size || !candidates.length) return stats
 
-  const logsByDate = new Map<string, CreditedEntry[]>()
-  for (const line of lines) {
-    if (!components.has(line.componentId)) continue
-    const logs = logsByDate.get(line.date) ?? []
-    logs.push(line)
-    logsByDate.set(line.date, logs)
-  }
+  const byDate = groupBy(credited.filter((day) => components.has(day.componentId)), (day) => day.date)
   const opening = new Map<string, number>()
   let scheduled = 0
   for (const date of dateRange(goal.startDate, goal.endDate)) {
@@ -108,7 +75,7 @@ function dailyFinishers(goal: RecapGoal, lines: CreditedEntry[], members: number
     scheduled++
 
     const logged = new Map<string, Map<string, number>>()
-    for (const { userId, componentId, amount } of logsByDate.get(date) ?? []) {
+    for (const { userId, componentId, amount } of byDate.get(date) ?? []) {
       opening.set(componentId, (opening.get(componentId) ?? 0) + amount)
       if (!stats.has(userId)) continue
       const totals = logged.get(userId) ?? new Map<string, number>()
@@ -138,15 +105,11 @@ export function challengeRecap(goal: RecapGoal, viewerId?: string, memberCount?:
   const targets = new Map(goal.components.map((c) => [c.id, c.target]))
   const componentIds = new Set(targets.keys())
   const personalTotals = new Map<string, number>()
-  const personalLogs = new Set<string>()
   let completedOn: string | null = null
-  const lines = creditEntries(goal).sort((a, b) => a.date.localeCompare(b.date))
-  for (const { id, date, componentId, amount, userId, contribution } of lines) {
+  const credited = creditedTotals(goal).sort((a, b) => a.date.localeCompare(b.date))
+  for (const { date, componentId, amount, userId, contribution } of credited) {
     if (!componentIds.has(componentId)) continue
-    if (userId === viewerId) {
-      personalLogs.add(id)
-      personalTotals.set(componentId, (personalTotals.get(componentId) ?? 0) + amount)
-    }
+    if (userId === viewerId) personalTotals.set(componentId, (personalTotals.get(componentId) ?? 0) + amount)
     if (!active.has(userId)) {
       active.set(userId, new Set())
       dailyByMember.set(userId, new Map())
@@ -215,7 +178,7 @@ export function challengeRecap(goal: RecapGoal, viewerId?: string, memberCount?:
     `Contributed ${formatShare(score)} of the goal in one day on ${formatDate(daysByMember.get(id)!.ids[0])}`)
 
   if (memberCount && memberCount > 0) {
-    const finishers = dailyFinishers(goal, lines, memberCount, [...active.keys()].filter((id) => !titles.has(id)))
+    const finishers = dailyFinishers(goal, credited, memberCount, [...active.keys()].filter((id) => !titles.has(id)))
     // A completed day always outweighs the average, which is capped at one.
     const scores = new Map([...finishers].filter(([, result]) => result.full > 0)
       .map(([id, result]) => [id, result.full * 2 + result.average]))
@@ -268,7 +231,7 @@ export function challengeRecap(goal: RecapGoal, viewerId?: string, memberCount?:
 
   return {
     personal: {
-      logs: personalLogs.size,
+      logs: goal.logCounts[viewerId ?? ''] ?? 0,
       activeDays: personalDates.size,
       longestStreak: streaks.get(viewerId ?? '') ?? 0,
       bestDay: daysByMember.get(viewerId ?? '') ?? { ids: [], value: 0 },

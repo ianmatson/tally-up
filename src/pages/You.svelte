@@ -11,7 +11,7 @@
   import { badgeFor } from '$lib/commissioner'
   import { crownTallies } from '$lib/crowns'
   import { formatDate, memberLabel, whose } from '$lib/format'
-  import { creditEntries, goalProgress, memberScores } from '$lib/progress'
+  import { creditedTotals, goalProgress, memberScores } from '$lib/progress'
   import { isCalendarMonth, trainingLog } from '$lib/scorecard'
   import { stickyColumn } from '$lib/sticky'
 
@@ -42,8 +42,7 @@
       .map((m) => ({ value: m.id, label: m.name })),
   ])
   const started = $derived(!!goal && !!progress && progress.phase !== 'upcoming' && goal.components.length > 0)
-  const entries = $derived(goal?.entries.filter((e) => e.userId === subjectId && e.date >= goal.startDate && e.date <= goal.endDate) ?? [])
-  const scores = $derived(goal && started ? memberScores(group.members, goal.components, creditEntries(goal)) : [])
+  const scores = $derived(goal && started ? memberScores(group.members, goal.components, creditedTotals(goal)) : [])
   const log = $derived(goal && progress && started ? trainingLog(goal, subjectId, group.members.length, progress.today) : null)
   const month = $derived(!!goal && isCalendarMonth(goal.startDate, goal.endDate))
   const badge = $derived(badgeFor(group, subjectId, now))
@@ -105,11 +104,16 @@
         {/if}
         <section class="flex flex-col gap-3" aria-label={activityHeading}>
           <h2 class="px-1 pt-2 font-semibold tracking-tight">{activityHeading}</h2>
-          {#if entries.length}
-            <FeedList {group} {goal} {entries} {now} {user} {onOpen} />
-          {:else}
-            <EmptyState>{who ? 'No activity yet.' : 'No activity yet. Tap + to log your first tally.'}</EmptyState>
-          {/if}
+          <FeedList
+            {group}
+            {goal}
+            memberId={subjectId}
+            onlyCounted
+            empty={who ? 'No activity yet.' : 'No activity yet. Tap + to log your first tally.'}
+            {now}
+            {user}
+            {onOpen}
+          />
         </section>
       </div>
     </div>

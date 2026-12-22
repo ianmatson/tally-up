@@ -115,7 +115,7 @@ const { id: goalId } = await call<{ id: string }>(admin, 'POST', `/groups/${grou
   removedComponentIds: [],
 })
 const { inviteCode } = await call<{ inviteCode: string }>(admin, 'GET', `/groups/${groupId}`)
-const goal = await call<{ components: { id: string; name: string }[] }>(admin, 'GET', `/goals/${goalId}`)
+const goal = await call<{ components: { id: string; name: string }[] }>(admin, 'GET', `/goals/${goalId}/totals`)
 const ids = new Map(goal.components.map((c) => [c.name, c.id]))
 
 const members = [admin]

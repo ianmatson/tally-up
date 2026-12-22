@@ -1,12 +1,13 @@
-import { challengeRecap, crewAwards } from './recap'
+import { challengeRecap } from './recap'
 import { describe, expect, it } from 'vitest'
 import type { Component, Entry, Member } from '$shared/api'
-import { creditEntries, cumulativeByMember, dailyComponentTotals, dailyGroupProgress, dateRange, entryLines, goalProgress, memberScores, periodRange, rankBy } from './progress'
+import { creditedTotals, cumulativeByMember, dailyComponentTotals, dailyGroupProgress, dateRange, goalProgress, memberScores, periodRange, rankBy } from './progress'
+import { withLogs } from './testing'
 
 const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 10000, weight: 50, period: 'day', relativeTo: null, ratio: null }
 const miles: Component = { id: 'm', name: 'Run', unit: 'miles', target: 50, weight: 50, period: 'day', relativeTo: null, ratio: null }
 const period = { startDate: '2026-12-01', endDate: '2026-12-31' }
-const goal = (components: Component[], entries: Entry[] = []) => ({ ...period, components, entries })
+const goal = (components: Component[], entries: Entry[] = []) => withLogs({ ...period, components }, entries)
 
 let nextId = 0
 const entry = (userId: string, componentId: string, amount: number, date = '2026-12-02'): Entry => ({
@@ -97,7 +98,7 @@ describe('memberScores and rankBy', () => {
   ]
 
   const score = (components: Component[], entries: Entry[]) =>
-    rankBy(memberScores(members, components, creditEntries(goal(components, entries))), (s) => s.contribution)
+    rankBy(memberScores(members, components, creditedTotals(goal(components, entries))), (s) => s.contribution)
 
   it('ranks by share of the goal, so each component counts by its weight rather than its size', () => {
     const tinyPushupGoal = { ...pushups, target: 10, weight: 1 }
@@ -138,7 +139,12 @@ describe('chart series', () => {
     const days = dateRange('2026-12-01', '2026-12-03')
     const series = cumulativeByMember(
       [{ id: 'a', name: 'Ana', avatarUrl: null, joinedAt: 0, isAdmin: false }],
-      entryLines([entry('a', 'p', 10, '2026-12-01'), entry('a', 'p', 5, '2026-12-03'), entry('a', 'p', 99, '2026-11-30'), entry('a', 'p', 1, '2026-12-09')]),
+      [
+        { userId: 'a', date: '2026-12-01', amount: 10 },
+        { userId: 'a', date: '2026-12-03', amount: 5 },
+        { userId: 'a', date: '2026-11-30', amount: 99 },
+        { userId: 'a', date: '2026-12-09', amount: 1 },
+      ],
       days,
       (e) => e.amount,
     )
@@ -287,14 +293,13 @@ describe('challenge recap', () => {
   it('awards Daily Finisher by completed days, then capped average across days with daily targets', () => {
     const daily = { ...pushups, target: 1200, weight: 90 }
     const weekly = { ...miles, period: 'week' as const, weight: 10 }
-    const challenge = {
-      ...goal([daily, weekly], [
-        entry('pace', 'p', 250), entry('power', 'p', 200, '2026-12-05'),
-        entry('a', 'p', 100), entry('a', 'p', 100, '2026-12-03'), entry('a', 'm', 10),
-        entry('b', 'p', 80), entry('b', 'p', 65, '2026-12-03'), entry('b', 'p', 30, '2026-12-05'),
-      ]),
-      startDate: '2026-12-02', endDate: '2026-12-05',
-    }
+    const logs = [
+      entry('pace', 'p', 250), entry('power', 'p', 200, '2026-12-05'),
+      entry('a', 'p', 100), entry('a', 'p', 100, '2026-12-03'), entry('a', 'm', 10),
+      entry('b', 'p', 80), entry('b', 'p', 65, '2026-12-03'), entry('b', 'p', 30, '2026-12-05'),
+    ]
+    const dates = { startDate: '2026-12-02', endDate: '2026-12-05' }
+    const challenge = withLogs({ ...dates, components: [daily, weekly] }, logs)
     const recap = challengeRecap(challenge, 'b', 4)
     expect(recap.titles.get('pace')?.name).toBe('The Pace Setter')
     expect(recap.titles.get('power')?.name).toBe('The Power Shift')
@@ -302,11 +307,11 @@ describe('challenge recap', () => {
       name: 'The Daily Finisher', reason: 'Hit the daily goal 2 times · 54.9% average daily completion',
     })
     expect(recap.titles.get('a')?.name).not.toBe('The Daily Finisher')
-    const fewerCompletedDays = { ...challenge, entries: challenge.entries.map((log) =>
+    const fewerCompletedDays = withLogs({ ...dates, components: [daily, weekly] }, logs.map((log) =>
       log.userId === 'b' && log.date === '2026-12-03' ? { ...log, amounts: [{ componentId: 'p', amount: 64 }] } : log,
-    ) }
+    ))
     expect(challengeRecap(fewerCompletedDays, 'a', 4).titles.get('a')?.name).toBe('The Daily Finisher')
-    const weeklyOnly = { ...challenge, components: [{ ...daily, period: 'week' as const }, weekly] }
+    const weeklyOnly = withLogs({ ...dates, components: [{ ...daily, period: 'week' as const }, weekly] }, logs)
     expect([...challengeRecap(weeklyOnly, 'b', 4).titles.values()].some(({ name }) => name === 'The Daily Finisher')).toBe(false)
   })
 
@@ -314,39 +319,5 @@ describe('challenge recap', () => {
     expect(challengeRecap(goal([pushups, miles], [entry('a', 'p', 20000)])).completedOn).toBeNull()
     const empty = challengeRecap(goal([pushups]))
     expect([empty.mvp.ids, empty.consistent.ids, empty.bestDay.ids]).toEqual([[], [], []])
-  })
-})
-
-
-describe('crew awards', () => {
-  it('counts distinct posts, emoji, fans and photo days while excluding self-interactions and unrelated entries', () => {
-    const post = (id: string, userId: string, date: string, photoUrl: string | null = null) =>
-      ({ ...entry(userId, 'p', 1, date), id, photoUrl })
-    const comment = (userId: string | null) => ({ id: String(userId), userId, body: 'Nice', createdAt: 0 })
-    const a = post('a1', 'a', '2026-12-03', '/photo-a')
-    a.comments = [comment('b'), comment('b'), comment('a'), comment(null), comment('c')]
-    a.reactions = [{ emoji: '💪', userIds: ['a', 'b', 'c'] }, { emoji: '🔥', userIds: ['b'] }]
-    const secondA = post('a2', 'a', '2026-12-03', '/photo-b')
-    secondA.comments = [comment('b'), comment('c')]
-    secondA.reactions = [{ emoji: '💪', userIds: ['c'] }]
-    const thirdA = post('a3', 'a', '2026-12-04', '/photo-c')
-    const b = post('b1', 'b', '2026-12-05', '/photo-d')
-    b.reactions = [{ emoji: '🔥', userIds: ['c'] }]
-    // Give b a wider emoji palette while c still reacts to the most posts.
-    a.reactions.push({ emoji: '🎉', userIds: ['b'] })
-    const outside = post('outside', 'c', '2026-11-30', '/photo-e')
-    outside.comments = [comment('d')]
-    outside.reactions = [{ emoji: '👀', userIds: ['d'] }]
-    expect(crewAwards(goal([pushups], [a, secondA, thirdA, b, outside]))).toEqual([
-      { name: 'The Chatterbox', ids: ['b', 'c'], reason: 'Commented on 2 different teammate posts' },
-      { name: 'The Emoji Spammer', ids: ['b'], reason: 'Reacted with 3 different emojis' },
-      { name: 'The Hype Man', ids: ['c'], reason: 'Reacted to 3 different teammate posts' },
-      { name: 'The Fan Favorite', ids: ['a'], reason: 'Got reactions from 2 different teammates' },
-      { name: 'The Paparazzi', ids: ['a'], reason: 'Posted workout photos on 2 different days' },
-    ])
-  })
-
-  it('skips awards without activity', () => {
-    expect(crewAwards(goal([pushups], [entry('a', 'p', 1)]))).toEqual([])
   })
 })

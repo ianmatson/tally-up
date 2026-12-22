@@ -73,7 +73,7 @@ describe('tagging people in comments', () => {
       INSERT INTO groups VALUES ('group','Team','a','UTC','abc',1), ('other','Other','x','UTC','xyz',1);
       INSERT INTO memberships (group_id,user_id,joined_at,role)
         SELECT CASE WHEN id='x' THEN 'other' ELSE 'group' END,id,1,'member' FROM users;
-      INSERT INTO goals VALUES ('goal','group','Goal','2026-12-01','2026-12-31',NULL,1);
+      INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('goal','group','Goal','2026-12-01','2026-12-31',NULL,1);
       INSERT INTO components (id,goal_id,name,unit,target,weight,position,period)
         VALUES ('run','goal','Running','miles',10,100,0,'day');
       INSERT INTO entries (id,goal_id,user_id,date,occurred_at,created_at) VALUES ('entry','goal','b','2026-12-02',1,1);

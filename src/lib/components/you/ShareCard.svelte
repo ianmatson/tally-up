@@ -10,7 +10,7 @@
   import { expand, resize } from '$lib/motion'
   import { memberColors, OTHER_COLOR, PALETTE_SIZE } from '$lib/member-colors'
   import { goalShares, loggedByMember, periodsSpanGoal, personalGoals, sharedPeriodLabel, type PersonalScope } from '$lib/personal-goals'
-  import { creditEntries, type GoalProgress, memberScores } from '$lib/progress'
+  import { creditedTotals, type GoalProgress, memberScores } from '$lib/progress'
   import { prioritize, score } from '$lib/scorecard'
   import { cn } from '$lib/utils'
 
@@ -56,7 +56,7 @@
   )
   // Everyone else is a tick on each bar, in their chart color, so the bar also shows where this member stands.
   const membersById = $derived(new Map(group.members.map((m) => [m.id, m])))
-  const colors = $derived(memberColors(group.members, memberScores(group.members, goal.components, creditEntries(goal))))
+  const colors = $derived(memberColors(group.members, memberScores(group.members, goal.components, creditedTotals(goal))))
   const others = $derived(
     [...colors]
       .filter(([id, color]) => id !== userId && color !== OTHER_COLOR)

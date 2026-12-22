@@ -1,8 +1,7 @@
 <script lang="ts">
   import { toast } from 'svelte-sonner'
   import { titleName } from '$shared/achievements'
-  import { createQuery, useQueryClient } from '@tanstack/svelte-query'
-  import { untrack } from 'svelte'
+  import { createInfiniteQuery, createQuery, useQueryClient } from '@tanstack/svelte-query'
   import type { CommissionerPin, Entry, User } from '$shared/api'
   import { todayIn } from '$shared/dates'
   import EntryDrawer from '$lib/components/EntryDrawer.svelte'
@@ -19,7 +18,7 @@
   import PageSkeleton from '$lib/components/PageSkeleton.svelte'
   import { rememberLastGroup } from '$lib/last-group'
   import { swipeNavigation } from '$lib/swipe'
-  import { goalQuery, groupQuery } from '$lib/queries'
+  import { entryQuery, feedQuery, goalQuery, groupQuery, loadedEntry } from '$lib/queries'
   import { GROUP_TABS, type GroupTab, groupTabHref, navigate, router } from '$lib/router.svelte'
   import Admin from './Admin.svelte'
   import Dashboard from './Dashboard.svelte'
@@ -33,12 +32,16 @@
 
   let { groupId, tab, user }: { groupId: string; tab: GroupTab; user: User } = $props()
 
+  const queryClient = useQueryClient()
+
   // Always refetched on opening or coming back to the app, so a new banner shows up even over fresh cached data.
   const group = createQuery(() => ({ ...groupQuery(groupId), refetchOnMount: 'always' as const, refetchOnWindowFocus: 'always' as const }))
   const currentGoalId = $derived(group.data?.goals.find((g) => !g.archived)?.id)
   const viewedGoalId = $derived(tab === 'you' ? currentGoalId : router.url.searchParams.get('goal') ?? currentGoalId)
   const currentGoal = createQuery(() => ({ ...goalQuery(currentGoalId ?? ''), enabled: !!currentGoalId }))
   const viewedGoal = createQuery(() => ({ ...goalQuery(viewedGoalId ?? ''), enabled: !!viewedGoalId }))
+  // Loads alongside the goal, so the activity on these tabs does not wait for it.
+  const feed = createInfiniteQuery(() => ({ ...feedQuery(viewedGoalId ?? ''), enabled: !!viewedGoalId && (tab === 'dashboard' || tab === 'feed') }))
   const tabGoal = $derived(tab === 'admin' ? currentGoal : tab === 'history' ? null : viewedGoal)
   const tabGoalId = $derived(tab === 'admin' ? currentGoalId : tab === 'history' ? undefined : viewedGoalId)
 
@@ -58,12 +61,13 @@
   let drawerOpen = $state(false)
   let editingEntry = $state<Entry | null>(null)
   let threadOpen = $state(false)
-  let threadEntryId = $state<string | null>(null)
+  let threadOf = $state<{ goalId: string; entryId: string } | null>(null)
   let threadFocus = $state(false)
   let threadJump = $state<string | null>(null)
   let membersOpen = $state(false)
 
-  const threadEntry = $derived(viewedGoal.data?.entries.find((e) => e.id === threadEntryId) ?? null)
+  const thread = createQuery(() => ({ ...entryQuery(threadOf?.goalId ?? '', threadOf?.entryId ?? ''), enabled: threadOpen && !!threadOf }))
+  const threadEntry = $derived(threadOf?.goalId === viewedGoalId && !isNotFound(thread.error) ? (thread.data ?? null) : null)
 
   function openLog(entry: Entry | null = null) {
     editingEntry = entry
@@ -71,14 +75,18 @@
   }
 
   function openThread(entry: Entry, focusComposer: boolean, jumpToCommentId: string | null = null) {
-    threadEntryId = entry.id
+    if (!viewedGoalId) return
+    const { queryKey } = entryQuery(viewedGoalId, entry.id)
+    // Shows the feed's copy straight away, already due for a refresh.
+    if (queryClient.getQueryData(queryKey) !== entry) queryClient.setQueryData(queryKey, entry, { updatedAt: 0 })
+    threadOf = { goalId: viewedGoalId, entryId: entry.id }
     threadFocus = focusComposer
     threadJump = jumpToCommentId
     threadOpen = true
   }
 
   function openPin(pin: CommissionerPin) {
-    const entry = pin.goalId === viewedGoalId ? viewedGoal.data?.entries.find((e) => e.id === pin.entryId) : undefined
+    const entry = pin.goalId === viewedGoalId ? loadedEntry(pin.goalId, pin.entryId) : undefined
     if (entry) return openThread(entry, false, pin.commentId)
     // Pinned on another goal, or not loaded here yet: go through the entry link, which refetches first.
     const params = new URLSearchParams({ goal: pin.goalId, entry: pin.entryId, comment: pin.commentId })
@@ -87,14 +95,15 @@
 
   // The Commissioner hands out badges and pins while it replies, so a change in its replies means the
   // group may have changed too, whether the reply arrived by polling, a refetch or a deletion.
-  const queryClient = useQueryClient()
-  let repliesSeen: { goalId: string; signature: string } | undefined
+  let repliesSeen: { from: string; signature: string } | undefined
   $effect(() => {
-    const goal = viewedGoal.data
-    if (!goal) return
-    const signature = commissionerSignature(goal)
-    if (repliesSeen?.goalId === goal.id && repliesSeen.signature !== signature) refreshEffects(queryClient, groupId)
-    repliesSeen = { goalId: goal.id, signature }
+    if (!viewedGoalId) return
+    const pages = feed.data?.pages ?? []
+    const signature = commissionerSignature([...pages.flatMap((page) => page.entries), ...(threadEntry ? [threadEntry] : [])])
+    // Scrolling to older logs or opening a thread brings in replies that are not news.
+    const from = [viewedGoalId, pages.length, threadEntry?.id].join()
+    if (repliesSeen?.from === from && repliesSeen.signature !== signature) refreshEffects(queryClient, groupId)
+    repliesSeen = { from, signature }
   })
 
   function editFromThread(entry: Entry) {
@@ -105,9 +114,9 @@
   $effect(() => {
     const linkedEntryId = router.url.searchParams.get('entry')
     if (!linkedEntryId || !viewedGoalId) return
-    untrack(() => viewedGoal.refetch()).then(({ data, isSuccess }) => {
-      if (!isSuccess) return
-      const entry = data.entries.find((e) => e.id === linkedEntryId)
+    const linked = queryClient.fetchQuery({ ...entryQuery(viewedGoalId, linkedEntryId), staleTime: 0 })
+    linked.catch((error) => (isNotFound(error) ? null : undefined)).then((entry) => {
+      if (entry === undefined) return
       const linkedCommentId = router.url.searchParams.get('comment')
       if (entry) openThread(entry, false, linkedCommentId)
       else if (linkedCommentId) {

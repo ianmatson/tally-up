@@ -64,7 +64,7 @@
 
   function resetDraft() {
     amounts = draftAmounts(entry?.amounts ?? [])
-    picked = componentIds(entry ?? lastEntry)
+    picked = entry ? entry.amounts.map((line) => line.componentId) : (goal.lastLogged ?? [])
     choosing = false
     note = entry?.note ?? ''
     photo = undefined
@@ -74,10 +74,6 @@
 
   function draftAmounts(lines: EntryAmount[]) {
     return Object.fromEntries(lines.map((line) => [line.componentId, line.amount]))
-  }
-
-  function componentIds(source: Entry | null) {
-    return source?.amounts.map((line) => line.componentId) ?? []
   }
 
   async function pick(componentId: string) {
@@ -90,7 +86,6 @@
     if (open) untrack(resetDraft)
   })
 
-  const lastEntry = $derived(entry ? null : (goal.entries.find((e) => e.userId === userId) ?? null))
   const showAll = $derived(goal.components.length <= MAX_ALL_ROWS)
   const rows = $derived(showAll ? goal.components : goal.components.filter((c) => picked.includes(c.id)))
   const unpicked = $derived(showAll ? [] : goal.components.filter((c) => !picked.includes(c.id)))

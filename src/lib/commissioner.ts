@@ -1,4 +1,4 @@
-import type { Comment, CommissionerBadge, CommissionerBanner, CommissionerPin, Entry, GoalDetail, GroupDetail } from '$shared/api'
+import type { Comment, CommissionerBadge, CommissionerBanner, CommissionerPin, Entry, GroupDetail } from '$shared/api'
 
 export const COMMISSIONER_NAME = 'Commissioner'
 export const COMMISSIONER_TAG = '@Commissioner'
@@ -97,21 +97,16 @@ export function withoutEffect<G extends Effects>(group: G, effectId?: string): G
   }
 }
 
-/** Drops Commissioner reactions from a goal: the one made by reply `effectId`, or all of them. */
-export function withoutCommissionerReaction(goal: GoalDetail, effectId?: string): GoalDetail {
+/** Drops Commissioner reactions from a log: the one made by reply `effectId`, or all of them. */
+export function withoutCommissionerReaction<E extends Pick<Entry, 'comments'>>(entry: E, effectId?: string): E {
   const strip = (c: Comment) => c.commissionerReaction !== undefined && (effectId === undefined || c.id === effectId)
-  if (!goal.entries.some((e) => e.comments.some(strip))) return goal
-  return {
-    ...goal,
-    entries: goal.entries.map((e) =>
-      e.comments.some(strip) ? { ...e, comments: e.comments.map((c) => (strip(c) ? { ...c, commissionerReaction: undefined } : c)) } : e,
-    ),
-  }
+  if (!entry.comments.some(strip)) return entry
+  return { ...entry, comments: entry.comments.map((c) => (strip(c) ? { ...c, commissionerReaction: undefined } : c)) }
 }
 
 /** Changes whenever the Commissioner replies, reacts or loses a reply, which is when its badges and pin may have changed too. */
-export const commissionerSignature = (goal: Pick<GoalDetail, 'entries'> | undefined): string =>
-  goal?.entries.flatMap((e) => e.comments.filter(isCommissioner).map((c) => `${c.id}${c.commissionerReaction ?? ''}`)).join() ?? ''
+export const commissionerSignature = (entries: Pick<Entry, 'comments'>[]): string =>
+  entries.flatMap((e) => e.comments.filter(isCommissioner).map((c) => `${c.id}${c.commissionerReaction ?? ''}`)).join()
 
 const expiryDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const HOUR_MS = 3_600_000

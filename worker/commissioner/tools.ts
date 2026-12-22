@@ -2,7 +2,8 @@ import type { Component, Entry, GoalSummary, Member } from '../../shared/api'
 import { todayIn, isIsoDate } from '../../shared/dates'
 import { firstName } from '../../shared/format'
 import { crownHistory, crownTallies } from '../../src/lib/crowns'
-import { componentShares, creditEntries, goalProgress, memberScores, rankBy } from '../../src/lib/progress'
+import { creditLines, totalLogs } from '../../src/lib/goal-totals'
+import { componentShares, goalProgress, memberScores, rankBy } from '../../src/lib/progress'
 import type { Scope } from './budget'
 import { effectFor, GROUP_EFFECTS_SQL, groupEffects } from './effects'
 
@@ -67,16 +68,18 @@ async function loadGoal(db: D1Database, groupId: string, summary: GoalSummary) {
   ])
   // Never present a partial leaderboard as authoritative.
   if (logs.results.length > MAX_LINES) throw new Error('Goal too large')
+  const rows = logs.results as (Pick<Entry, 'id' | 'userId' | 'date' | 'occurredAt' | 'createdAt'> & { componentId: string; amount: number })[]
   const entries = new Map<string, Entry>()
-  for (const row of logs.results as (Pick<Entry, 'id' | 'userId' | 'date' | 'occurredAt' | 'createdAt'> & { componentId: string; amount: number })[]) {
+  for (const row of rows) {
     const { componentId, amount, ...fields } = row
     const entry: Entry = entries.get(row.id) ?? { ...fields, amounts: [], comments: [], reactions: [], photoUrl: null, note: null }
     entry.amounts.push({ componentId, amount })
     entries.set(row.id, entry)
   }
-  const snapshot = { ...summary, entries: [...entries.values()], components: components.results as Component[] }
+  const goal = { ...summary, components: components.results as Component[] }
+  const snapshot = { ...goal, ...totalLogs(goal, rows), entries: [...entries.values()] }
   const credited = new Map<string, number>()
-  const lines = creditEntries(snapshot)
+  const lines = creditLines(goal, rows)
   for (const line of lines) credited.set(line.id, (credited.get(line.id) ?? 0) + line.contribution)
   return { ...snapshot, credited, lines }
 }

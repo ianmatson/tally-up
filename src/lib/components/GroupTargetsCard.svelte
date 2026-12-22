@@ -12,7 +12,7 @@
   import { memberColors, OTHER_COLOR } from '$lib/member-colors'
   import { expand, resize } from '$lib/motion'
   import { dailyContributionTarget, type GroupGoal, groupGoals, type PersonalScope, sharedPeriodLabel } from '$lib/personal-goals'
-  import { componentShares, creditEntries, type GoalProgress, memberScores } from '$lib/progress'
+  import { componentShares, creditedTotals, type GoalProgress, memberScores } from '$lib/progress'
   import { prioritize } from '$lib/scorecard'
   import { cn } from '$lib/utils'
 
@@ -63,7 +63,7 @@
   const standings = $derived(currentStandings(goal, progress.today))
   const shares = $derived(componentShares(goal.components))
   const groupProgress = $derived(new Map(progress.components.map((c) => [c.component.id, c])))
-  const scores = $derived(memberScores(group.members, goal.components, creditEntries(goal)))
+  const scores = $derived(memberScores(group.members, goal.components, creditedTotals(goal)))
 
   const colors = $derived(memberColors(group.members, scores))
   // Members with a chart color get their own section of each bar. In a big group the rest share one gray section.

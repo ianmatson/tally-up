@@ -132,7 +132,12 @@ export type Entry = {
   photoUrl: string | null
   reactions: Reaction[]
   comments: Comment[]
+  /** What the group had logged of each activity earlier that day. Only on a log loaded by itself. */
+  earlier?: Record<string, number>
 }
+
+/** One page of the feed, newest first. `next` loads the page after it. */
+export type EntryPage = { entries: Entry[]; next: string | null }
 
 export type Reaction = {
   emoji: string
@@ -174,10 +179,56 @@ export type PushSubscriptionInput = {
   keys: { p256dh: string; auth: string }
 }
 
-export type GoalDetail = GoalSummary & {
-  components: Component[]
-  entries: Entry[]
+/** What one member logged of one activity on one day of a goal. */
+export type DayTotal = {
+  userId: string
+  componentId: string
+  date: string
+  amount: number
+  /** How much of it counts. Less than `amount` once the group passes the activity's target. */
+  counted: number
 }
+
+/** One member's days of one activity, as sent to the app. `days` count from the goal's start; `counted` is left out when it is all of `amounts`. */
+export type PackedTotals = { userId: string; componentId: string; days: number[]; amounts: number[]; counted?: number[] }
+
+/** Everything a goal's scores are worked out from, so nothing has to load its logs one by one. Covers the days inside the goal. */
+export type GoalTotals = {
+  totals: DayTotal[]
+  /** How many logs each member has. */
+  logCounts: Record<string, number>
+  /** The day each finished activity reached its target. Logs of it on later days count for nothing. */
+  reachedOn: Record<string, string>
+  /** What counts of each log cut short on the day its activity reached the target, by entry and then activity. */
+  cutShort: Record<string, Record<string, number>>
+  marks: {
+    /** The most any one log earned, as a share of the goal. */
+    largest: number
+    /** Activities where a log is its member's single biggest, by entry. */
+    bests: Record<string, string[]>
+    /** Each member's most valuable log. Only on goals with too many activities for `bests`. */
+    biggest: string[]
+  }
+}
+
+export type SavedTotals = Omit<GoalTotals, 'totals'> & { totals: PackedTotals[] }
+
+/** Who did how much around a finished goal's logs, by member. */
+export type CrewStats = Record<'postsCommentedOn' | 'emojisUsed' | 'postsReactedTo' | 'fans' | 'photoDays', Record<string, number>>
+
+export type GoalDetail = GoalSummary &
+  GoalTotals & {
+    components: Component[]
+    /** The activities in the viewer's latest log. */
+    lastLogged?: string[]
+    /** Only once the goal is over. */
+    crew?: CrewStats
+  }
+
+export type GoalResponse = Omit<GoalDetail, 'totals'> & SavedTotals
+
+/** What a goal loaded as before totals were saved. Apps left open since then still ask for it. */
+export type GoalWithEntries = GoalSummary & { components: Component[]; entries: Entry[] }
 
 export type ComponentInput = {
   id?: string

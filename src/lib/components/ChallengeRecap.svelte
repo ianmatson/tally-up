@@ -18,7 +18,7 @@
 
   let position = $state(0)
   const ended = $derived(goal.archived || progress.phase === 'finished')
-  const crew = $derived(ended ? crewAwards(goal) : [])
+  const crew = $derived(ended && goal.crew ? crewAwards(goal.crew) : [])
   const pages = $derived([
     'Group finish', 'Your rhythm', 'Your totals', 'Your title', 'Group totals',
     ...(crew.length ? ['Crew awards'] : []), 'Final summary',

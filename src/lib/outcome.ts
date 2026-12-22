@@ -1,5 +1,5 @@
 import type { GoalDetail, GoalOutcome, Member } from '$shared/api'
-import { creditEntries, dailyGroupProgress, goalProgress, memberScores, rankBy } from './progress'
+import { creditedTotals, dailyGroupProgress, goalProgress, memberScores, rankBy } from './progress'
 import { challengeRecap } from './recap'
 
 /** Enough points to draw a goal's shape in a row of the history list, however long the goal ran. */
@@ -14,7 +14,7 @@ function sample(values: number[], points: number): number[] {
 export function goalOutcome(goal: GoalDetail, members: Member[], userId: string, timeZone: string, now: Date): GoalOutcome {
   const progress = goalProgress(goal, timeZone, now)
   const recap = challengeRecap(goal)
-  const ranked = rankBy(memberScores(members, goal.components, creditEntries(goal)), (s) => s.contribution)
+  const ranked = rankBy(memberScores(members, goal.components, creditedTotals(goal)), (s) => s.contribution)
   const mine = ranked.find((r) => r.item.member.id === userId)
   const totalDays = progress.totalDays
   const trend = dailyGroupProgress(goal, progress.today)
