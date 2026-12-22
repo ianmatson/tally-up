@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { GroupTab } from '$lib/router.svelte'
+  import type { GroupTab } from '$shared/routes'
   import FeedSkeleton from './FeedSkeleton.svelte'
 
   /** Holds the shape of a tab while its goal loads, so the page settles into place instead of jumping. */

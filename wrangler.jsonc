@@ -5,9 +5,11 @@
   "compatibility_date": "2026-11-01",
   "assets": {
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    "not_found_handling": "none",
     "run_worker_first": ["/*", "!/assets/*"]
   },
+  // The marketing site in site/. worker/site.ts passes on the requests the app does not answer.
+  "services": [{ "binding": "SITE", "service": "tally-up-site" }],
   "routes": [{ "pattern": "tally.ianm.app", "custom_domain": true }],
   "workers_dev": true,
   "ai": { "binding": "AI", "remote": true },

@@ -1,0 +1,25 @@
+{
+  "name": "tally-up-site",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "check": "astro check",
+    "preview": "astro build && wrangler dev --config wrangler.jsonc --port 8788",
+    "deploy": "astro build && wrangler deploy --config wrangler.jsonc"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource-variable/geist": "^5.3.1",
+    "astro": "^7.5.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3",
+    "wrangler": "^4.177.0"
+  }
+}

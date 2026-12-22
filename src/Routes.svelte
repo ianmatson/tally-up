@@ -3,7 +3,8 @@
   import LoadError from '$lib/components/LoadError.svelte'
   import LaunchMark from '$lib/components/LaunchMark.svelte'
   import { meQuery } from '$lib/queries'
-  import { resolveRoute, router } from '$lib/router.svelte'
+  import { resolveRoute } from '$shared/routes'
+  import { router } from '$lib/router.svelte'
   import GroupShell from './pages/GroupShell.svelte'
   import Home from './pages/Home.svelte'
   import Join from './pages/Join.svelte'
@@ -30,7 +31,7 @@
   <SignIn />
 {:else if !me.data.name}
   <ProfileSetup user={me.data} />
-{:else if route.name === 'home' || route.name === 'groups'}
+{:else if route.name === 'home' || route.name === 'sign-in' || route.name === 'groups'}
   <Home user={me.data} pickGroup={route.name === 'groups'} />
 {:else if route.name === 'settings'}
   <Settings user={me.data} />

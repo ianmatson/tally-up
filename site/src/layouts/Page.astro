@@ -1,0 +1,47 @@
+---
+import '../styles.css'
+import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
+
+interface Props {
+  title: string
+  description: string
+  /** The headline and text for link previews, when they should differ from the page's own. */
+  shareTitle?: string
+  shareDescription?: string
+  noindex?: boolean
+}
+
+const { title, description, shareTitle = title, shareDescription = description, noindex = false } = Astro.props
+const canonical = new URL(Astro.url.pathname.replace(/(index)?\.html$/, ''), Astro.site)
+const image = new URL('/og.png', Astro.site)
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    <meta name="theme-color" content="#ecebe7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Tally Up" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:title" content={shareTitle} />
+    <meta property="og:description" content={shareDescription} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Tally Up: Hit your goals together. A dashboard showing 53% complete and 4.5 days behind pace." />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

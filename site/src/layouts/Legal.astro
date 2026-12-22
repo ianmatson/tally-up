@@ -1,0 +1,51 @@
+---
+import SiteFooter from '../components/SiteFooter.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import Page from './Page.astro'
+
+interface Props {
+  title: string
+  description: string
+  updated: string
+}
+
+const { title, description, updated } = Astro.props
+---
+
+<Page title={`${title} · Tally Up`} description={description}>
+  <SiteHeader />
+  <main class="mx-auto max-w-[680px] px-4 pt-6 pb-16 sm:px-6">
+    <h1 class="text-3xl font-semibold tracking-tight">{title}</h1>
+    <p class="mt-1 text-muted-foreground">Last updated: {updated}</p>
+    <div class="legal mt-6"><slot /></div>
+  </main>
+  <SiteFooter />
+</Page>
+
+<style is:global>
+  .legal {
+    line-height: 1.6;
+
+    & h2 {
+      margin: 2rem 0 0.5rem;
+      font-size: 1.15rem;
+      font-weight: 600;
+    }
+
+    & p,
+    & ul {
+      margin: 1rem 0;
+    }
+
+    & ul {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+
+    & a {
+      text-decoration: underline;
+      text-decoration-color: var(--muted-foreground);
+      text-underline-offset: 3px;
+    }
+  }
+</style>
