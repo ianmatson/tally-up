@@ -1,4 +1,5 @@
 import type { CommentMention, CrewStats, Entry, EntryAmount, EntryPage } from '../shared/api'
+import { cursorOf, parseCursor } from '../shared/feed-order'
 import { COMMENTS_SQL, NOTE_RUNS_SQL, noteStatuses, threads, type CommentRow, type NoteRunRow } from './comments'
 import { NOTE_MENTIONS_COLUMN } from './entries'
 import { PHOTO_PATH } from './photos'
@@ -53,14 +54,6 @@ function toEntries([entries, amounts, reactions, comments, noteRuns]: D1Result[]
 export const allEntries = async (db: D1Database, goalId: string): Promise<Entry[]> =>
   toEntries(await db.batch(entryStatements(db, { from: 'WHERE e.goal_id = ?', values: [goalId] }, 'e.created_at DESC')))
 
-// The last log of a page rather than a row count, so logs added or deleted in between never repeat or skip one.
-const cursorOf = (entry: Entry) => [entry.date, entry.occurredAt, entry.createdAt, entry.id].join('~')
-
-function parseCursor(cursor: string): (string | number)[] {
-  const [, date, occurredAt, createdAt, id] = /^(\d{4}-\d\d-\d\d)~(\d{1,16})~(\d{1,16})~([\w-]{1,64})$/.exec(cursor) ?? badRequest('That page does not exist')
-  return [date, Number(occurredAt), Number(createdAt), id]
-}
-
 /** A page of a goal's logs, newest first: everyone's, or one member's. */
 export async function entryPage(db: D1Database, goalId: string, memberId: string | undefined, cursor: string | undefined): Promise<EntryPage> {
   const where = ['e.goal_id = ?']
@@ -71,7 +64,7 @@ export async function entryPage(db: D1Database, goalId: string, memberId: string
   }
   if (cursor) {
     where.push('(e.date, e.occurred_at, e.created_at, e.id) < (?, ?, ?, ?)')
-    values.push(...parseCursor(cursor))
+    values.push(...(parseCursor(cursor) ?? badRequest('That page does not exist')))
   }
   // One more than a page, to know whether another follows.
   const from = `WHERE ${where.join(' AND ')} ORDER BY ${NEWEST_FIRST} LIMIT ${PAGE_SIZE + 1}`

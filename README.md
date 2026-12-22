@@ -84,6 +84,8 @@ npm run deploy
 
 `npm run check` type-checks the client and Worker, `npm test` runs the scoring tests, and `npm run types` regenerates Worker binding types after changing `wrangler.jsonc`.
 
+The GitHub Actions workflow uploads a version and then deploys it. That cannot create a Durable Object class, or delete or rename one. **When the `exports` in `wrangler.jsonc` change, run `npm run build && npx wrangler deploy --keep-vars` from that branch once, before merging it.** Otherwise the workflow stops at the upload and the site stays on the previous version.
+
 ## Titles and crowns
 
 Crowns work in every group. Titles are exclusive to the existing **DG (Daddy Gainz)** group. Migration `0007_dg_achievements.sql` resolves that exact name once and stores its ID; later renames do not affect eligibility, and another group using that name does not gain access. Missing or duplicate matches leave titles disabled. Other groups cannot earn, equip, or display titles.
@@ -93,6 +95,14 @@ Titles are permanent group-scoped unlocks earned within a single DG goal: Initia
 When a day in the group's timezone ends, the top contributor to the goal that day earns one crown. Each activity also awards crowns to its top contributor when its period closes. A daily win earns 1 crown, a weekly win earns 7, and a monthly win earns 28–31 depending on the calendar month. A goal that starts or ends partway through a period still awards the full prize. Contributions use the same crediting as the leaderboard, so logs past an activity's target do not count. A tie or a period with no counted logs for a category awards nothing. The client computes crown totals from the goal's entries, so existing goals are covered and corrections to past entries update the counts.
 
 The production GitHub Actions workflow applies migrations before deploying the Worker. For a manual deployment, run `npm run db:migrate:remote` first. Local verification uses `npm run db:migrate:local`. Achievement SQL tests use Node's built-in SQLite support (Node 22.13+).
+
+## Live updates
+
+Logs, comments, reactions and Commissioner replies show up on everyone's screen about a second after they are saved. Each open group page keeps a WebSocket to its group's Durable Object (`worker/live.ts`), which only passes on what changed and where. The app then loads that change through the normal API, so access checks stay in one place. A route that changes something a group can see should call `tellGroup` in `worker/api.ts` with one of the events in `shared/live.ts`.
+
+- The app that made a change is not told about it, because it already shows it.
+- The connection closes when the app has been hidden for 20 seconds. On reconnecting, the app reloads anything older than the connection.
+- Sockets hibernate, so an idle group is not billed while its members stay connected. Keep timers out of `GroupLive`: they stop that.
 
 ## Member mentions
 

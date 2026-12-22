@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createInfiniteQuery } from '@tanstack/svelte-query'
+  import { tick } from 'svelte'
   import type { Entry, GoalDetail, GroupDetail, User } from '$shared/api'
   import { groupBy } from '$shared/collections'
   import { todayIn } from '$shared/dates'
@@ -45,6 +46,22 @@
     return () => rewindFeed(...left)
   })
 
+  // A log that arrives above the screen must not push away what someone is reading. Not every browser takes care of that.
+  $effect.pre(() => {
+    void entries
+    const scroller = pageScroller()
+    if (!scroller) return
+    const top = scroller.getBoundingClientRect().top
+    const rows = [...scroller.querySelectorAll('[data-feed-entry]')]
+    const anchor = rows.find((row) => row.getBoundingClientRect().bottom > top)
+    const before = anchor?.getBoundingClientRect().top ?? 0
+    // Someone at the start of the feed wants to see what is new.
+    if (!anchor || (anchor === rows[0] && before >= top)) return
+    tick().then(() => {
+      if (anchor.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - before
+    })
+  })
+
   // Re-observe after each page so a sentinel that is still on screen loads the next page too.
   $effect(() => {
     void entries.length
@@ -60,7 +77,7 @@
     <h3 class="mb-2 px-1 text-xs font-medium text-muted-foreground">{formatDayLabel(date, today)}</h3>
     <ul class="flex flex-col divide-y rounded-card bg-card shadow-card px-4">
       {#each dayEntries as entry (entry.id)}
-        <li class="py-3.5">
+        <li class="py-3.5" data-feed-entry>
           <ActivityItem
             {entry}
             {group}

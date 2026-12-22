@@ -16,6 +16,7 @@
   import { refreshEffects } from '$lib/commissioner-effects'
   import LoadError from '$lib/components/LoadError.svelte'
   import PageSkeleton from '$lib/components/PageSkeleton.svelte'
+  import { connectLive } from '$lib/live.svelte'
   import { rememberLastGroup } from '$lib/last-group'
   import { swipeNavigation } from '$lib/swipe'
   import { entryQuery, feedQuery, goalQuery, groupQuery, loadedEntry } from '$lib/queries'
@@ -55,6 +56,12 @@
     if (group.data) rememberLastGroup(group.data.id)
   })
 
+  // Waits for the group to load, so nobody outside it tries to connect.
+  const isMember = $derived(!!group.data)
+  $effect(() => {
+    if (isMember) return connectLive(groupId)
+  })
+
   const today = $derived(group.data ? todayIn(group.data.timezone, now) : '')
   const canLog = $derived(!!currentGoal.data && today >= currentGoal.data.startDate)
 
@@ -68,6 +75,12 @@
 
   const thread = createQuery(() => ({ ...entryQuery(threadOf?.goalId ?? '', threadOf?.entryId ?? ''), enabled: threadOpen && !!threadOf }))
   const threadEntry = $derived(threadOf?.goalId === viewedGoalId && !isNotFound(thread.error) ? (thread.data ?? null) : null)
+
+  $effect(() => {
+    if (!threadOpen || !isNotFound(thread.error)) return
+    threadOpen = false
+    toast('That log was deleted')
+  })
 
   function openLog(entry: Entry | null = null) {
     editingEntry = entry

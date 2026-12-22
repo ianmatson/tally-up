@@ -5,6 +5,7 @@ import type { AppEnv } from '../worker/auth'
 import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { localD1 } from '../scripts/local-d1'
+import { fakeLive } from './harness'
 import { mentionsCommissioner } from '../shared/social'
 import { answerMention, configure, startMention } from '../worker/commissioner'
 import { cloudflareModel, investigate, type Model, type Request as ModelRequest, type Turn } from '../worker/commissioner/agent'
@@ -15,6 +16,7 @@ import { readSharedPhoto } from '../worker/commissioner/photo'
 import { investigation } from '../worker/commissioner/tools'
 import { parseDraft } from '../worker/commissioner/prompt'
 
+const { LIVE } = fakeLive()
 let sqlite: DatabaseSync
 let db: D1Database
 const scope = { actor: 'u1', groupId: 'team', goalId: 'current', timezone: 'America/Chicago', session: 's1' }
@@ -146,7 +148,7 @@ describe('Commissioner publication', () => {
   it('keeps the same character across tool calls and memory resets, separate from group lore', async () => {
     const character = readFileSync('shared/commissioner-personality.md', 'utf8').trim()
     expect(character).not.toBe('')
-    await answerMention({ DB: db } as Env, scope, await run(), mention, async () => final)
+    await answerMention({ DB: db, LIVE } as unknown as Env, scope, await run(), mention, async () => final)
     const rehearse = async (session: string, notes: string[]) => {
       await investigate(db, { ...scope, session }, mention, async (request, round) => {
         expect(request.instructions).toContain(character)
@@ -178,7 +180,7 @@ describe('Commissioner publication', () => {
       await next()
     })
     app.route('/', api)
-    const env = { DB: db, WRITE_RATE_LIMITER: { limit: () => ({ success: true }) } }
+    const env = { DB: db, LIVE, WRITE_RATE_LIMITER: { limit: () => ({ success: true }) } }
     const save = (personality: unknown) => app.request('/groups/team/commissioner/personality',
       { method: 'PUT', body: JSON.stringify({ personality }), headers: { 'content-type': 'application/json' } }, env)
     const stored = async () => (await (await app.request('/groups/team', {}, env)).json()).commissionerPersonality
@@ -244,7 +246,7 @@ describe('Commissioner publication', () => {
     const id = await run()
     expect(id).toBeTruthy()
     expect(await run()).toBeNull()
-    await answerMention({ DB: db } as Env, scope, id, mention, async () => final)
+    await answerMention({ DB: db, LIVE } as unknown as Env, scope, id, mention, async () => final)
     expect(getThread()).toMatchObject([{ id: 'tag' }, { id, replyTo: 'tag', userId: null, body: draft.reply }])
     const context = await (await ctx()).context('late','hello')
     expect(context.groupNotebook).toEqual([draft.groupNote])
@@ -261,7 +263,7 @@ describe('Commissioner publication', () => {
     expect(getThread()).toBeUndefined()
   })
   it('suppresses late replies and notebook changes after opt-out and re-enable', async () => {
-    await answerMention({ DB: db } as Env, scope, await run(), mention, async () => {
+    await answerMention({ DB: db, LIVE } as unknown as Env, scope, await run(), mention, async () => {
       await configure(db, 'team', false)
       await configure(db, 'team', true)
       return final
@@ -273,7 +275,7 @@ describe('Commissioner publication', () => {
     const loop: Model = vi.fn(async () => ask)
     await expect(investigate(db, scope, mention, loop)).rejects.toThrow('Tool limit')
     expect(loop).toHaveBeenCalledTimes(LIMITS.rounds)
-    await answerMention({ DB: db } as Env, scope, await run(), mention, async () => ({ ...final, output: [] }))
+    await answerMention({ DB: db, LIVE } as unknown as Env, scope, await run(), mention, async () => ({ ...final, output: [] }))
     expect(getThread()).toMatchObject([{ commissionerStatus: 'unavailable' }])
   })
   it('keeps the sixth turn for a reply and enforces the tool cap across batches', async () => {
@@ -297,14 +299,14 @@ describe('Commissioner publication', () => {
     const model = vi.fn().mockResolvedValue({ ...final, output: [
       { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(raw) }] },
     ] })
-    await answerMention({ DB: db } as Env, scope, await run(), mention, model)
+    await answerMention({ DB: db, LIVE } as unknown as Env, scope, await run(), mention, model)
     expect(model).toHaveBeenCalledTimes(1)
     expect(getThread()?.[1].body).toBe('Catch him, Sam.')
     expect((await (await ctx()).context('late', 'hello')).goalNotebook).toEqual([draft.goalNote])
   })
   it('exercises the Cloudflare binding contract and settles all rounds', async () => {
     const call = vi.fn().mockResolvedValueOnce(ask).mockResolvedValueOnce(final)
-    const env = { DB: db, AI: { run: call } } as unknown as Env
+    const env = { DB: db, LIVE, AI: { run: call } } as unknown as Env
     const id = await run()
     await answerMention(env, scope, id, mention, cloudflareModel(env, scope, id, new AbortController().signal))
     expect(call).toHaveBeenCalledTimes(2)
@@ -381,7 +383,7 @@ describe('Commissioner tools', () => {
   async function send(name: string, args: object = {}, end: Model = async () => final) {
     const tag = pending()
     const id = (await startMention(db, { commentId: tag.commentId }, scope))!
-    await answerMention({ DB: db } as Env, scope, id, tag, async (req, round) =>
+    await answerMention({ DB: db, LIVE } as unknown as Env, scope, id, tag, async (req, round) =>
       round ? end(req, round) : act(name, args))
     return id
   }
@@ -395,8 +397,8 @@ describe('Commissioner tools', () => {
     app.route('/', api)
     return app
   }
-  const bindings = () => ({ DB: db, WRITE_RATE_LIMITER: { limit: () => ({ success: true }) } })
-  const request = (userId: string, path: string, method = 'GET') => asMember(userId).request(path, { method }, bindings())
+  const bindings = () => ({ DB: db, LIVE, WRITE_RATE_LIMITER: { limit: () => ({ success: true }) } })
+  const request = (userId: string, path: string, method = 'GET') => asMember(userId).request(path, { method }, bindings(), { waitUntil() {} } as unknown as ExecutionContext)
 
   const bannerFor = async (user: string) => (await (await request(user, '/groups/team')).json()).commissionerBanner
   const dismiss = (user: string, id: string) => request(user, '/groups/team/commissioner/banners/' + id + '/dismiss', 'POST')

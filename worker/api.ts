@@ -23,6 +23,7 @@ import type {
   NotificationConfig,
   NotificationSettings,
 } from '../shared/api'
+import { LIVE_CLIENT_HEADER, type LiveEvent } from '../shared/live'
 import { DAY_MS, todayIn } from '../shared/dates'
 import { firstName } from '../shared/format'
 import { LIMITS } from '../shared/limits'
@@ -32,6 +33,7 @@ import { answerMention, configure, setPersonality, startMention } from './commis
 import { COMMENTS_SQL, createComment, threads, type CommentRow } from './comments'
 import { mentionsCommissioner, normalizeReaction } from '../shared/social'
 import { type AppEnv, currentUser } from './auth'
+import { openLive, publishLive, publishRemoval } from './live-events'
 import { notifyUsers, type PushPayload } from './notifications'
 import {
   CLEAR_AMOUNTS_SQL, DELETE_EMPTY_ENTRIES_SQL, ENTRY_ACTIVITY_SQL, GOAL_COMPONENT_COUNT_SQL, INSERT_AMOUNTS_SQL,
@@ -94,6 +96,10 @@ const userId = (c: Context<AppEnv>) => currentUser(c).id
 function inBackground(c: Context<AppEnv>, work: Promise<unknown>) {
   c.executionCtx.waitUntil(work.catch((error) => console.error('Background work failed', error)))
 }
+
+/** Tells the group's other open apps about a change that was just saved. */
+const tellGroup = (c: Context<AppEnv>, groupId: string, event: LiveEvent) =>
+  inBackground(c, publishLive(c.env, groupId, event, c.req.header(LIVE_CLIENT_HEADER)))
 
 function newInviteCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(INVITE_LENGTH))
@@ -276,6 +282,18 @@ api.get('/groups/:groupId', async (c) => {
   return c.json(detail)
 })
 
+const LIVE_CLIENT = /^[\w-]{1,64}$/
+
+api.get('/groups/:groupId/live', async (c) => {
+  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') throw new HTTPException(426, { message: 'Connect with a WebSocket' })
+  // Browsers let any site open a WebSocket with this site's cookies, and csrf() only looks at writes.
+  if (c.req.header('origin') !== new URL(c.req.url).origin) throw new HTTPException(403, { message: 'Forbidden' })
+  const client = c.req.query('client') ?? ''
+  if (!LIVE_CLIENT.test(client)) badRequest('Unknown client')
+  const group = await memberGroup(c.env.DB, c.req.param('groupId'), userId(c))
+  return openLive(c.env, group.id, userId(c), client)
+})
+
 api.get('/groups/:groupId/outcomes', async (c) => {
   const db = c.env.DB
   const group = await memberGroup(db, c.req.param('groupId'), userId(c))
@@ -291,6 +309,7 @@ api.patch('/groups/:groupId', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
   const name = parseName(await jsonBody(c))
   await c.env.DB.prepare('UPDATE groups SET name = ? WHERE id = ?').bind(name, group.id).run()
+  tellGroup(c, group.id, { type: 'group' })
   return c.body(null, 204)
 })
 
@@ -299,6 +318,7 @@ api.put('/groups/:groupId/commissioner', async (c) => {
   const enabled = parseEnabled(await jsonBody(c))
   if (enabled) assertCommissionerAllowed(group)
   await configure(c.env.DB, group.id, enabled)
+  tellGroup(c, group.id, { type: 'group' })
   return c.body(null, 204)
 })
 
@@ -338,6 +358,8 @@ api.delete('/groups/:groupId/commissioner/effects/:id', async (c) => {
       .bind(groupId, id, userId(c)).run()
     if (!banner.meta.changes) notFound()
   }
+  // It may have been a reaction, which shows on a log.
+  tellGroup(c, groupId, { type: 'all' })
   return c.body(null, 204)
 })
 
@@ -348,6 +370,7 @@ api.delete('/groups/:groupId/commissioner/effects', async (c) => {
     c.env.DB.prepare('DELETE FROM commissioner_banners WHERE group_id=?').bind(group.id),
     c.env.DB.prepare("UPDATE commissioner_replies SET status='unavailable' WHERE group_id=? AND status='pending'").bind(group.id),
   ])
+  tellGroup(c, group.id, { type: 'all' })
   return c.body(null, 204)
 })
 
@@ -365,6 +388,7 @@ api.delete('/groups/:groupId/members/:userId', async (c) => {
   await c.env.DB.batch(
     [OWNER_TO_ACTOR_SQL, ...removeMemberSql('admin')].map((sql) => c.env.DB.prepare(sql).bind(memberId, group.id, userId(c))),
   )
+  inBackground(c, publishRemoval(c.env, group.id, memberId))
   return c.body(null, 204)
 })
 
@@ -378,6 +402,7 @@ api.put('/groups/:groupId/members/:userId/role', async (c) => {
     c.env.DB.prepare(OWNER_TO_ACTOR_SQL).bind(memberId, group.id, userId(c)),
   ])
   if (!updated.meta.changes) notFound()
+  tellGroup(c, group.id, { type: 'group' })
   return c.body(null, 204)
 })
 
@@ -386,6 +411,7 @@ api.delete('/groups/:groupId/membership', async (c) => {
   await c.env.DB.batch(
     [...handOverSql('group'), ...removeMemberSql('self')].map((sql) => c.env.DB.prepare(sql).bind(userId(c), group.id)),
   )
+  inBackground(c, publishRemoval(c.env, group.id, userId(c)))
   return c.body(null, 204)
 })
 
@@ -417,6 +443,7 @@ api.post('/invites/:code', async (c) => {
   await c.env.DB.prepare('INSERT OR IGNORE INTO memberships (group_id, user_id, joined_at) VALUES (?, ?, ?)')
     .bind(group.id, userId(c), Date.now())
     .run()
+  tellGroup(c, group.id, { type: 'group' })
   return c.json({ groupId: group.id })
 })
 
@@ -438,6 +465,7 @@ api.post('/groups/:groupId/goals', async (c) => {
     ),
     ...input.components.map((comp, position) => insertComponent(c.env.DB, goalId, comp, ids, position)),
   ])
+  tellGroup(c, group.id, { type: 'all' })
   return c.json({ id: goalId }, 201)
 })
 
@@ -511,6 +539,7 @@ api.put('/goals/:goalId', async (c) => {
     db.prepare(DELETE_EMPTY_ENTRIES_SQL).bind(goal.id),
     ...achievementStatements(db, goal.id),
   ])
+  tellGroup(c, goal.group_id, { type: 'all' })
   return c.json(await goalWithEntries(db, { ...goal, name: input.name, start_date: input.startDate, end_date: input.endDate }))
 })
 
@@ -532,6 +561,7 @@ api.post('/goals/:goalId/entries', async (c) => {
   ])
   inBackground(c, notifyContribution(c, goal, id, input.note, mentions))
   await summonForNote(c, goal, id, input.note)
+  tellGroup(c, goal.group_id, { type: 'entry', goalId: goal.id, entryId: id })
   return c.json({ id }, 201)
 })
 
@@ -555,6 +585,7 @@ api.put('/entries/:entryId', async (c) => {
   const added = taggedIn(mentions, userId(c)).filter((id) => !already.has(id))
   if (added.length && input.note) inBackground(c, notifyUsers(c.env, 'comments', added, mentionPayload(c, goal, goal.entry_id, input.note)))
   await summonForNote(c, goal, goal.entry_id, input.note)
+  tellGroup(c, goal.group_id, { type: 'entry', goalId: goal.id, entryId: goal.entry_id })
   return c.body(null, 204)
 })
 
@@ -563,6 +594,7 @@ api.delete('/entries/:entryId', async (c) => {
   await c.env.DB.batch([c.env.DB.prepare('DELETE FROM entries WHERE id = ?').bind(goal.entry_id),
     ...achievementStatements(c.env.DB, goal.id),
   ])
+  tellGroup(c, goal.group_id, { type: 'entry', goalId: goal.id, entryId: goal.entry_id })
   return c.body(null, 204)
 })
 
@@ -580,6 +612,7 @@ api.put(
       c.env.DB.prepare(DETACH_PHOTO_SQL).bind(entry.entry_id),
       c.env.DB.prepare(INSERT_PHOTO_SQL).bind(key, entry.entry_id, Date.now()),
     ])
+    tellGroup(c, entry.group_id, { type: 'thread', goalId: entry.id, entryId: entry.entry_id })
     return c.body(null, 204)
   },
 )
@@ -587,6 +620,7 @@ api.put(
 api.delete('/entries/:entryId/photo', async (c) => {
   const entry = await editableEntry(c.env.DB, c.req.param('entryId'), userId(c))
   await c.env.DB.prepare(DETACH_PHOTO_SQL).bind(entry.entry_id).run()
+  tellGroup(c, entry.group_id, { type: 'thread', goalId: entry.id, entryId: entry.entry_id })
   return c.body(null, 204)
 })
 
@@ -704,6 +738,7 @@ api.post('/entries/:entryId/comments', async (c) => {
       comment.commissionerStatus = 'unavailable'
     }
   }
+  tellGroup(c, entry.group_id, { type: 'thread', goalId: entry.goal_id, entryId: entry.id })
   return c.json(comment, 201)
 })
 
@@ -743,7 +778,7 @@ async function notifyComment(c: Context<AppEnv>, entry: SocialEntryRow, comment:
 
 api.delete('/comments/:commentId', async (c) => {
   const row = await c.env.DB.prepare(
-    `SELECT cm.id, cm.user_id, m.role FROM comments cm
+    `SELECT cm.id, cm.user_id, cm.entry_id, go.id AS goal_id, go.group_id, m.role FROM comments cm
      JOIN entries e ON e.id = cm.entry_id
      JOIN goals go ON go.id = e.goal_id
      JOIN groups g ON g.id = go.group_id
@@ -751,11 +786,12 @@ api.delete('/comments/:commentId', async (c) => {
      WHERE cm.id = ?`,
   )
     .bind(userId(c), c.req.param('commentId'))
-    .first<{ id: string; user_id: string | null; role: Role }>()
+    .first<{ id: string; user_id: string | null; entry_id: string; goal_id: string; group_id: string; role: Role }>()
   if (!row) notFound()
   // The Commissioner's comments have no author, so only an admin can delete them.
   if (row.user_id !== userId(c) && row.role !== 'admin') forbidden()
   await c.env.DB.prepare('DELETE FROM comments WHERE id = ?').bind(row.id).run()
+  tellGroup(c, row.group_id, { type: 'thread', goalId: row.goal_id, entryId: row.entry_id })
   return c.body(null, 204)
 })
 
@@ -774,6 +810,7 @@ api.put('/entries/:entryId/reactions/:emoji', async (c) => {
   await c.env.DB.prepare('INSERT OR IGNORE INTO reactions (entry_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)')
     .bind(entry.id, userId(c), reactionEmoji(c), Date.now())
     .run()
+  tellGroup(c, entry.group_id, { type: 'thread', goalId: entry.goal_id, entryId: entry.id })
   return c.body(null, 204)
 })
 
@@ -782,6 +819,7 @@ api.delete('/entries/:entryId/reactions/:emoji', async (c) => {
   await c.env.DB.prepare('DELETE FROM reactions WHERE entry_id = ? AND user_id = ? AND emoji = ?')
     .bind(entry.id, userId(c), reactionEmoji(c))
     .run()
+  tellGroup(c, entry.group_id, { type: 'thread', goalId: entry.goal_id, entryId: entry.id })
   return c.body(null, 204)
 })
 

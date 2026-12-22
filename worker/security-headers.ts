@@ -1,3 +1,4 @@
+export const CANONICAL_ORIGIN = 'https://tally.ianm.app'
 const TURNSTILE = 'https://challenges.cloudflare.com'
 
 // Vite's dev server injects its own inline scripts, so scripts are only locked down in a real build.
@@ -14,6 +15,8 @@ const CONTENT_SECURITY_POLICY = [
         "style-src 'self' 'unsafe-inline'",
         // Google profile photos, and previews of a photo before it is uploaded.
         "img-src 'self' blob: data: https://*.googleusercontent.com",
+        // Older versions of Safari do not count a WebSocket to this site as 'self'.
+        `connect-src 'self' ${CANONICAL_ORIGIN.replace('https:', 'wss:')}`,
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'self'",

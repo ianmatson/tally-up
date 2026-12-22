@@ -4,6 +4,8 @@ export const COMMISSIONER_NAME = 'Commissioner'
 export const COMMISSIONER_TAG = '@Commissioner'
 
 export const POLL_INTERVAL_MS = 2500
+/** While live updates are connected they bring the reply, and polling is only there in case one goes missing. */
+export const LIVE_POLL_INTERVAL_MS = 15_000
 export const POLL_TIMEOUT_MS = 60_000
 
 export const isCommissioner = (comment: Comment) => comment.userId === null

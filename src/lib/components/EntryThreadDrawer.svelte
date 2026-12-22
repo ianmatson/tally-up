@@ -13,6 +13,7 @@
   import { api } from '$lib/api'
   import {
     COMMISSIONER_NAME,
+    LIVE_POLL_INTERVAL_MS,
     POLL_INTERVAL_MS,
     POLL_TIMEOUT_MS,
     activePin,
@@ -29,9 +30,10 @@
   import { refreshEffects, removeEffects } from '$lib/commissioner-effects'
   import { activityLines, formatDateTime, formatWhen, memberLabel } from '$lib/format'
   import { describeActivity } from '$shared/units'
+  import { live } from '$lib/live.svelte'
   import { MentionComposer } from '$lib/mention-composer.svelte'
   import { mentionOptions } from '$lib/mentions'
-  import { entryQuery, patchEntry } from '$lib/queries'
+  import { ENTRY_EDIT_KEY, entryQuery, patchEntry } from '$lib/queries'
   import { cn } from '$lib/utils'
   import { Button } from '$lib/components/ui/button'
   import * as Drawer from '$lib/components/ui/drawer'
@@ -100,6 +102,7 @@
   }
 
   const post = createMutation(() => ({
+    mutationKey: ENTRY_EDIT_KEY,
     mutationFn: ({ entryId, body }: { entryId: string; body: string }) =>
       api<Comment>(`/entries/${entryId}/comments`, { method: 'POST', body: { body } }),
     onSuccess: (comment, { entryId, body }) => {
@@ -111,6 +114,7 @@
   }))
 
   const remove = createMutation(() => ({
+    mutationKey: ENTRY_EDIT_KEY,
     mutationFn: ({ commentId }: { entryId: string; commentId: string }) => api(`/comments/${commentId}`, { method: 'DELETE' }),
     onSuccess: (_result, { entryId, commentId }) => {
       commentsEdited++
@@ -156,7 +160,7 @@
       if (comments.some((c) => isCommissioner(c) && !known.has(c.id))) scrollToEnd()
     }
 
-    const interval = setInterval(poll, POLL_INTERVAL_MS)
+    const interval = setInterval(poll, untrack(() => live.connected) ? LIVE_POLL_INTERVAL_MS : POLL_INTERVAL_MS)
     const timeout = setTimeout(() => {
       clearInterval(interval)
       stopped = true
@@ -167,6 +171,16 @@
       clearInterval(interval)
       clearTimeout(timeout)
     }
+  })
+
+  // Follows new comments like a chat does: only for someone already reading the latest one.
+  const NEAR_END_PX = 80
+  let shown: { entryId: string; comments: number } | undefined
+  $effect.pre(() => {
+    const next = open && entry ? { entryId: entry.id, comments: entry.comments.length } : undefined
+    const grew = !!next && shown?.entryId === next.entryId && next.comments > shown.comments
+    shown = next
+    if (grew && scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_END_PX) scrollToEnd()
   })
 
   const scrollToEnd = () => tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }))
