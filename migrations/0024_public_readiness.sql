@@ -19,6 +19,8 @@ CREATE INDEX sessions_member ON sessions(user_id);
 CREATE INDEX sessions_expiry ON sessions(expires_at);
 CREATE INDEX groups_owner ON groups(owner_id);
 CREATE INDEX group_earned_titles_member ON group_earned_titles(user_id);
+-- commissioner_reaction covers only reactions, so deleting an entry could not use it.
+CREATE INDEX commissioner_effects_entry ON commissioner_effects(entry_id);
 
 -- Finds a member's last logged day without reading the whole goal, and serves everything entries_goal did.
 CREATE INDEX entries_goal_member ON entries(goal_id, user_id, date);
