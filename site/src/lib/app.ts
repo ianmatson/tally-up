@@ -2,3 +2,4 @@
 const APP_ORIGIN = ''
 
 export const SIGN_IN_URL = `${APP_ORIGIN}/sign-in`
+export const NEW_GOAL_URL = `${APP_ORIGIN}/new`

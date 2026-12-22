@@ -1,0 +1,37 @@
+---
+import Callout from '../../components/Callout.astro'
+import Field from '../../components/Field.astro'
+import Results from '../../components/Results.astro'
+import Article from '../../layouts/Article.astro'
+---
+
+<Article title="Challenge pace calculator" description="Is your challenge on track? See how many days ahead or behind you are, when you will finish, and what each person needs to do from here." section={{ name: 'Guides', path: '/guides' }}>
+  <div class="mt-8 grid gap-6 rounded-card bg-card p-5 shadow-card sm:grid-cols-2 sm:gap-8 sm:p-7">
+    <form id="calculator" class="grid grid-cols-2 content-start gap-4">
+      <Field id="target" label="Target" value={10000} min={1} />
+      <Field id="done" label="Done so far" value={3800} min={0} />
+      <Field id="day" label="Days finished" value={15} min={1} />
+      <Field id="days" label="Days in total" value={30} min={1} />
+      <Field id="people" label="People" value={8} min={1} />
+    </form>
+    <Results results={[
+      { id: 'status', label: 'You are' },
+      { id: 'finish', label: 'At this pace, you finish on' },
+      { id: 'needed', label: 'To finish on time from here' },
+      { id: 'original', label: 'The plan at the start' },
+    ]} />
+  </div>
+  <noscript><p class="mt-4 text-muted-foreground">The calculator needs JavaScript. The sum below does the same by hand.</p></noscript>
+
+  <div class="prose mt-12">
+    <h2>How it works</h2>
+    <p>It compares the share of the goal you have done with the share of the time that has gone, and turns the difference into days.</p>
+    <blockquote><p>Days ahead or behind = (share done − share of time gone) × length in days</p></blockquote>
+    <p>Days are easier to act on than percentages. Two days behind is one good weekend. If the gap is bigger than that, here is <a href="/guides/catch-up-when-behind">what to do when your group falls behind</a>.</p>
+  </div>
+  <Callout title="See this every day without the sums" text="Tally Up works it out from everybody's logs, and shows it at the top of your group's page." />
+</Article>
+
+<script>
+  import '../../scripts/pace-calculator'
+</script>

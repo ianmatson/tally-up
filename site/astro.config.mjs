@@ -12,6 +12,8 @@ export default defineConfig({
     format: 'file',
     inlineStylesheets: 'never',
   },
+  // Highlighting would put its own colors on the few plain formulas in the guides.
+  markdown: { syntaxHighlight: false },
   integrations: [sitemap()],
   // Inlined scripts would be blocked by the content security policy in public/_headers.
   vite: { plugins: [tailwindcss()], build: { assetsInlineLimit: 0 } },

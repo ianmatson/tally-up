@@ -32,7 +32,7 @@ Home shows a recap when all targets are met, the goal ends or it is archived. Op
 
 ## Marketing site
 
-`site/` is a static [Astro](https://astro.build) site: the homepage, privacy and terms, and any guides to come. It is a separate package with its own dependencies, styles and Worker (`tally-up-site`), and shares no code with the app. The two share `tally.ianm.app` until the app moves to an address of its own, so keep it that way: do not import from one into the other.
+`site/` is a static [Astro](https://astro.build) site: the homepage, sample goals, guides, comparisons, two calculators, privacy and terms. It is a separate package with its own dependencies, styles and Worker (`tally-up-site`), and shares no code with the app. The two share `tally.ianm.app` until the app moves to an address of its own, so keep it that way: do not import from one into the other.
 
 The app's Worker answers first. It serves the app's own pages (`shared/routes.ts`), files and API, and passes everything else to the site through the `SITE` binding, so a new page in `site/src/pages` needs no change in the app. `/` opens the app for anyone with a session cookie, and the site for everyone else. If both have a file at the same path, the app's wins.
 
@@ -45,6 +45,22 @@ cd .. && npm run dev:site # a built copy the app's dev server can pass requests 
 The site's security policy is in `site/public/_headers`. It shares the app's origin, so a script on it could act as a signed-in member: keep third-party scripts off it until the split.
 
 Each deploys from its own workflow when its files change. **The site's Worker has to exist before the app's can be deployed with the `SITE` binding**, so create it once with `npm --prefix site run deploy`.
+
+### Adding pages
+
+Sample goals, guides and comparisons are Markdown files in `site/src/content/`, checked against `site/src/content.config.ts`. Add a file and its page, its entry in the list and the sitemap follow. A goal's amounts per person and its targets for other group sizes are worked out from its front matter, so check any numbers you repeat in the text.
+
+Comparisons say when they were checked and link to the other company's own pages. Read those again before changing a claim, then update `checked`. Some goals and guides name a year (`grep -r 2027 site/src/content`), so update them each December.
+
+### Goal links
+
+"Use this goal" opens the app's `/new` page with the whole goal in the address, so the app keeps no list of goals:
+
+```
+/new?name=January+reset&days=31&start=2027-01-01&activity=Pushups|reps|4500|day|1&activity=Walk+or+run|miles|150|week|1
+```
+
+Each `activity` is its name, unit, target, period (`day`, `week` or `month`) and share of the goal next to the others. `start` is optional: without it, or once the dates have passed, the goal starts today. The app reads links in `shared/goal-template.ts` and ignores one with anything invalid. People share these links, so keep old ones working.
 
 ### Splitting them
 

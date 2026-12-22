@@ -1,0 +1,20 @@
+---
+import { SIGN_IN_URL } from '../lib/app'
+
+interface Props {
+  title: string
+  text: string
+  href?: string
+  action?: string
+}
+
+const { title, text, href = SIGN_IN_URL, action = 'Get started' } = Astro.props
+---
+
+<aside class="mt-14 flex flex-col items-start gap-5 rounded-card bg-highlight p-6 text-highlight-foreground sm:flex-row sm:items-center sm:justify-between sm:p-8">
+  <div>
+    <h2 class="text-xl font-semibold tracking-tight">{title}</h2>
+    <p class="mt-1 max-w-md opacity-75">{text}</p>
+  </div>
+  <a href={href} class="inline-flex h-12 shrink-0 items-center rounded-full bg-highlight-foreground px-6 font-medium text-highlight">{action}</a>
+</aside>

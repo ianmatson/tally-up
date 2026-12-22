@@ -13,6 +13,7 @@
   import { toast } from 'svelte-sonner'
   import type { GoalDetail, GoalInput, GroupDetail, Member, User } from '$shared/api'
   import defaultSheet from '$shared/commissioner-personality.md?raw'
+  import { parseGoalTemplate } from '$shared/goal-template'
   import { LIMITS } from '$shared/limits'
   import { api } from '$lib/api'
   import { COMMISSIONER_NAME, activeBadges, activePin, formatExpiry, groupBanner } from '$lib/commissioner'
@@ -31,7 +32,7 @@
   import { Textarea } from '$lib/components/ui/textarea'
   import { formatMembers } from '$lib/format'
   import { allGoalsKey, goalQuery, groupQuery, groupsQuery } from '$lib/queries'
-  import { navigate } from '$lib/router.svelte'
+  import { navigate, router } from '$lib/router.svelte'
   import { cn } from '$lib/utils'
 
   let { group, goal, today, now, user }: { group: GroupDetail; goal: GoalDetail | null; today: string; now: Date; user: User } = $props()
@@ -43,7 +44,9 @@
     goal ? JSON.stringify([goal.id, goal.name, goal.startDate, goal.endDate, goal.components]) : '',
   )
 
-  let goalMode = $state<'edit' | 'new'>('edit')
+  /** From a link to a ready-made goal, by way of NewGoal. */
+  const template = $derived(parseGoalTemplate(router.url.searchParams))
+  let goalMode = $state<'edit' | 'new'>(untrack(() => (template ? 'new' : 'edit')))
   let groupName = $state(untrack(() => group.name))
   let memberToRemove = $state<Member | null>(null)
   let confirmResetInvite = $state(false)
@@ -217,6 +220,7 @@
       {:else}
         <GoalForm
           initial={null}
+          {template}
           {today}
           submitLabel={goal ? 'Start new goal' : 'Create goal'}
           pending={createGoal.isPending}

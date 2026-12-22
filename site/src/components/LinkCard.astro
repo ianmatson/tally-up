@@ -1,0 +1,16 @@
+---
+interface Props {
+  href: string
+  title: string
+  text: string
+  note?: string
+}
+
+const { href, title, text, note } = Astro.props
+---
+
+<a href={href} class="flex h-full flex-col rounded-card bg-card p-5 shadow-card transition-transform duration-200 ease-out-quint hover:-translate-y-0.5">
+  {note && <span class="mb-1.5 text-xs font-medium text-muted-foreground">{note}</span>}
+  <span class="font-semibold tracking-tight">{title}</span>
+  <span class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</span>
+</a>

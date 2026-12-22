@@ -1,0 +1,21 @@
+---
+import { getCollection } from 'astro:content'
+import LinkCard from '../../components/LinkCard.astro'
+import Article from '../../layouts/Article.astro'
+
+const guides = (await getCollection('guides')).sort((a, b) => a.data.order - b.data.order)
+const TOOLS = [
+  { href: '/tools/challenge-calculator', title: 'Challenge calculator', text: 'Turn a big number into what each person does per day and per week.' },
+  { href: '/tools/pace-calculator', title: 'Pace calculator', text: 'See how many days ahead or behind you are, and what it takes to finish.' },
+]
+---
+
+<Article wide title="Guides for group fitness challenges" description="How to set a goal your friends will finish, score it fairly, and keep everybody going when it gets quiet.">
+  <ul class="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {guides.map(({ id, data }) => <li><LinkCard href={`/guides/${id}`} title={data.title} text={data.description} /></li>)}
+  </ul>
+  <h2 class="mt-14 mb-4 text-2xl font-semibold tracking-[-0.03em]">Tools</h2>
+  <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {TOOLS.map((tool) => <li><LinkCard {...tool} /></li>)}
+  </ul>
+</Article>

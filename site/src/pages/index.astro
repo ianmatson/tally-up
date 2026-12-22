@@ -1,11 +1,15 @@
 ---
+import { getCollection } from 'astro:content'
 import Features from '../components/Features.astro'
+import GoalCards from '../components/GoalCards.astro'
 import Showcase from '../components/Showcase.astro'
 import SiteFooter from '../components/SiteFooter.astro'
 import SiteHeader from '../components/SiteHeader.astro'
 import TallyGlyph from '../components/TallyGlyph.astro'
 import Page from '../layouts/Page.astro'
 import { SIGN_IN_URL } from '../lib/app'
+
+const goals = (await getCollection('goals')).sort((a, b) => a.data.order - b.data.order).slice(0, 6)
 ---
 
 <Page
@@ -41,6 +45,14 @@ import { SIGN_IN_URL } from '../lib/app'
     </div>
 
     <Features />
+
+    <section class="mx-auto max-w-6xl px-4 pb-20 sm:px-6" aria-labelledby="goals-heading">
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <h2 id="goals-heading" class="text-3xl leading-tight font-semibold tracking-[-0.035em] sm:text-4xl">Start from a ready-made goal.</h2>
+        <a href="/goals" class="font-medium underline decoration-muted-foreground underline-offset-4 hover:decoration-current">See all goals</a>
+      </div>
+      <GoalCards goals={goals} />
+    </section>
 
     <section class="mx-auto max-w-6xl px-4 pb-16 sm:px-6" aria-labelledby="cta-heading">
       <div class="relative overflow-hidden rounded-[28px] bg-highlight p-8 text-highlight-foreground sm:p-12">

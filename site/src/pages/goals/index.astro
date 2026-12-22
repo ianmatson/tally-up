@@ -1,0 +1,13 @@
+---
+import { getCollection } from 'astro:content'
+import Callout from '../../components/Callout.astro'
+import GoalCards from '../../components/GoalCards.astro'
+import Article from '../../layouts/Article.astro'
+
+const goals = (await getCollection('goals')).sort((a, b) => a.data.order - b.data.order)
+---
+
+<Article wide title="Group fitness goals to start today" description="Ready-made goals for friends, families and coworkers. Each one shows what it takes per person, for groups of 2 to 20. Pick one, change anything you like, and start.">
+  <div class="mt-10"><GoalCards goals={goals} /></div>
+  <Callout title="Have your own number in mind?" text="Work out what it means for each person, then start it." href="/tools/challenge-calculator" action="Open the calculator" />
+</Article>

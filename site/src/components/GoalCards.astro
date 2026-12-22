@@ -1,0 +1,22 @@
+---
+import type { CollectionEntry } from 'astro:content'
+import { eachPerson, formatEach } from '../lib/goals'
+import LinkCard from './LinkCard.astro'
+
+interface Props {
+  goals: CollectionEntry<'goals'>[]
+}
+
+const { goals } = Astro.props
+const share = (goal: CollectionEntry<'goals'>['data']) => {
+  const [first] = goal.activities
+  const { amount, per } = eachPerson(first, goal)
+  return goal.activities.length > 1 ? `${goal.activities.length} activities` : `${formatEach(amount)} ${first.unit} a ${per} each`
+}
+---
+
+<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+  {goals.map(({ id, data }) => (
+    <li><LinkCard href={`/goals/${id}`} title={data.title} text={data.description} note={`${data.people} people · ${data.days} days · ${share(data)}`} /></li>
+  ))}
+</ul>

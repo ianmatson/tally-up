@@ -1,0 +1,18 @@
+---
+interface Props {
+  /** The first is the answer most people came for, so it is shown larger. */
+  results: { id: string; label: string }[]
+}
+
+const [main, ...rest] = Astro.props.results
+---
+
+<div aria-live="polite">
+  <p class="text-sm font-medium text-muted-foreground">{main.label}</p>
+  <p id={main.id} class="tabular mt-1 text-4xl font-semibold tracking-[-0.04em] wrap-anywhere">–</p>
+  <dl class="mt-4 divide-y text-sm">
+    {rest.map(({ id, label }) => (
+      <div class="flex justify-between gap-4 py-2.5"><dt class="text-muted-foreground">{label}</dt><dd id={id} class="tabular text-right font-medium wrap-anywhere">–</dd></div>
+    ))}
+  </dl>
+</div>
