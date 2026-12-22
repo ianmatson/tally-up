@@ -11,7 +11,7 @@ let saving: boolean
 let stored: Map<string, string>
 let reload: ReturnType<typeof vi.fn>
 let listeners: Record<string, (event: unknown) => void>
-let doc: { hidden: boolean }
+let doc: { hidden: boolean; head: { innerHTML: string } }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -66,13 +66,31 @@ it('reloads an old copy as soon as it opens', async () => {
   expect(reload).toHaveBeenCalledOnce()
 })
 
-it('reloads on coming back, once per version', async () => {
+it('reloads on coming back', async () => {
   await start()
   served = page('new')
   await comeBack()
+  expect(reload).toHaveBeenCalledOnce()
+})
+
+it('does not bounce between versions while a deploy rolls out', async () => {
+  served = page('new')
+  await start()
+  // The reload got the new version, but the check after it is answered with the old one.
+  doc.head.innerHTML = page('new')
+  served = page('old')
+  await start()
   await comeBack()
-  expect(reload).toHaveBeenCalledTimes(1)
-  served = page('newer')
+  expect(reload).toHaveBeenCalledOnce()
+})
+
+it('tries again after the cooldown when a reload got the old version', async () => {
+  served = page('new')
+  await start()
+  const changePage = await start()
+  expect(changePage()).toBe(false)
+  expect(reload).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(2 * 60_000)
   await comeBack()
   expect(reload).toHaveBeenCalledTimes(2)
 })
