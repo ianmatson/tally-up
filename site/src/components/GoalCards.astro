@@ -1,13 +1,20 @@
 ---
 import type { CollectionEntry } from 'astro:content'
-import { eachPerson, formatEach } from '../lib/goals'
+import { eachPerson, formatEach, formatNumber } from '../lib/goals'
 import LinkCard from './LinkCard.astro'
 
 interface Props {
   goals: CollectionEntry<'goals'>[]
+  showGroupTotals?: boolean
 }
 
-const { goals } = Astro.props
+const { goals, showGroupTotals = false } = Astro.props
+const groupTotals = (goal: CollectionEntry<'goals'>['data']) =>
+  goal.activities.map(({ name, target, unit }) => {
+    const amount = formatNumber(target)
+    if (unit === 'miles') return `${name} ${amount} miles`
+    return `${amount} ${unit === 'reps' ? name.toLowerCase() : unit}`
+  }).join(' · ')
 const share = (goal: CollectionEntry<'goals'>['data']) => {
   const [first] = goal.activities
   const { amount, per } = eachPerson(first, goal)
@@ -17,6 +24,13 @@ const share = (goal: CollectionEntry<'goals'>['data']) => {
 
 <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
   {goals.map(({ id, data }) => (
-    <li><LinkCard href={`/goals/${id}`} title={data.title} text={data.description} note={`${data.people} people · ${data.days} days · ${share(data)}`} /></li>
+    <li>
+      <LinkCard
+        href={`/goals/${id}`}
+        title={showGroupTotals ? groupTotals(data) : data.title}
+        text={showGroupTotals ? `${data.people} people · ${data.days} days` : data.description}
+        note={showGroupTotals ? undefined : `${data.people} people · ${data.days} days · ${share(data)}`}
+      />
+    </li>
   ))}
 </ul>

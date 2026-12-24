@@ -27,8 +27,8 @@
     {#if isInvite}
       <Badge variant="highlight" class="mt-6 h-6 px-3">You have been invited to a group</Badge>
     {/if}
-    <h1 class="mt-5 text-3xl font-semibold tracking-tight">{isInvite ? 'Join your crew on Tally Up' : template ? 'Sign in to start this goal' : 'Sign in to Tally Up'}</h1>
-    <p class="mt-2 text-balance text-muted-foreground">Hit workout goals with your friends. Log every rep and mile, and always know if the crew is on pace.</p>
+    <h1 class="mt-5 text-3xl font-semibold tracking-tight">{isInvite ? 'Join the group on Tally Up' : template ? 'Sign in to start this goal' : 'Sign in to Tally Up'}</h1>
+    <p class="mt-2 text-balance text-muted-foreground">{isInvite ? "Your reps and miles will count toward the group's goal." : "Pick one workout goal with friends. See how close you are each time someone logs a workout."}</p>
     {#if template}<div class="mt-6 w-full"><GoalTemplateCard {template} /></div>{/if}
     <div class="mt-8 flex w-full flex-col gap-2.5">
       {#if problem}

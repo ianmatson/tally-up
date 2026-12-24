@@ -1,6 +1,8 @@
 # Tally Up
 
-A mobile-first app for friends to work toward shared workout goals. Groups set a goal over a fixed period with one or more components (for example 10,000 pushups and 50 miles). Members log progress at any time, the dashboard charts the group's total progress against the pace needed to finish (with a per-component breakdown), and the leaderboard ranks members by their weighted contribution to the goal.
+A mobile-first app that helps groups of friends work out as a team. Everyone shares one goal, so they win or lose together: the strongest members have a reason to help the others, and a beginner's reps still count. That is why Home shows the group's progress, and the leaderboard has a tab of its own.
+
+Groups set a goal over a fixed period with one or more components (for example 10,000 pushups and 50 miles). Members log progress at any time, the dashboard charts the group's total progress against the pace needed to finish (with a per-component breakdown), and the leaderboard ranks members by their weighted contribution to the goal.
 
 Stack: Svelte 5 (client-rendered) + TanStack Query + shadcn-svelte, served by a Cloudflare Worker (Hono) with D1 and Google sign-in.
 
@@ -51,6 +53,10 @@ Each deploys from its own workflow when its files change. **The site's Worker ha
 Sample goals, guides and comparisons are Markdown files in `site/src/content/`, checked against `site/src/content.config.ts`. Add a file and its page, its entry in the list and the sitemap follow. A goal's amounts per person and its targets for other group sizes are worked out from its front matter, so check any numbers you repeat in the text.
 
 Comparisons say when they were checked and link to the other company's own pages. Read those again before changing a claim, then update `checked`. Some goals and guides name a year (`grep -r 2027 site/src/content`), so update them each December.
+
+### Link preview images
+
+`node scripts/share-images.ts` draws `site/public/og.png` and `public/og-invite.png` with Google Chrome. Edit the text there, then raise the `?v=` wherever the image is used so apps that saved the old one fetch it again.
 
 ### Goal links
 

@@ -1,7 +1,7 @@
 {
   "name": "Tally Up",
   "short_name": "Tally Up",
-  "description": "Group workout goals with friends.",
+  "description": "Work out as a team. Add your reps and miles to your group's total.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

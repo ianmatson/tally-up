@@ -16,6 +16,14 @@ See "Dev login and sample data" in README.md for resetting the database.
 
 `npm run check`, `npm test` and `npm run build` must pass (CI runs all three). For changes in `site/`, run its own `npm run check` and `npm run build` there.
 
+## Writing about Tally Up
+
+The point of the app is that a group shares one goal and wins or loses together, like a sports team. Strong members help weaker ones, and everybody's reps count. The tagline is "Work out as a team."
+
+- Lead with the group. The leaderboard and crowns help people take part, so mention them after the shared goal.
+- Say "group" for the thing in the app and "team" for the idea. Do not say "crew".
+- Give a concrete example (Dee's 15 pushups) before a general claim, and only claim what the app does.
+
 ## Marketing site
 
 `site/` (Astro) and the app will move to separate addresses. Do not import between them. See "Marketing site" in README.md.

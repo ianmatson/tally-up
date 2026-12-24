@@ -10,7 +10,7 @@ const MEMBERS = [
   { initials: 'D', color: 'var(--series-2)', me: false },
 ]
 const TARGETS = [
-  { name: 'Pushups', total: '137', target: '200 reps', parts: [0.34, 0.185, 0.16], crown: 'You lead · Ben 31 reps behind', mine: true },
+  { name: 'Pushups', total: '200', target: '200 reps', parts: [0.5, 0.3, 0.125, 0.075], crown: 'You lead · Ben 40 reps behind', mine: true },
   { name: 'Situps', total: '97', target: '150 reps', parts: [0.16, 0.31, 0.18], crown: 'Ben leads by 19 reps', mine: false },
 ]
 
@@ -29,12 +29,12 @@ const projected = (done / TREND.length) * DAYS
   <div class="flex h-[600px] flex-col gap-2.5 overflow-hidden rounded-[36px] bg-background px-3.5 pt-5 pb-3.5">
     <div class="flex items-center justify-between px-0.5">
       <span class="flex items-center gap-2 text-sm font-semibold tracking-tight"><BrandMark size="sm" /> Tally Up</span>
-      <span class="rounded-full bg-card px-3 py-1 text-xs font-medium shadow-card">Iron Friends</span>
+      <span class="rounded-full bg-card px-3 py-1 text-xs font-medium shadow-card">Lunch Break</span>
     </div>
     <div class="mt-1.5 flex items-start justify-between px-0.5">
       <div>
-        <div class="text-xl leading-tight font-semibold tracking-tight">Morning, Ana</div>
-        <div class="mt-0.5 text-[0.7rem] text-muted-foreground">November grind · day 21 of 30</div>
+        <div class="text-xl leading-tight font-semibold tracking-tight">Afternoon, Ana</div>
+        <div class="mt-0.5 text-[0.7rem] text-muted-foreground">November goal · day 21 of 30</div>
       </div>
       <span class="flex -space-x-1 rounded-full bg-card p-0.5 shadow-card">
         {MEMBERS.map((member) => (
