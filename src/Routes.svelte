@@ -21,7 +21,7 @@
 </script>
 
 <svelte:head>
-  {#if route.name !== 'group'}<title>Tally Up · Group workout goals with friends</title>{/if}
+  {#if route.name !== 'group'}<title>Tally Up · Work out as a team</title>{/if}
 </svelte:head>
 
 {#if me.isPending}

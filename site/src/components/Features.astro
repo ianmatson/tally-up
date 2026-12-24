@@ -4,9 +4,9 @@ import CrownIcon from './CrownIcon.astro'
 import DemoTrack from './DemoTrack.astro'
 
 const STEPS = [
-  { title: 'Pick a goal', body: '10,000 pushups and 50 miles by New Year? Choose the activities, the targets, and the dates.' },
-  { title: 'Invite your crew', body: 'Share one link. Friends join from any phone, with no app to install.' },
-  { title: 'Log and race', body: 'Log a set in seconds, watch the group total climb, and fight for the crowns.' },
+  { title: 'Set a group goal', body: 'Give yourselves a month to do 10,000 pushups. Add 50 miles of running if you like.' },
+  { title: 'Invite your friends', body: 'Send a link in your group chat. Everyone can join from a phone browser.' },
+  { title: 'Log what you do', body: "Tap + after a set or a run. Your group can see what you added and how much is left." },
 ]
 
 const CROWNS = [
@@ -18,7 +18,7 @@ const CROWNS = [
 const REACTIONS = [
   { emoji: '🔥', count: 4, mine: true },
   { emoji: '💪', count: 2, mine: false },
-  { emoji: '😂', count: 1, mine: false },
+  { emoji: '🎉', count: 1, mine: false },
 ]
 
 const line = smoothPath([[0, 88], [30, 80], [60, 74], [90, 63], [120, 57], [150, 45], [180, 40]])
@@ -29,26 +29,11 @@ const CHART = {
 }
 ---
 
-<section class="mx-auto max-w-6xl px-4 pb-20 sm:px-6" aria-labelledby="how-heading">
-  <h2 id="how-heading" class="text-sm font-medium text-muted-foreground">How it works</h2>
-  <ol class="mt-4 grid gap-3 sm:grid-cols-3">
-    {STEPS.map((step, i) => (
-      <li class="flex gap-4 rounded-card bg-card p-5 shadow-card sm:flex-col sm:gap-3 sm:p-6">
-        <span class="tabular grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{i + 1}</span>
-        <div>
-          <h3 class="font-semibold tracking-tight">{step.title}</h3>
-          <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
-        </div>
-      </li>
-    ))}
-  </ol>
-</section>
-
-<section class="mx-auto max-w-6xl px-4 pb-20 sm:px-6" aria-labelledby="features-heading">
+<section class="mx-auto max-w-6xl px-4 pb-24 sm:px-6" aria-labelledby="features-heading">
   <h2 id="features-heading" class="max-w-xl text-3xl leading-tight font-semibold tracking-[-0.035em] sm:text-4xl">
-    Everything a crew needs to keep showing up.
+    How the group keeps going
   </h2>
-  <div class="mt-8 grid gap-3 md:grid-cols-2">
+  <div class="mt-8 grid grid-cols-1 gap-3 md:grid-cols-2">
     <article class="feature">
       <div class="visual" aria-hidden="true">
         <div class="mb-2 flex items-center justify-between text-xs">
@@ -70,8 +55,46 @@ const CHART = {
           <circle cx="180" cy="40" r="4.5" fill="var(--highlight)" stroke="var(--foreground)" stroke-width="2" />
         </svg>
       </div>
-      <h3>Always know if you are on pace</h3>
-      <p>One clear number shows how far ahead or behind the crew is, and the chart shows when you will finish at this pace.</p>
+      <h3>Are we on pace?</h3>
+      <p>Open Tally Up and you’ll see the group’s total, how many days ahead or behind you are, and who’s chipped in.</p>
+    </article>
+
+    <article class="feature">
+      <div class="visual" aria-hidden="true">
+        <div class="flex items-start gap-2.5">
+          <span class="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-[0.6rem] font-semibold text-muted-foreground">CY</span>
+          <div class="min-w-0 flex-1 text-xs leading-relaxed">
+            <div><span class="font-semibold">Cy</span> <span class="text-muted-foreground">· 7:42 AM</span></div>
+            <div><span class="font-semibold">1</span> <span class="text-muted-foreground">mile run</span></div>
+            <div class="mt-1 italic text-muted-foreground">“First mile without stopping!”</div>
+            <div class="mt-2.5 flex flex-wrap gap-1.5">
+              {REACTIONS.map((reaction) => (
+                <span class={`flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${reaction.mine ? 'bg-highlight text-highlight-foreground' : 'bg-secondary'}`}>
+                  {reaction.emoji}<span class="tabular">{reaction.count}</span>
+                </span>
+              ))}
+            </div>
+            <div class="mt-3 border-t pt-2.5"><span class="font-semibold">Ana</span> Yes Cy!! Three weeks ago you hated running.</div>
+          </div>
+        </div>
+      </div>
+      <h3>Who ran their first mile?</h3>
+      <p>Cy’s mile looks just like any other on the chart. In the feed, you can see the photo, read what it took and leave a comment or a reaction.</p>
+    </article>
+
+    <article class="feature">
+      <div class="visual flex flex-col gap-3" aria-hidden="true">
+        <div class="flex flex-col gap-1.5">
+          <div class="flex justify-between text-xs"><span class="font-medium">Run</span><span class="tabular text-muted-foreground">50 / 50 mi · done</span></div>
+          <DemoTrack value={1} />
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <div class="flex justify-between text-xs"><span class="font-medium">Pushups</span><span class="tabular text-muted-foreground">6,120 / 10,000</span></div>
+          <DemoTrack value={0.61} expected={0.7} />
+        </div>
+      </div>
+      <h3>Where can I help?</h3>
+      <p>The group finished all 50 miles, but there are still 3,880 pushups to go. Even the runners have a good reason to drop and do ten.</p>
     </article>
 
     <article class="feature">
@@ -89,47 +112,25 @@ const CHART = {
           </div>
         ))}
       </div>
-      <h3>Win the day</h3>
-      <p>Win a daily activity for 1 crown, a weekly activity for 7, or a monthly activity for as many crowns as there are days in the month.</p>
-    </article>
-
-    <article class="feature">
-      <div class="visual" aria-hidden="true">
-        <div class="flex items-start gap-2.5">
-          <span class="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-[0.6rem] font-semibold text-muted-foreground">CP</span>
-          <div class="min-w-0 flex-1 text-xs leading-relaxed">
-            <div><span class="font-semibold">Cy</span> <span class="text-muted-foreground">· 7:42 AM</span></div>
-            <div><span class="font-semibold">40</span> <span class="text-muted-foreground">pushups,</span> <span class="font-semibold">3</span> <span class="text-muted-foreground">miles run, and</span> <span class="font-semibold">60</span> <span class="text-muted-foreground">situps</span></div>
-            <div class="mt-1 italic text-muted-foreground">“Before work. Who is next?”</div>
-            <div class="mt-2.5 flex flex-wrap gap-1.5">
-              {REACTIONS.map((reaction) => (
-                <span class={`flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${reaction.mine ? 'bg-highlight text-highlight-foreground' : 'bg-secondary'}`}>
-                  {reaction.emoji}<span class="tabular">{reaction.count}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-      <h3>Cheer each other on</h3>
-      <p>Every log goes to the group feed. React, comment, and add a photo to keep everyone moving.</p>
-    </article>
-
-    <article class="feature">
-      <div class="visual flex flex-col gap-3" aria-hidden="true">
-        <div class="flex flex-col gap-1.5">
-          <div class="flex justify-between text-xs"><span class="font-medium">Run</span><span class="tabular text-muted-foreground">50 / 50 mi · done</span></div>
-          <DemoTrack value={1} />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <div class="flex justify-between text-xs"><span class="font-medium">Pushups</span><span class="tabular text-muted-foreground">6,120 / 10,000</span></div>
-          <DemoTrack value={0.61} expected={0.7} />
-        </div>
-      </div>
-      <h3>A leaderboard that is fair</h3>
-      <p>Each activity is a set share of the goal, and logs past a target do not count. So everyone helps where the crew needs it most.</p>
+      <h3>Can I catch Ben?</h3>
+      <p>The leaderboard has its own tab. You can see what everyone’s logged and chase Ben’s pushup crown. Every set you do to catch him helps him win, too.</p>
     </article>
   </div>
+</section>
+
+<section class="mx-auto max-w-6xl px-4 pb-24 sm:px-6" aria-labelledby="how-heading">
+  <h2 id="how-heading" class="text-3xl leading-tight font-semibold tracking-[-0.035em] sm:text-4xl">Start your first group</h2>
+  <ol class="mt-8 grid gap-3 sm:grid-cols-3">
+    {STEPS.map((step, i) => (
+      <li class="flex gap-4 rounded-card bg-card p-5 shadow-card sm:flex-col sm:gap-3 sm:p-6">
+        <span class="tabular grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{i + 1}</span>
+        <div>
+          <h3 class="font-semibold tracking-tight">{step.title}</h3>
+          <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
+        </div>
+      </li>
+    ))}
+  </ol>
 </section>
 
 <style>
@@ -160,6 +161,10 @@ const CHART = {
   }
 
   .visual {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
     border-radius: 18px;
     background: var(--background);
     padding: 0.875rem 1rem;

@@ -21,7 +21,7 @@
   const crew = $derived(ended && goal.crew ? crewAwards(goal.crew) : [])
   const pages = $derived([
     'Group finish', 'Your rhythm', 'Your totals', 'Your title', 'Group totals',
-    ...(crew.length ? ['Crew awards'] : []), 'Final summary',
+    ...(crew.length ? ['Team awards'] : []), 'Final summary',
   ])
   const page = $derived(Math.min(position, pages.length - 1))
   const recap = $derived(challengeRecap(goal, userId, group.members.length))
@@ -105,7 +105,7 @@
     </div>
     <p class="sr-only" aria-live="polite">Page {page + 1} of {pages.length}. {pages[page]}.</p>
     {#key page}
-      <div class="recap-page relative flex min-h-88 min-w-0 flex-col gap-2.5 overflow-hidden rounded-2xl p-5 sm:p-7" class:hero={page === 0} class:personal-page={page === 1} class:title-page={page === 3} class:crew-page={pages[page] === 'Crew awards'} class:summary-page={pages[page] === 'Final summary'} data-page={page}>
+      <div class="recap-page relative flex min-h-88 min-w-0 flex-col gap-2.5 overflow-hidden rounded-2xl p-5 sm:p-7" class:hero={page === 0} class:personal-page={page === 1} class:title-page={page === 3} class:crew-page={pages[page] === 'Team awards'} class:summary-page={pages[page] === 'Final summary'} data-page={page}>
         <!-- Laid out like a poster: the label at the top, the news at the bottom. -->
         <h3 class="mb-auto pb-4 text-sm font-semibold">{pages[page]}</h3>
         {#if page === 0}
@@ -153,8 +153,8 @@
           {/if}
         {:else if page === 4}
           {@render activityTotals()}
-        {:else if pages[page] === 'Crew awards'}
-          <ul class="grid gap-2.5" aria-label="Crew award winners">
+        {:else if pages[page] === 'Team awards'}
+          <ul class="grid gap-2.5" aria-label="Team award winners">
             {#each crew as award (award.name)}
               <li class="crew-award min-w-0 rounded-xl p-3">
                 <p class="wrap-anywhere text-lg font-semibold leading-tight">{award.name}</p>

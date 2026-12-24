@@ -1,0 +1,40 @@
+---
+const PEOPLE = [
+  { name: 'Ana', reps: 100, color: 'var(--series-1)' },
+  { name: 'Ben', reps: 60, color: 'var(--series-3)' },
+  { name: 'Cy', reps: 25, color: 'var(--series-5)' },
+  { name: 'Dee', reps: 15, color: 'var(--series-2)' },
+]
+const total = PEOPLE.reduce((sum, { reps }) => sum + reps, 0)
+---
+
+<section class="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 pt-6 pb-24 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:gap-16" aria-labelledby="why-heading">
+  <div>
+    <h2 id="why-heading" class="text-3xl leading-tight font-semibold tracking-[-0.035em] sm:text-4xl">Why I built Tally Up</h2>
+    <div class="mt-5 flex max-w-lg flex-col gap-4 text-lg leading-relaxed text-muted-foreground">
+      <p>When I started building Tally Up, I considered giving everyone a personal goal. You’d pick yours, I’d pick mine, and we’d check in on each other.</p>
+      <p>But what I love about playing on a team is that I can have the best game of my life and still need you to come through for us.</p>
+      <p>That’s why we share one goal. Ana’s done 100 pushups and she’s still rooting for Dee to finish those 15. And the next time Ana beats her best, Dee has just as much reason to celebrate.</p>
+    </div>
+    <a href="/guides/mixed-fitness-levels" class="mt-5 inline-block font-medium underline decoration-muted-foreground underline-offset-4 hover:decoration-current">Tips for groups with mixed fitness levels</a>
+  </div>
+
+  <figure class="rounded-card bg-card p-5 shadow-card sm:p-7">
+    <div class="flex items-baseline justify-between gap-4">
+      <span class="font-semibold tracking-tight">Monday's pushups</span>
+      <span class="tabular text-sm text-muted-foreground"><span class="text-2xl font-semibold tracking-[-0.03em] text-foreground">{total}</span> / {total}</span>
+    </div>
+    <div class="mt-4 flex h-5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+      {PEOPLE.map(({ reps, color }) => <span style={`width: ${(reps / total) * 100}%; background: ${color}`}></span>)}
+    </div>
+    <ul class="mt-4 grid grid-cols-4 gap-2">
+      {PEOPLE.map(({ name, reps, color }) => (
+        <li>
+          <span class="flex items-center gap-1.5 text-sm text-muted-foreground"><span class="size-2 shrink-0 rounded-full" style={`background: ${color}`} aria-hidden="true"></span>{name}</span>
+          <span class="tabular mt-0.5 block text-lg font-semibold tracking-tight">{reps}</span>
+        </li>
+      ))}
+    </ul>
+    <figcaption class="mt-5 border-t pt-4 leading-relaxed">Nobody had to do exactly 50. The group had to do 200.</figcaption>
+  </figure>
+</section>

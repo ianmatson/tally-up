@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import { appShell } from './app-shell'
 import type { AppEnv } from './auth'
 
-const INVITE_IMAGE = '/og-invite.png'
+const INVITE_IMAGE = '/og-invite.png?v=2'
 
 type InviteGroup = { name: string; member_count: number }
 
@@ -18,7 +18,7 @@ export async function invitePage(c: Context<AppEnv>) {
   if (!group) return shell
 
   const title = `Join ${group.name} on Tally Up`
-  const description = `${group.member_count} ${group.member_count === 1 ? 'friend is' : 'friends are'} working toward a shared workout goal. Join them, log your reps and miles, and see if the crew is on pace.`
+  const description = `${group.member_count} ${group.member_count === 1 ? 'friend is' : 'friends are'} working toward one workout goal. Add your reps and miles to the group's total.`
   const image = new URL(INVITE_IMAGE, url).href
   const setContent = (value: string) => ({
     element: (el: Element) => {
