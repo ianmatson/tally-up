@@ -1,6 +1,8 @@
 // Seeds the local dev database with a group, a goal and entries, using the real API.
 // Needs `npm run dev` running. Usage: npm run dev:seed [-- <scenario>] [-- http://localhost:5173]
-// Scenarios: crew (default), large, solo, finished.
+// Scenarios: crew (default), four, large, solo, finished, streaks.
+
+import { execFileSync } from 'node:child_process'
 
 type SeedComponent = { name: string; unit: string; target: number; relativeTo: number | null; ratio: number | null; period: string; typical: number }
 type Scenario = {
@@ -11,6 +13,8 @@ type Scenario = {
   pastDays: number
   goalDays: number
   components: SeedComponent[]
+  /** Turns streaks on, and has each member log everything for this many days up to yesterday. */
+  streaks?: number[]
 }
 
 const args = process.argv.slice(2)
@@ -59,6 +63,13 @@ const SCENARIOS: Record<string, Scenario> = {
     })),
   },
   solo: { group: 'Solo', goal: 'Just me', members: [], pastDays: 4, goalDays: 10, components: [{ ...CREW[1], target: 20, relativeTo: null, ratio: null }] },
+  streaks: {
+    group: 'Streak crew', goal: 'Every single day', members: ['bob', 'cara', 'dan'], pastDays: 13, goalDays: 30, streaks: [13, 6, 3, 1],
+    components: [
+      { name: 'Pushups', unit: 'reps', target: 3000, relativeTo: null, ratio: null, period: 'day', typical: 40 },
+      { name: 'Running', unit: 'miles', target: 60, relativeTo: 0, ratio: 40, period: 'week', typical: 1.5 },
+    ],
+  },
   finished: { group: 'Finished crew', goal: 'Autumn sprint', members: ['bob', 'cara'], pastDays: 17, goalDays: 14, components: CREW.slice(0, 2).map((c) => ({ ...c, target: c.target / 4 })) },
 }
 
@@ -88,7 +99,7 @@ async function call<T>(session: Session, method: string, path: string, body?: un
     return call(session, method, path, body)
   }
   if (!res.ok) throw new Error(`${session.name} ${method} ${path}: ${res.status} ${await res.text()}`)
-  return res.json() as Promise<T>
+  return (res.status === 204 ? undefined : res.json()) as Promise<T>
 }
 
 const localDate = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE }).format(ms)
@@ -135,15 +146,25 @@ for (const [index, session] of members.entries()) {
     if (random() >= 0.25) logDays.push(daysAgo)
   }
   while (logDays.length > MAX_ENTRIES_PER_MEMBER) logDays.splice(Math.floor(random() * logDays.length), 1)
+  const steady = scenario.streaks?.[index]
+  if (steady) logDays.splice(0, Infinity, ...Array.from({ length: steady }, (_, i) => steady - i))
   for (const daysAgo of logDays) {
-    const amounts = COMPONENTS.filter(() => random() < 0.6).map((c) => ({
+    const amounts = COMPONENTS.filter(() => steady || random() < 0.6).map((c) => ({
       componentId: ids.get(c.name)!,
-      amount: Math.max(1, Math.round(c.typical * effort * (0.5 + random()) * 10) / 10),
+      amount: steady ? c.typical : Math.max(1, Math.round(c.typical * effort * (0.5 + random()) * 10) / 10),
     }))
     if (!amounts.length) continue
     await call(session, 'POST', `/goals/${goalId}/entries`, { amounts, occurredAt: now - daysAgo * DAY_MS - 60_000, note: null })
     entries++
   }
+}
+
+if (scenario.streaks) {
+  await call(admin, 'PUT', `/groups/${groupId}/streaks`, { enabled: true })
+  // Streaks start from nothing when they are turned on, so move that back to the first day of the goal.
+  const sql = `UPDATE goals SET streaks_from = start_date WHERE id = '${goalId}'; DELETE FROM streak_targets WHERE goal_id = '${goalId}';
+    UPDATE memberships SET joined_at = ${now - 30 * DAY_MS} WHERE group_id = '${groupId}'`
+  execFileSync('npx', ['wrangler', 'd1', 'execute', 'workout-together', '--local', '--command', sql], { stdio: 'ignore' })
 }
 
 console.log(`Seeded "${GROUP_NAME}" with ${members.length} members and ${entries} entries.`)

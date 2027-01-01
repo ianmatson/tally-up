@@ -1,6 +1,6 @@
 import type { Component, ComponentPeriod, GoalDetail, GroupDetail } from '$shared/api'
 import { addDays, dateMs, daysBetween, msUntil, todayIn } from '$shared/dates'
-import { componentShares, totalsByComponent } from './progress'
+import { componentShares, type GoalWindow, totalsByComponent } from './progress'
 
 const FLOAT_PRECISION = 1e6
 const WHOLE_UNIT_FROM = 10
@@ -111,13 +111,22 @@ export function personalGoals(group: GroupDetail, goal: GoalDetail, userId: stri
 
 /** An activity's current period clipped to the goal, and how much of what was outstanding at its start falls inside it. */
 function periodWindow(goal: GoalDetail, component: Component, today: string, balances: Map<string, Map<string, number>>) {
-  const period = componentPeriodRange(component.period, today)
-  const start = period.start < goal.startDate ? goal.startDate : period.start
-  const end = [addDays(period.start, period.days), addDays(goal.endDate, 1)].sort()[0]
+  const { start, end, fraction } = clippedPeriod(goal, component.period, today)
   if (!balances.has(start)) balances.set(start, openingTotals(goal, start))
   const amount = component.target - (balances.get(start)!.get(component.id) ?? 0)
-  const fraction = daysBetween(start, end) / (daysBetween(start, goal.endDate) + 1)
   return { start, end, outstanding: { amount, fraction } }
+}
+
+/** One member's target for the period containing `date`, given what the group had logged when it opened. */
+export function periodTarget(goal: GoalWindow, component: Pick<Component, 'target' | 'period'>, date: string, members: number, loggedBefore: number) {
+  return personalTarget(component.target - clean(loggedBefore), members, clippedPeriod(goal, component.period, date).fraction)
+}
+
+function clippedPeriod(goal: GoalWindow, kind: ComponentPeriod, today: string) {
+  const period = componentPeriodRange(kind, today)
+  const start = period.start < goal.startDate ? goal.startDate : period.start
+  const end = [addDays(period.start, period.days), addDays(goal.endDate, 1)].sort()[0]
+  return { start, end, fraction: daysBetween(start, end) / (daysBetween(start, goal.endDate) + 1) }
 }
 
 export type GroupGoal = PersonalGoal & {

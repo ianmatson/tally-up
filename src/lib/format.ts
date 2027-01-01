@@ -23,6 +23,11 @@ const fineShareFormat = new Intl.NumberFormat(undefined, { style: 'percent', max
 /** A share too small for one decimal place to tell apart, like one log's part of the goal or the gap between two members. */
 export const formatFineShare = (n: number) => (Math.abs(n) < 0.01 ? fineShareFormat : shareFormat).format(n)
 
+const pointsFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const finePointsFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+/** Leaderboard points: one for each percent of the goal, plus any streak bonus. */
+export const formatPoints = (n: number) => `${(Math.abs(n) > 0 && Math.abs(n) < 0.01 ? finePointsFormat : pointsFormat).format(n * 100)} pts`
+
 const utcDate = (date: string) => new Date(dateMs(date))
 
 export const formatDate = (date: string) => shortDate.format(utcDate(date))

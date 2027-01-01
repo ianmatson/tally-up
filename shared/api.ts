@@ -93,6 +93,7 @@ export type GroupDetail = {
   commissionerPin?: CommissionerPin | null
   commissionerBanner?: CommissionerBanner | null
   achievementsEnabled?: boolean
+  streaksEnabled?: boolean
   earnedTitles?: EarnedTitle[]
 }
 
@@ -216,9 +217,22 @@ export type SavedTotals = Omit<GoalTotals, 'totals'> & { totals: PackedTotals[] 
 /** Who did how much around a finished goal's logs, by member. */
 export type CrewStats = Record<'postsCommentedOn' | 'emojisUsed' | 'postsReactedTo' | 'fans' | 'photoDays', Record<string, number>>
 
+/** What each member had to log of an activity in each day, week or month, by the date that period starts. */
+export type StreakTargets = Record<string, Partial<Record<ComponentPeriod, Record<string, number>>>>
+
+export type GoalStreaks = {
+  /** The first day that counts. */
+  from: string
+  /** The day an activity was added or changed schedule, when that was after the goal was made. */
+  judgedFrom: Record<string, string>
+  targets: StreakTargets
+}
+
 export type GoalDetail = GoalSummary &
   GoalTotals & {
     components: Component[]
+    /** Only on goals that have streaks. */
+    streaks?: GoalStreaks
     /** The activities in the viewer's latest log. */
     lastLogged?: string[]
     /** Only once the goal is over. */

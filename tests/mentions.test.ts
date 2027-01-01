@@ -71,7 +71,7 @@ describe('tagging people in comments', () => {
       INSERT INTO users (id, name, email, google_sub, created_at) VALUES
         ('a','Alice','a','a',1), ('b','Bob','b','b',1), ('c','Cara','c','c',1),
         ('d','Dan','d','d',1), ('e','Eve','e','e',1), ('x','Xena','x','x',1);
-      INSERT INTO groups VALUES ('group','Team','a','UTC','abc',1), ('other','Other','x','UTC','xyz',1);
+      INSERT INTO groups (id, name, owner_id, timezone, invite_code, created_at) VALUES ('group','Team','a','UTC','abc',1), ('other','Other','x','UTC','xyz',1);
       INSERT INTO memberships (group_id,user_id,joined_at,role)
         SELECT CASE WHEN id='x' THEN 'other' ELSE 'group' END,id,1,'member' FROM users;
       INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('goal','group','Goal','2026-12-01','2026-12-31',NULL,1);

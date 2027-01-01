@@ -29,7 +29,7 @@ function setup(scoped = true) {
   db.exec('PRAGMA foreign_keys = ON')
   for (const file of readdirSync('migrations').sort().filter((f) => f < '0007')) db.exec(readFileSync(`migrations/${file}`, 'utf8'))
   for (const user of ['a', 'b', 'c']) db.prepare('INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, 0)').run(user, user, `${user}@example.com`, user)
-  db.exec(`INSERT INTO groups VALUES ('group', 'DG (Daddy Gainz)', 'a', 'America/Chicago', 'invite', 0);
+  db.exec(`INSERT INTO groups (id, name, owner_id, timezone, invite_code, created_at) VALUES ('group', 'DG (Daddy Gainz)', 'a', 'America/Chicago', 'invite', 0);
     INSERT INTO memberships VALUES ('group', 'a', 0), ('group', 'b', 0), ('group', 'c', 0);
     INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('goal', 'group', 'Goal', '2026-11-23', '2026-12-31', NULL, 0);
     INSERT INTO components VALUES ('push', 'goal', 'Push-ups', 'reps', 1000, 2, 0),
@@ -104,7 +104,7 @@ it('current streak uses calendar dates, preserves yesterday, and resets after a 
 
 
 function otherGroup(name = 'Another group') {
-  db.prepare("INSERT INTO groups VALUES ('outside', ?, 'a', 'America/Chicago', 'outside-invite', 0)").run(name)
+  db.prepare("INSERT INTO groups (id, name, owner_id, timezone, invite_code, created_at) VALUES ('outside', ?, 'a', 'America/Chicago', 'outside-invite', 0)").run(name)
   db.exec(`INSERT INTO memberships (group_id, user_id, joined_at) VALUES ('outside', 'a', 0);
     INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('outside-goal', 'outside', 'Other goal', '2026-11-23', '2026-12-31', NULL, 0);
     INSERT INTO components (id, goal_id, name, unit, target, weight, position) VALUES ('outside-push', 'outside-goal', 'Pushups', 'reps', 100, 1, 0);`)

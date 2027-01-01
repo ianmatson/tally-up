@@ -16,7 +16,7 @@ beforeEach(() => {
   db.exec('PRAGMA foreign_keys = ON')
   migrate((file) => file < MIGRATION)
   db.exec(`INSERT INTO users (id, google_sub, email, name, created_at) VALUES ('a', 'a', 'a@example.com', 'a', 0), ('b', 'b', 'b@example.com', 'b', 0);
-    INSERT INTO groups VALUES ('g', 'g', 'a', 'UTC', 'invite', 0);
+    INSERT INTO groups (id, name, owner_id, timezone, invite_code, created_at) VALUES ('g', 'g', 'a', 'UTC', 'invite', 0);
     INSERT INTO memberships (group_id, user_id, joined_at) VALUES ('g', 'a', 0), ('g', 'b', 0);
     INSERT INTO goals (id, group_id, name, start_date, end_date, created_at) VALUES ('go', 'g', 'Goal', '2026-01-01', '2026-12-31', 0);
     INSERT INTO components (id, goal_id, name, unit, target, weight, position) VALUES ('push', 'go', 'Pushups', 'rep', 100, 1, 0), ('run', 'go', 'Running', 'mile', 10, 1, 1);

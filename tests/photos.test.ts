@@ -20,7 +20,7 @@ beforeEach(() => {
   db.exec('PRAGMA foreign_keys = ON')
   for (const file of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${file}`, 'utf8'))
   for (const user of ['a', 'b']) db.prepare('INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, 0)').run(user, user, `${user}@example.com`, user)
-  db.prepare("INSERT INTO groups VALUES ('g', 'g', 'a', 'UTC', 'invite', 0)").run()
+  db.prepare("INSERT INTO groups (id, name, owner_id, timezone, invite_code, created_at) VALUES ('g', 'g', 'a', 'UTC', 'invite', 0)").run()
   db.prepare("INSERT INTO memberships (group_id, user_id, joined_at) VALUES ('g', 'a', 0)").run()
   db.prepare("INSERT INTO goals (id, group_id, name, start_date, end_date, created_at) VALUES ('go', 'g', 'Goal', '2026-01-01', '2026-12-31', 0)").run()
   db.prepare("INSERT INTO components (id, goal_id, name, unit, target, weight, position) VALUES ('c', 'go', 'Run', 'mi', 10, 1, 0)").run()

@@ -1,6 +1,6 @@
 import { achievementStatements, GROUP_TITLES_SQL } from './achievements'
 import { allEntries, crewStats, entryPage, singleEntry } from './feed'
-import { goalScores } from './goal-totals'
+import { goalScores, keepStreakTargets } from './goal-totals'
 import { groupOutcomes } from './history'
 import { handOverSql, OWNER_TO_ACTOR_SQL, removeMemberSql, SET_ROLE_SQL } from './membership'
 import { type EarnedTitle } from '../shared/achievements'
@@ -61,14 +61,14 @@ import {
 } from './validate'
 
 type Role = 'member' | 'admin'
-type GroupRow = { id: string; name: string; owner_id: string; role: Role; timezone: string; invite_code: string; achievements_enabled: number; commissioner_enabled: number; commissioner_personality: string | null }
+type GroupRow = { id: string; name: string; owner_id: string; role: Role; timezone: string; invite_code: string; achievements_enabled: number; streaks_enabled: number; commissioner_enabled: number; commissioner_personality: string | null }
 type GoalRow = { id: string; group_id: string; name: string; start_date: string; end_date: string; archived_at: number | null }
 type GoalAccessRow = GoalRow & { role: Role; timezone: string }
 
 const INVITE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
 const INVITE_LENGTH = 10
 
-const MEMBER_GROUP_SQL = `SELECT g.id, g.name, g.owner_id, m.role, g.timezone, g.invite_code,
+const MEMBER_GROUP_SQL = `SELECT g.id, g.name, g.owner_id, m.role, g.timezone, g.invite_code, g.streaks_enabled,
   EXISTS (SELECT 1 FROM commissioner_groups WHERE group_id = g.id) AS commissioner_enabled,
   (SELECT body FROM commissioner_personalities WHERE group_id = g.id) AS commissioner_personality,
   EXISTS (SELECT 1 FROM achievement_groups WHERE group_id = g.id) AS achievements_enabled FROM groups g
@@ -192,12 +192,12 @@ const componentIds = (components: ParsedComponent[]) => components.map((comp) =>
 
 const relativeId = (ids: string[], comp: ParsedComponent) => (comp.relativeTo === null ? null : ids[comp.relativeTo])
 
-function insertComponent(db: D1Database, goalId: string, comp: ParsedComponent, ids: string[], position: number) {
+function insertComponent(db: D1Database, goalId: string, comp: ParsedComponent, ids: string[], position: number, judgedFrom: string | null = null) {
   return db
     .prepare(
-      'INSERT INTO components (id, goal_id, name, unit, target, weight, period, position, relative_to, ratio) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO components (id, goal_id, name, unit, target, weight, period, position, relative_to, ratio, judged_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
-    .bind(ids[position], goalId, comp.name, comp.unit, comp.target, comp.weight, comp.period ?? 'day', position, relativeId(ids, comp), comp.ratio)
+    .bind(ids[position], goalId, comp.name, comp.unit, comp.target, comp.weight, comp.period ?? 'day', position, relativeId(ids, comp), comp.ratio, judgedFrom)
 }
 
 export const api = new Hono<AppEnv>()
@@ -278,6 +278,7 @@ api.get('/groups/:groupId', async (c) => {
     commissionerBanner: banner ? { ...banner, dismissed: !!banner.dismissed } : null,
     ...groupEffects(effects.results),
     achievementsEnabled: group.achievements_enabled === 1,
+    streaksEnabled: group.streaks_enabled === 1,
     earnedTitles: group.achievements_enabled === 1 ? titles.results as EarnedTitle[] : [],
     goals: (goals.results as GoalRow[]).map(toGoalSummary),
   }
@@ -315,9 +316,30 @@ api.patch('/groups/:groupId', async (c) => {
   return c.body(null, 204)
 })
 
+api.put('/groups/:groupId/streaks', async (c) => {
+  const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
+  const enabled = parseEnabled(await jsonBody(c), 'streaks')
+  const db = c.env.DB
+  // Streaks start from nothing the day they are turned on, and leave finished goals as they are.
+  const today = todayIn(group.timezone)
+  const running = 'group_id = ?1 AND archived_at IS NULL AND end_date >= ?2'
+  await db.batch([
+    db.prepare('UPDATE groups SET streaks_enabled = ? WHERE id = ?').bind(enabled ? 1 : 0, group.id),
+    ...(enabled
+      ? [db.prepare(`UPDATE goals SET streaks_from = MAX(start_date, ?2) WHERE ${running} AND streaks_from IS NULL`).bind(group.id, today)]
+      : [
+          db.prepare(`DELETE FROM streak_targets WHERE goal_id IN (SELECT id FROM goals WHERE ${running})`).bind(group.id, today),
+          db.prepare(`UPDATE goals SET streaks_from = NULL WHERE ${running}`).bind(group.id, today),
+        ]),
+  ])
+  if (enabled) await keepStreakTargets(db, 'group_id = ?', group.id)
+  tellGroup(c, group.id, { type: 'all' })
+  return c.body(null, 204)
+})
+
 api.put('/groups/:groupId/commissioner', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
-  const enabled = parseEnabled(await jsonBody(c))
+  const enabled = parseEnabled(await jsonBody(c), 'the Commissioner')
   if (enabled) assertCommissionerAllowed(group)
   await configure(c.env.DB, group.id, enabled)
   tellGroup(c, group.id, { type: 'group' })
@@ -387,6 +409,7 @@ api.delete('/groups/:groupId/members/:userId', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
   const memberId = c.req.param('userId')
   if (memberId === userId(c)) badRequest('Leave the group from the members list instead')
+  await keepStreakTargets(c.env.DB, 'group_id = ?', group.id)
   await c.env.DB.batch(
     [OWNER_TO_ACTOR_SQL, ...removeMemberSql('admin')].map((sql) => c.env.DB.prepare(sql).bind(memberId, group.id, userId(c))),
   )
@@ -410,6 +433,7 @@ api.put('/groups/:groupId/members/:userId/role', async (c) => {
 
 api.delete('/groups/:groupId/membership', async (c) => {
   const group = await memberGroup(c.env.DB, c.req.param('groupId'), userId(c))
+  await keepStreakTargets(c.env.DB, 'group_id = ?', group.id)
   await c.env.DB.batch(
     [...handOverSql('group'), ...removeMemberSql('self')].map((sql) => c.env.DB.prepare(sql).bind(userId(c), group.id)),
   )
@@ -458,13 +482,14 @@ api.post('/groups/:groupId/goals', async (c) => {
   const now = Date.now()
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE goals SET archived_at = ? WHERE group_id = ? AND archived_at IS NULL').bind(now, group.id),
-    c.env.DB.prepare('INSERT INTO goals (id, group_id, name, start_date, end_date, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(
+    c.env.DB.prepare('INSERT INTO goals (id, group_id, name, start_date, end_date, created_at, streaks_from) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(
       goalId,
       group.id,
       input.name,
       input.startDate,
       input.endDate,
       now,
+      group.streaks_enabled === 1 ? [input.startDate, todayIn(group.timezone)].sort()[1] : null,
     ),
     ...input.components.map((comp, position) => insertComponent(c.env.DB, goalId, comp, ids, position)),
   ])
@@ -526,8 +551,13 @@ api.put('/goals/:goalId', async (c) => {
     .first<{ n: number }>()
   if (kept?.n !== input.components.filter((comp) => comp.id).length) badRequest('This goal changed while you were editing. Reload and try again.')
   const ids = componentIds(input.components)
+  const today = todayIn(goal.timezone)
+  await keepStreakTargets(db, 'id = ?', goal.id)
   await db.batch([
-    db.prepare('UPDATE goals SET name = ?, start_date = ?, end_date = ? WHERE id = ?').bind(input.name, input.startDate, input.endDate, goal.id),
+    // Streaks in a goal that has yet to start move with it. Once they are running their first day stays put.
+    db.prepare(`UPDATE goals SET name = ?1, start_date = ?2, end_date = ?3,
+      streaks_from = CASE WHEN streaks_from > ?4 THEN MAX(?2, ?4) ELSE streaks_from END WHERE id = ?5`)
+      .bind(input.name, input.startDate, input.endDate, today, goal.id),
     db
       .prepare(`DELETE FROM components WHERE goal_id = ? AND id IN (${removedIds.map(() => '?').join(', ')})`)
       .bind(goal.id, ...removedIds),
@@ -535,11 +565,11 @@ api.put('/goals/:goalId', async (c) => {
       comp.id
         ? db
             .prepare(
-              `UPDATE components SET name = ?, unit = ?, target = ?, weight = ?, period = COALESCE(?, period), position = ?, relative_to = ?, ratio = ?
-               WHERE id = ? AND goal_id = ?`,
+              `UPDATE components SET name = ?, unit = ?, target = ?, weight = ?, period = COALESCE(?, period), position = ?, relative_to = ?, ratio = ?,
+               judged_from = CASE WHEN period != ? THEN ? ELSE judged_from END WHERE id = ? AND goal_id = ?`,
             )
-            .bind(comp.name, comp.unit, comp.target, comp.weight, comp.period ?? null, position, relativeId(ids, comp), comp.ratio, comp.id, goal.id)
-        : insertComponent(db, goal.id, comp, ids, position),
+            .bind(comp.name, comp.unit, comp.target, comp.weight, comp.period ?? null, position, relativeId(ids, comp), comp.ratio, comp.period ?? null, today, comp.id, goal.id)
+        : insertComponent(db, goal.id, comp, ids, position, today),
     ),
     db.prepare(DELETE_EMPTY_ENTRIES_SQL).bind(goal.id),
     ...achievementStatements(db, goal.id),
