@@ -24,6 +24,19 @@ The totals are saved in `goal_totals`. `goals.revision` goes up on every write t
 
 `GET /api/goals/:id` still returns every log, for apps left open since before this. Nothing current calls it.
 
+## Streaks
+
+An admin can turn on streaks under Admin. They are off by default. The rules are in `src/lib/streaks.ts`:
+
+- A day counts once a member meets every daily target. A weekly or monthly target only matters on the last day of its period: missing it starts the streak over, and bonuses already earned stay.
+- With no daily activity left in the goal, days count once the shortest period they are in has its target met. Otherwise a streak would grow while someone waits for a deadline.
+- After 3 completed days, logs earn 5% extra for each day of the streak, up to 1.5x from 10 days. A day's multiplier comes from the days completed before it, so the order of that day's logs does not matter.
+- The bonus is added to the **Overall leaderboard** and the places taken from it (Home, History and the Commissioner). Group progress, activity tabs, crowns, MVP and recaps use contributions alone.
+- Nobody is judged on a period they joined partway through, or on an activity for the period it was added or changed schedule in. An activity the group has finished no longer matters.
+- Streaks start from zero on the day they are turned on and in every new goal. Turning them off clears the current goal's streaks. Past goals keep theirs.
+
+Each period's target is saved in `streak_targets` the first time someone opens the goal in that period, and before a member leaves or a goal is edited. A saved target can go down while its period is open, but never up, so a member leaving cannot break a streak that was already earned. **Do not empty this table**: unlike `goal_totals`, it cannot be rebuilt exactly.
+
 ## Personal progress and recaps
 
 The You tab has three cards. **Your share** scores your current targets (or your even share of the whole goal) as a weighted percentage, each activity capped at 100%. **Who's carrying what** compares every member's logs with an even share of the group's pace. **The goal** charts your share day by day, projects your finish from each activity's rate over the last seven full days, and keeps a calendar. On the calendar a daily activity is judged against that day's target and a weekly or monthly one against an even pace through its week or month, so a long run on Monday keeps the rest of the week on pace.
@@ -94,7 +107,7 @@ You don't need Google credentials to work locally. With `npm run dev` running:
 npm run dev:seed   # creates "Dev crew": 4 members, a 3-activity goal, two weeks of entries
 ```
 
-Other scenarios cover the edges of what a group can be: `npm run dev:seed -- large` (30 members, 20 activities on mixed schedules, a 100-day goal), `-- solo` (one member, one weekly activity) and `-- finished` (a goal that has ended). A seed waits a minute if it reaches the API's write limit.
+Other scenarios cover the edges of what a group can be: `npm run dev:seed -- large` (30 members, 20 activities on mixed schedules, a 100-day goal), `-- solo` (one member, one weekly activity) `-- finished` (a goal that has ended) and `-- streaks` (streaks of 13, 6, 3 and 1 days). A seed waits a minute if it reaches the API's write limit.
 
 It prints a sign-in link. Open `http://localhost:5173/auth/dev?as=<name>` (optionally `&next=/g/<groupId>/admin`) to sign in as `<name>@dev.test`. The user is created on first use. Seeded users are `alice` (admin), `bob`, `cara` and `dan`. The route only exists in the Vite dev server: production builds drop it.
 

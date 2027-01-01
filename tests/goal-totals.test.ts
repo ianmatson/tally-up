@@ -138,17 +138,17 @@ describe('saved totals', () => {
 
   it('are not saved when a log arrives while they are being added up', async () => {
     const real = localD1(db)
-    let writes = 0
+    let batches = 0
     const racing = { ...real, batch: async (statements: D1PreparedStatement[]) => {
       const results = await real.batch(statements)
-      // Only the read that adds up the logs has three statements.
-      if (statements.length === 3 && !writes++) log('b', { p: 7 }, '2026-12-04T09:00')
+      // The first batch looks for saved totals. The second adds up the logs.
+      if (++batches === 2) log('b', { p: 7 }, '2026-12-04T09:00')
       return results
     } } as D1Database
     const saves: Promise<unknown>[] = []
     await goalScores(racing, ['go'], (work) => saves.push(work))
     await Promise.all(saves)
-    expect(writes).toBe(1)
+    expect(batches).toBe(2)
     expect(isSaved()).toBe(false)
     expect(await served()).toEqual(fromLogs())
   })

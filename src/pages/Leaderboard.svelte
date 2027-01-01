@@ -18,7 +18,7 @@
   import { Button } from '$lib/components/ui/button'
   import PillSelect from '$lib/components/PillSelect.svelte'
   import ScoreEquivalents from '$lib/components/ScoreEquivalents.svelte'
-  import { formatFineShare, formatNumber, formatPercent, formatShare, memberLabel } from '$lib/format'
+  import { formatFineShare, formatNumber, formatPercent, formatPoints, formatShare, memberLabel } from '$lib/format'
   import { chartFocus, gapEquivalents, MOVEMENT_DAYS, rankMovement } from '$lib/standings'
   import { daysBetween } from '$shared/dates'
   import {
@@ -26,16 +26,17 @@
     creditedTotals,
     cumulativeByMember,
     dateRange,
-    memberScores,
     periodRange,
     rankBy,
   } from '$lib/progress'
+  import { leaderboardScores, memberStreaks, STREAK_FROM, STREAK_MAX, streakMultiplier } from '$lib/streaks'
   import { crownTallies } from '$lib/crowns'
   import { memberColors } from '$lib/member-colors'
   import { expand, prefersReducedMotion, resize } from '$lib/motion'
   import { cn } from '$lib/utils'
 
   const OVERALL = 'overall'
+  const multiplierFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
   const VISIBLE_ROWS = 10
   const MIN_SHARE_SCALE = 0.01
   const TIE = 1e-6
@@ -60,12 +61,17 @@
   let catchUpIndex = $state(0)
 
   const credited = $derived(goal ? creditedTotals(goal) : [])
+  const streaks = $derived(goal ? memberStreaks(goal, group.members, today, group.timezone) : new Map<never, never>())
   const crowns = $derived(goal ? crownTallies(goal, today) : new Map())
-  const scores = $derived(goal ? memberScores(group.members, goal.components, credited) : [])
+  const scores = $derived(goal ? leaderboardScores(goal, group.members, today, group.timezone, { credited, streaks }) : [])
+  /** Overall is in points once streaks can add to it. Activity tabs always show the work alone. */
+  const inPoints = $derived(!!goal?.streaks && view === OVERALL)
+  const live = $derived(!!goal && !goal.archived && today >= goal.startDate && today <= goal.endDate)
+  const formatScore = (n: number) => (inPoints ? formatPoints(n) : formatShare(n))
   const selectedComponent = $derived(goal?.components.find((c) => c.id === view))
   const rows = $derived(
     rankBy(scores, (s) =>
-      selectedComponent ? s.byComponent[selectedComponent.id].contribution / shares.get(selectedComponent.id)! : s.contribution,
+      selectedComponent ? s.byComponent[selectedComponent.id].contribution / shares.get(selectedComponent.id)! : s.points,
     ),
   )
   const componentTotals = $derived(
@@ -91,7 +97,7 @@
   const shares = $derived(componentShares(goal?.components ?? []))
   const chartSeries = $derived.by(() => {
     const valueOf = (day: (typeof credited)[number]) =>
-      selectedComponent ? (day.componentId === selectedComponent.id ? day.amount : 0) : day.contribution
+      selectedComponent ? (day.componentId === selectedComponent.id ? day.amount : 0) : day.contribution * (streaks.get(day.userId)?.multiplierOn(day.date) ?? 1)
     const totals = cumulativeByMember(group.members, credited, days, valueOf)
     return group.members.map((m) => ({
       id: m.id,
@@ -107,9 +113,9 @@
     const goalDays = daysBetween(goal.startDate, goal.endDate) + 1
     return days.map((_, i) => (share * (i + 1)) / goalDays)
   })
-  const chartFormat = (n: number) => (selectedComponent ? formatNumber(n) : formatShare(n))
+  const chartFormat = (n: number) => (selectedComponent ? formatNumber(n) : formatScore(n))
   const chartLabel = $derived(
-    `Cumulative ${selectedComponent ? `${selectedComponent.name.toLowerCase()} (${unitPlural(selectedComponent.unit)})` : 'share of the goal'} by member`,
+    `Cumulative ${selectedComponent ? `${selectedComponent.name.toLowerCase()} (${unitPlural(selectedComponent.unit)})` : inPoints ? 'points' : 'share of the goal'} by member`,
   )
 
   const movement = $derived(rankMovement(chartSeries))
@@ -121,7 +127,7 @@
 
   /** A gap in the ranking's own terms: an amount on an activity tab, a share of the goal overall. */
   const formatGap = (gap: number) =>
-    selectedComponent ? formatAmount(gap * selectedComponent.target, selectedComponent.unit) : formatFineShare(gap)
+    selectedComponent ? formatAmount(gap * selectedComponent.target, selectedComponent.unit) : inPoints ? formatPoints(gap) : formatFineShare(gap)
 
   /** Where a row stands against its nearest rival: the member ahead, or the one behind for whoever leads. */
   function rivalry(row: (typeof rows)[number]): string | null {
@@ -148,8 +154,23 @@
     const i = myRow ? rows.indexOf(myRow) : -1
     const ahead = rows[i - 1]
     if (!goal || goal.archived || selectedComponent || !myRow || !ahead || today > goal.endDate) return null
-    const options = gapEquivalents(ahead.value - myRow.value, goal.components, shares, new Map(Object.entries(componentTotals)))
+    const options = gapEquivalents((ahead.value - myRow.value) / (streaks.get(user.id)?.multiplier ?? 1), goal.components, shares, new Map(Object.entries(componentTotals)))
     return options.length ? { name: memberLabel(membersById, ahead.item.member.id, user.id), options } : null
+  })
+
+  const formatMultiplier = (days: number) => `${multiplierFormat.format(streakMultiplier(days))}x`
+  const streakShown = (id: string) => {
+    const days = streaks.get(id)?.days ?? 0
+    return live && days >= STREAK_FROM ? days : 0
+  }
+
+  const streakStatus = $derived.by(() => {
+    const mine = streaks.get(user.id)
+    if (!mine) return ''
+    const days = `${mine.days} ${mine.days === 1 ? 'day' : 'days'}`
+    if (mine.multiplier > 1) return `Your streak is ${days}. Today's logs earn ${multiplierFormat.format(mine.multiplier)}x.`
+    if (mine.days >= STREAK_FROM) return `Your streak is ${days}. Tomorrow's logs earn ${formatMultiplier(mine.days)}.`
+    return mine.days ? `Your streak is ${days}. At ${STREAK_FROM} your logs start to earn more.` : `Meet your targets ${STREAK_FROM} days in a row to earn more for your logs.`
   })
 
   const viewOptions = $derived([
@@ -197,7 +218,7 @@
     {#if group.members.length > 1}<PillTabs bind:value={chartMode} options={CHART_MODES} label="Chart" />{/if}
     <span class="ml-auto min-w-0 truncate text-right text-xs text-muted-foreground">
       {#if chartMode === 'rank'}Place in the ranking
-      {:else}{selectedComponent ? `${selectedComponent.name} (${unitPlural(selectedComponent.unit)})` : 'Share of goal'}{/if}
+      {:else}{selectedComponent ? `${selectedComponent.name} (${unitPlural(selectedComponent.unit)})` : inPoints ? 'Points' : 'Share of goal'}{/if}
     </span>
   </div>
 {/snippet}
@@ -271,7 +292,7 @@
 
     <p class="mb-1.5 flex justify-between px-4 text-xs text-muted-foreground" aria-hidden="true">
       <span>Member</span>
-      <span class="pr-7">{selectedComponent ? `Share of ${selectedComponent.name.toLowerCase()} target` : 'Share of goal'}</span>
+      <span class="pr-7">{selectedComponent ? `Share of ${selectedComponent.name.toLowerCase()} target` : inPoints ? 'Points' : 'Share of goal'}</span>
     </p>
     <ol class="rise-in flex flex-col gap-2" bind:this={list}>
       {#each visibleRows as row (row.item.member.id)}
@@ -306,12 +327,12 @@
             <div class="flex min-w-0 flex-1 flex-col gap-1.5">
               <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
-                  <MemberNameLine {member} label={member.name} crowns={crowns.get(member.id)?.total} showTitle={!!group.achievementsEnabled} class="text-sm" />
+                  <MemberNameLine {member} label={member.name} crowns={crowns.get(member.id)?.total} streak={streakShown(member.id)} showTitle={!!group.achievementsEnabled} class="text-sm" />
                   {#if isMe}<span class="sr-only">(you)</span>{/if}
                 </div>
                 <div class="shrink-0 text-right">
-                  <div class="tabular font-semibold">{formatShare(row.value)}</div>
-                  <span class="sr-only">of the {selectedComponent ? `${selectedComponent.name} target` : 'goal'}</span>
+                  <div class="tabular font-semibold">{formatScore(row.value)}</div>
+                  {#if !inPoints}<span class="sr-only">of the {selectedComponent ? `${selectedComponent.name} target` : 'goal'}</span>{/if}
                 </div>
               </div>
               <!-- The bar is the row's legend for the chart: same color as the member's line. -->
@@ -327,12 +348,18 @@
                   ></div>
                 {/if}
               </div>
+              {#if inPoints && row.item.bonus > TIE}
+                <p class="tabular text-xs text-muted-foreground">{formatShare(row.item.contribution)} of goal + {formatPoints(row.item.bonus)} streak</p>
+              {/if}
               {#if isMe && rivalry(row)}<p class="text-xs text-muted-foreground">{rivalry(row)}</p>{/if}
             </div>
             <ChevronDownIcon class={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200', isOpen && 'rotate-180')} />
           </button>
           {#if isOpen}
             <div class="pb-3" transition:expand>
+              {#if isMe && inPoints && live}
+                <p class="mx-3 mb-3 px-1 text-sm text-muted-foreground">{streakStatus}</p>
+              {/if}
               {#if isMe ? catchUp : versusYou(row)}
                 <p class="mx-3 mb-3 px-1 text-sm text-muted-foreground">
                   {#if isMe && catchUp}
@@ -376,6 +403,12 @@
                       <td class="tabular text-right font-medium">{formatShare(part.contribution)}</td>
                     </tr>
                   {/each}
+                  {#if goal.streaks}
+                    <tr class="contents">
+                      <th scope="row" colspan="3" class="col-span-3 text-left font-normal">Streak bonus <span class="text-muted-foreground">(leaderboard only)</span></th>
+                      <td class="tabular text-right font-medium">{formatPoints(row.item.bonus)}</td>
+                    </tr>
+                  {/if}
                 </tbody>
               </table>
               <div class="mx-3"><MemberHonors {member} {group} {goal} tally={crowns.get(member.id)} {today} {now} userId={user.id} /></div>
@@ -401,9 +434,18 @@
       {#if showScoring}
         <div transition:expand>
           <p class="pt-1 text-sm text-muted-foreground">
-            Each activity is a fixed share of the goal, and logs past an activity's target do not count. Overall shows your share of
-            the goal. An activity tab shows your share of that activity's target.
+            Each activity is a fixed share of the goal, and logs past an activity's target do not count. Overall shows your {goal.streaks
+              ? 'points: one for each percent of the goal, plus your streak bonus'
+              : 'share of the goal'}. An activity tab shows your share of that activity's target.
           </p>
+          {#if goal.streaks}
+            <p class="pt-3 text-sm text-muted-foreground">
+              A streak counts the days in a row you meet your daily targets. A weekly or monthly target only matters when its period
+              ends: miss it and your streak starts over. If a goal has no daily activity, days count once you meet that week's or
+              month's target. After {STREAK_FROM} days your logs earn {formatMultiplier(STREAK_FROM)}, rising each day to {formatMultiplier(STREAK_MAX)} at
+              {STREAK_MAX}. The bonus never moves the group's progress, and crowns ignore it.
+            </p>
+          {/if}
           <dl class="mt-3 flex flex-col divide-y pb-2 text-sm">
             {#each goal.components as component (component.id)}
               <div class="flex items-baseline justify-between gap-3 py-2.5">

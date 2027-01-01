@@ -133,6 +133,16 @@
     onSettled: () => refreshEffects(queryClient, group.id, true),
   }))
 
+  let confirmStreaksOff = $state(false)
+  const setStreaks = createMutation(() => ({
+    mutationFn: (enabled: boolean) => api(`/groups/${group.id}/streaks`, { method: 'PUT', body: { enabled } }),
+    onSuccess: async (_, enabled) => {
+      queryClient.invalidateQueries({ queryKey: allGoalsKey })
+      await refreshGroup()
+      toast.success(enabled ? 'Streaks turned on' : 'Streaks turned off')
+    },
+  }))
+
   const badges = $derived(activeBadges(group, now))
   const pin = $derived(activePin(group, now))
   const banner = $derived(groupBanner(group))
@@ -304,6 +314,31 @@
           </li>
         {/each}
       </ul>
+    </Card.Content>
+  </Card.Root>
+
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>Streaks</Card.Title>
+      <Card.Description>Reward members who meet their targets day after day with extra leaderboard points.</Card.Description>
+    </Card.Header>
+    <Card.Content class="flex flex-col gap-4">
+      <label class="flex items-start justify-between gap-4">
+        <span>
+          <span class="block text-sm font-medium">Streak bonuses</span>
+          <span class="block text-xs text-muted-foreground">1.15x after 3 days in a row, up to 1.5x after 10.</span>
+        </span>
+        <Switch
+          class="mt-0.5"
+          disabled={setStreaks.isPending}
+          aria-describedby="streaks-note"
+          bind:checked={() => !!group.streaksEnabled, (on) => (on ? setStreaks.mutate(true) : (confirmStreaksOff = true))}
+        />
+      </label>
+      <p id="streaks-note" class="text-xs text-muted-foreground">
+        The bonus only changes the leaderboard. It never counts toward the group's goal. Streaks start from zero the day you turn this on.
+        Everyone has the same targets, so the bonus favors members who can already do an even share.
+      </p>
     </Card.Content>
   </Card.Root>
 
@@ -481,6 +516,14 @@
   description="This also deletes everything they logged, commented and reacted in this group. They can join again with the invite link."
   confirmLabel="Remove"
   onConfirm={() => memberToRemove && removeMember.mutate(memberToRemove.id)}
+/>
+
+<ConfirmDialog
+  bind:open={confirmStreaksOff}
+  title="Turn off streaks?"
+  description="Everyone loses their streak and bonus points in the current goal. If you turn streaks back on, they start from zero. Past goals keep theirs."
+  confirmLabel="Turn off"
+  onConfirm={() => setStreaks.mutate(false)}
 />
 
 <ConfirmDialog

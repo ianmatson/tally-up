@@ -16,7 +16,7 @@ beforeEach(() => {
   sqlite = migratedDatabase()
   sqlite.exec(`
     INSERT INTO users (id,name,email,google_sub,created_at) VALUES ('a','Alice','a','a',1),('b','Bob','b','b',1);
-    INSERT INTO groups VALUES ('g','Team','a','UTC','code',1),('dg','Titles','a','UTC','dgcode',1);
+    INSERT INTO groups (id, name, owner_id, timezone, invite_code, created_at) VALUES ('g','Team','a','UTC','code',1),('dg','Titles','a','UTC','dgcode',1);
     INSERT INTO memberships (group_id,user_id,joined_at,role) VALUES ('g','a',1,'admin'),('dg','a',1,'admin');
     INSERT INTO achievement_groups VALUES (1,'dg');
     INSERT INTO goals (id, group_id, name, start_date, end_date, archived_at, created_at) VALUES ('go','g','Goal','2026-12-01','2026-12-31',NULL,1),('dgo','dg','Goal','2026-12-01','2026-12-31',NULL,1);
@@ -42,8 +42,8 @@ describe('what one account can add', () => {
   })
 
   it('caps groups, whether created or joined', async () => {
-    fill(LIMITS.groups - 2, (i) => sqlite.exec(`INSERT INTO groups VALUES ('x${i}','X','a','UTC','x${i}',1); INSERT INTO memberships (group_id,user_id,joined_at) VALUES ('x${i}','a',1);`))
-    sqlite.exec("INSERT INTO groups VALUES ('bs','Bobs','b','UTC','bcode',1); INSERT INTO memberships (group_id,user_id,joined_at) VALUES ('bs','b',1);")
+    fill(LIMITS.groups - 2, (i) => sqlite.exec(`INSERT INTO groups (id, name, owner_id, timezone, invite_code, created_at) VALUES ('x${i}','X','a','UTC','x${i}',1); INSERT INTO memberships (group_id,user_id,joined_at) VALUES ('x${i}','a',1);`))
+    sqlite.exec("INSERT INTO groups (id, name, owner_id, timezone, invite_code, created_at) VALUES ('bs','Bobs','b','UTC','bcode',1); INSERT INTO memberships (group_id,user_id,joined_at) VALUES ('bs','b',1);")
     expect((await call('/groups', 'POST', { name: 'One more' })).status).toBe(400)
     expect((await call('/invites/bcode', 'POST')).status).toBe(400)
     // Opening the invite of a group they are already in still works.

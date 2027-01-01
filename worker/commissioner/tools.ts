@@ -3,7 +3,9 @@ import { todayIn, isIsoDate } from '../../shared/dates'
 import { firstName } from '../../shared/format'
 import { crownHistory, crownTallies } from '../../src/lib/crowns'
 import { creditLines, totalLogs } from '../../src/lib/goal-totals'
-import { componentShares, goalProgress, memberScores, rankBy } from '../../src/lib/progress'
+import { componentShares, goalProgress, rankBy } from '../../src/lib/progress'
+import { leaderboardScores, memberStreaks } from '../../src/lib/streaks'
+import { goalScores } from '../goal-totals'
 import type { Scope } from './budget'
 import { effectFor, GROUP_EFFECTS_SQL, groupEffects } from './effects'
 
@@ -11,7 +13,7 @@ import { effectFor, GROUP_EFFECTS_SQL, groupEffects } from './effects'
 const tools = {
   list_goals: ['Thread goal first, then up to 29 other challenges newest first.', ['offset']],
   get_goal_progress: ['Use for "how are we doing?" and team outlook. Overall completion, days ahead or behind pace, daily requirements and totals for every activity. Targets never reset.', ['goal']],
-  get_leaderboard: ['Ranking, share of goal, activity totals, days and crowns. Compare members side by side.', ['goal', 'member', 'other', 'from', 'to', 'offset']],
+  get_leaderboard: ['Ranking, share of goal, streaks, activity totals, days and crowns. Compare members side by side. When streaks are on, rank uses leaderboardPoints, which are goalPercent plus streakBonus.', ['goal', 'member', 'other', 'from', 'to', 'offset']],
   get_patterns: ['Habits and roasts. Busiest hours, final ten minutes before midnight, repeated combinations, submission batches and credit across ALL matching entries.', ['goal', 'member', 'activity', 'from', 'to']],
   get_rivalry: ['Compare two members on closed days when BOTH logged. Wins against each other, closest finish and most recent upset by the lower-ranked member. These are head-to-head results, not crowns.', ['member', 'other', 'goal', 'from', 'to']],
   get_entries: ['Exact logs newest first, or groupBy=day for trends. Times in group timezone. Filter by exact activity name. Use returned entry keys with get_thread.', ['goal', 'member', 'activity', 'from', 'to', 'afterTime', 'beforeTime', 'groupBy', 'offset']],
@@ -77,7 +79,9 @@ async function loadGoal(db: D1Database, groupId: string, summary: GoalSummary) {
     entries.set(row.id, entry)
   }
   const goal = { ...summary, components: components.results as Component[] }
-  const snapshot = { ...goal, ...totalLogs(goal, rows), entries: [...entries.values()] }
+  // Saving is left to the app, so a rehearsal can read a database it may not write to.
+  const streaks = (await goalScores(db, [summary.id], (work) => void work.catch(() => {}))).get(summary.id)?.streaks
+  const snapshot = { ...goal, ...totalLogs(goal, rows), ...(streaks && { streaks }), entries: [...entries.values()] }
   const credited = new Map<string, number>()
   const lines = creditLines(goal, rows)
   for (const line of lines) credited.set(line.id, (credited.get(line.id) ?? 0) + line.contribution)
@@ -88,7 +92,7 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
   const { groupId, goalId, timezone, session } = scope
   const today = todayIn(timezone, now)
   const [roster, seasons, groupNotes, goalNotes, active, banner] = await db.batch([
-    db.prepare(`SELECT u.id,u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=? ORDER BY m.joined_at,u.id LIMIT 101`).bind(groupId),
+    db.prepare(`SELECT u.id,u.name,m.joined_at AS joinedAt FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=? ORDER BY m.joined_at,u.id LIMIT 101`).bind(groupId),
     db.prepare(`SELECT id,name,start_date AS startDate,end_date AS endDate,archived_at IS NOT NULL AS archived
       FROM goals WHERE group_id=? ORDER BY id=? DESC,created_at DESC LIMIT 30`).bind(groupId, goalId),
     db.prepare(`SELECT group_note AS note FROM commissioner_replies WHERE group_id=? AND session=? AND group_note IS NOT NULL ORDER BY created_at DESC LIMIT 8`).bind(groupId, session),
@@ -197,7 +201,7 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
     comments.clear()
     if (tagId) comments.set('tag', { id: tagId, userId: scope.actor })
     const progress = goalProgress(goal, timezone, now)
-    const ranked = rankBy(memberScores(members, goal.components, goal.lines), s => s.contribution)
+    const ranked = rankBy(leaderboardScores(goal, members, today, timezone, { credited: goal.lines }), s => s.points)
     // Keep all small leagues in view. In larger groups retain the podium and
     // the people in the conversation even if they're far down the board.
     const visible = ranked.filter(({ item }, i) => i < 8 || item.member.id === scope.actor || item.member.id === entry.userId)
@@ -220,8 +224,8 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
         ({ activity: c.name, unit: c.unit, groupLogged: total, groupTarget: c.target })),
       standings: {
         totalMembers: ranked.length,
-        columns: ['member', 'rank', 'creditedGoalPercent', ...goal.components.map(c => c.name + ' logged')],
-        rows: visible.map(({ item, rank }) => [who(item.member.id), rank, round(100 * item.contribution),
+        columns: ['member', 'rank', 'creditedGoalPercent', ...(goal.streaks ? ['streakBonus'] : []), ...goal.components.map(c => c.name + ' logged')],
+        rows: visible.map(({ item, rank }) => [who(item.member.id), rank, round(100 * item.contribution), ...(goal.streaks ? [round(100 * item.bonus)] : []),
           ...goal.components.map(c => round(item.byComponent[c.id].amount))]),
       },
       groupNotebook: groupNotes.results.map(r => (r as {note: string}).note),
@@ -267,7 +271,7 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
     const { components, entries } = snapshot
     if (name === 'get_rivalry') {
       if (!member || !other || member === other) return { error: 'Pick two different roster keys for member and other.' }
-      const ranks = rankBy(memberScores(members, components, snapshot.lines), s => s.contribution)
+      const ranks = rankBy(leaderboardScores(snapshot, members, today, timezone, { credited: snapshot.lines }), s => s.points)
       const position = (key: string) => ranks.find(r => who(r.item.member.id) === key)!.rank
       const lower = position(member) > position(other) ? member : position(member) < position(other) ? other : null
       const days = new Map<string, Map<string, number>>()
@@ -339,9 +343,11 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
     if (name !== 'get_leaderboard') return { error: 'Unknown tool' }
     const credit = snapshot.lines.filter(e => dateFilter(e.date, from, to))
     const crowns = crownTallies(snapshot, today)
-    return page(rankBy(memberScores(members, components, credit), s => s.contribution).filter(r => match(r.item.member.id))
+    const streaks = memberStreaks(snapshot, members, today, timezone)
+    return page(rankBy(leaderboardScores(snapshot, members, today, timezone, { credited: credit, streaks }), s => s.points).filter(r => match(r.item.member.id))
       .slice(offset).map(({ item, rank }) => ({
         member: who(item.member.id), rank, goalPercent: round(100 * item.contribution),
+        ...(snapshot.streaks && { streakBonus: round(100 * item.bonus), leaderboardPoints: round(100 * item.points), streakDays: streaks.get(item.member.id)?.days ?? 0 }),
         activeDays: new Set(credit.filter(e => e.userId === item.member.id).map(e => e.date)).size,
         goalCrowns: crowns.get(item.member.id)?.total ?? 0,
         logged: components.map(c => [c.name, round(item.byComponent[c.id].amount), c.unit]),

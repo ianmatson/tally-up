@@ -6,7 +6,7 @@ import { handOverSql, OWNER_TO_ACTOR_SQL, removeMemberSql, SET_ROLE_SQL } from '
 let db: DatabaseSync
 
 function addGroup(id: string, owner: string, members: string[]) {
-  db.prepare("INSERT INTO groups VALUES (?, ?, ?, 'UTC', ?, 0)").run(id, id, owner, `invite-${id}`)
+  db.prepare("INSERT INTO groups (id, name, owner_id, timezone, invite_code, created_at) VALUES (?, ?, ?, 'UTC', ?, 0)").run(id, id, owner, `invite-${id}`)
   members.forEach((user, i) => db.prepare('INSERT INTO memberships (group_id, user_id, joined_at) VALUES (?, ?, ?)').run(id, user, i))
 }
 const run = (statements: string[], ...params: string[]) => {

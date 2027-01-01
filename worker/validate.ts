@@ -53,9 +53,9 @@ export function parseRole(value: unknown): 'member' | 'admin' {
   return role
 }
 
-export function parseEnabled(value: unknown): boolean {
+export function parseEnabled(value: unknown, feature: string): boolean {
   const { enabled } = asBody(value)
-  if (typeof enabled !== 'boolean') badRequest('Choose whether to enable the Commissioner')
+  if (typeof enabled !== 'boolean') badRequest(`Choose whether to enable ${feature}`)
   return enabled
 }
 

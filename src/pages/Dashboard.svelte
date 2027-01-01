@@ -16,7 +16,8 @@
   import { greeting } from '$lib/greeting'
   import { install } from '$lib/install.svelte'
   import { personalGoals } from '$lib/personal-goals'
-  import { creditedTotals, goalProgress, memberScores, rankBy } from '$lib/progress'
+  import { goalProgress, rankBy } from '$lib/progress'
+  import { leaderboardScores } from '$lib/streaks'
   import { trainingLog } from '$lib/scorecard'
   import { stickyColumn } from '$lib/sticky'
 
@@ -41,7 +42,7 @@
   const daysToStart = $derived(goal && progress ? daysBetween(progress.today, goal.startDate) : 0)
   const position = $derived.by(() => {
     if (!goal || !progress || progress.phase === 'upcoming') return null
-    const ranked = rankBy(memberScores(group.members, goal.components, creditedTotals(goal)), (s) => s.contribution)
+    const ranked = rankBy(leaderboardScores(goal, group.members, progress.today, group.timezone), (s) => s.points)
     const mine = ranked.find((r) => r.item.member.id === user.id)
     if (!mine) return null
     const tied = ranked.filter((r) => r.rank === mine.rank).length > 1
