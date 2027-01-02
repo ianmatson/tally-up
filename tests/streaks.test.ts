@@ -22,60 +22,64 @@ afterEach(() => {
 })
 
 const turn = (enabled: unknown, userId = 'a') => callApi(db, userId, '/groups/g/streaks', 'PUT', { enabled })
-const streaks = async () => ((await (await callApi(db, 'a', '/goals/go/totals')).json()) as GoalResponse).streaks
+const streak = async () => ((await (await callApi(db, 'a', '/goals/go/totals')).json()) as GoalResponse).streak
 const enabled = async () => ((await (await callApi(db, 'a', '/groups/g')).json()) as GroupDetail).streaksEnabled
 const input = (components: object[]) => ({ name: 'Goal', startDate: '2026-12-01', endDate: '2026-12-31', removedComponentIds: [], components })
 const pushups = { id: 'p', name: 'Pushups', unit: 'reps', target: 660, period: 'day', relativeTo: null, ratio: null }
 
 it('is off at first and only admins can turn it on', async () => {
   expect(await enabled()).toBe(false)
-  expect(await streaks()).toBeUndefined()
+  expect(await streak()).toBeUndefined()
   expect((await turn(true, 'b')).status).toBe(403)
   expect((await turn('yes')).status).toBe(400)
   expect((await turn(true)).status).toBe(204)
   expect(await enabled()).toBe(true)
-  // 660 left over 22 days and 3 members.
-  expect(await streaks()).toEqual({ from: '2026-12-10', judgedFrom: {}, targets: { p: { day: { '2026-12-10': 10 } } } })
+  // 3 members over 31 days.
+  expect(await streak()).toEqual({ from: '2026-12-10', shares: { '2026-12-01': 1 / 93 } })
 })
 
 it('keeps its first day when turned on twice, and starts over after being off', async () => {
   await turn(true)
   setDay('2026-12-12')
   await turn(true)
-  expect((await streaks())!.from).toBe('2026-12-10')
+  expect((await streak())!.from).toBe('2026-12-10')
   await turn(false)
-  expect(await streaks()).toBeUndefined()
+  expect(await streak()).toBeUndefined()
   await turn(true)
-  expect((await streaks())!.from).toBe('2026-12-12')
+  expect((await streak())!.from).toBe('2026-12-12')
 })
 
 it.each([
   ['an admin removes a member', () => callApi(db, 'a', '/groups/g/members/c', 'DELETE')],
   ['a member leaves', () => callApi(db, 'c', '/groups/g/membership', 'DELETE')],
-  ['the target goes up', () => callApi(db, 'a', '/goals/go', 'PUT', input([{ ...pushups, target: 6600 }]))],
-])('keeps today’s target when %s', async (_, change) => {
+  ['the goal is renamed', () => callApi(db, 'a', '/goals/go', 'PUT', { ...input([pushups]), name: 'New' })],
+])('does not raise the line when %s', async (_, change) => {
   await turn(true)
-  // Nobody has opened the app yet today.
   setDay('2026-12-11')
   expect((await change()).ok).toBe(true)
-  expect((await streaks())!.targets.p.day).toEqual({ '2026-12-10': 10, '2026-12-11': 11 })
+  expect(await streak()).toEqual({ from: '2026-12-10', shares: { '2026-12-01': 1 / 93 } })
 })
 
-it('remembers when an activity was added or changed schedule', async () => {
+it('raises the line more slowly from the day someone joins', async () => {
+  db.exec("INSERT INTO users (id, name, email, google_sub, created_at) VALUES ('d','Di','d','d',0)")
   await turn(true)
   setDay('2026-12-12')
-  await callApi(db, 'a', '/goals/go', 'PUT', input([pushups, { name: 'Run', unit: 'miles', target: 10, period: 'week', relativeTo: 0, ratio: 1 }]))
-  expect(Object.values((await streaks())!.judgedFrom)).toEqual(['2026-12-12'])
-  setDay('2026-12-13')
-  const run = db.prepare("SELECT id FROM components WHERE name = 'Run'").get()!.id as string
-  await callApi(db, 'a', '/goals/go', 'PUT', input([{ ...pushups, period: 'week' }, { id: run, name: 'Run', unit: 'miles', target: 10, period: 'week', relativeTo: 0, ratio: 1 }]))
-  expect((await streaks())!.judgedFrom).toEqual({ p: '2026-12-13', [run]: '2026-12-12' })
+  expect((await callApi(db, 'd', '/invites/code', 'POST')).ok).toBe(true)
+  expect((await streak())!.shares).toEqual({ '2026-12-01': 1 / 93, '2026-12-12': 1 / 124 })
+})
+
+it('keeps everyone where they stood when the goal is edited', async () => {
+  await turn(true)
+  setDay('2026-12-12')
+  // Doubling the only target halves what each rep is worth.
+  await callApi(db, 'a', '/goals/go', 'PUT', input([{ ...pushups, target: 1320 }]))
+  expect((await streak())!.shares).toEqual({ '2026-12-01': 1 / 186, '2026-12-13': 1 / 93 })
 })
 
 it('covers new goals, and leaves past goals alone when turned off', async () => {
   await turn(true)
   const { id } = (await (await callApi(db, 'a', '/groups/g/goals', 'POST', input([{ ...pushups, id: undefined }]))).json()) as { id: string }
-  const from = (goalId: string) => db.prepare('SELECT streaks_from AS day FROM goals WHERE id = ?').get(goalId)!.day
+  const from = (goalId: string) => db.prepare('SELECT streaks_from AS day FROM goals WHERE id = ? AND (streaks_from IS NULL) = (streak_shares IS NULL)').get(goalId)!.day
   expect([from('go'), from(id)]).toEqual(['2026-12-10', '2026-12-10'])
   await turn(false)
   expect([from('go'), from(id)]).toEqual(['2026-12-10', null])

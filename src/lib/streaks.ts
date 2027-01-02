@@ -1,154 +1,140 @@
-import type { Component, ComponentPeriod, GoalDetail, GoalStreaks, Member, PackedTotals, StreakTargets } from '$shared/api'
+import type { Component, GoalDetail, GoalStreak, Member } from '$shared/api'
 import { addDays, daysBetween, lastLoggableDate, todayIn } from '$shared/dates'
-import { componentPeriodRange, periodTarget } from './personal-goals'
-import { type Credited, creditedTotals, dateRange, type GoalWindow, type MemberScore, memberScores } from './progress'
+import { describeActivity } from '$shared/units'
+import { formatDays } from './format'
+import { clean, roundUp } from './personal-goals'
+import { componentShares, type Credited, creditedTotals, dateRange, type GoalWindow, type MemberScore, memberScores, totalsByComponent } from './progress'
+import { gapEquivalents } from './standings'
 
 export const STREAK_FROM = 3
 export const STREAK_MAX = 10
 const BONUS_PER_DAY = 0.05
 const EPSILON = 1e-9
-/** Shortest first. */
-const PERIODS: ComponentPeriod[] = ['day', 'week', 'month']
 
 /** What a log is worth on the leaderboard after this many completed days in a row. */
 export const streakMultiplier = (days: number) => (days < STREAK_FROM ? 1 : 1 + Math.min(days, STREAK_MAX) * BONUS_PER_DAY)
 
+type StreakGoal = Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'totals' | 'reachedOn' | 'streak'>
+
 const later = (a: string, b: string) => (a > b ? a : b)
-const earlier = (a: string, b: string) => (a < b ? a : b)
+
+const shareOn = (shares: GoalStreak['shares'], date: string) => shares[Object.keys(shares).filter((day) => day <= date).sort().at(-1) ?? ''] ?? 0
+
+/** An even share of the goal so far, at the end of each of these days. They start with the goal. */
+export function evenLine({ shares }: GoalStreak, days: string[]): number[] {
+  let total = 0
+  return days.map((date) => (total += shareOn(shares, date)))
+}
+
+type LineGoal = GoalWindow & { components: Pick<Component, 'id' | 'target' | 'weight'>[] }
+
+/** What one unit of each activity is worth, as a share of the whole goal. */
+function unitWorth(components: LineGoal['components']) {
+  const shares = componentShares(components)
+  return new Map(components.map(({ id, target }) => [id, shares.get(id)! / target]))
+}
 
 /**
- * Adds the targets of every period that has opened since the last save. Until a period closes its target can still go
- * down, like when someone joins, so nobody has to do more than the app is showing them. It never goes up.
- * `through` is the last day to cover. Returns null when there is nothing new to save.
+ * The line after a goal is edited. The line so far is scaled by as much as the edit changed what the same reps are worth,
+ * so whoever was ahead stays ahead. From tomorrow it rises at its usual rate, spread over the goal's new length.
  */
-export function extendStreakTargets(
-  goal: GoalWindow & { components: Pick<Component, 'id' | 'target' | 'period'>[] },
-  packed: PackedTotals[],
-  { from, judgedFrom, targets }: GoalStreaks,
-  members: number,
-  through: string,
-  open: boolean,
-): StreakTargets | null {
-  const last = earlier(goal.endDate, through)
-  const next: StreakTargets = {}
-  let changed = false
-  for (const component of goal.components) {
-    const { id, period } = component
-    const since = judgedFrom[id]
-    const saved = { ...targets[id] }
-    next[id] = saved
-    for (const other of PERIODS) {
-      const rows = saved[other]
-      if (!since || other === period || !rows) continue
-      // The schedule changed while these were open, so the new one takes over.
-      const closed = Object.entries(rows).filter(([start]) => addDays(start, componentPeriodRange(other, start).days) <= since)
-      if (closed.length === Object.keys(rows).length) continue
-      saved[other] = Object.fromEntries(closed)
-      changed = true
-    }
-    const rows = { ...saved[period] }
-    saved[period] = rows
-    const lastSaved = Object.keys(rows).sort().at(-1) ?? ''
-    for (let date = later(later(goal.startDate, from), later(since ?? '', lastSaved)); date <= last; ) {
-      const range = componentPeriodRange(period, date)
-      const end = addDays(range.start, range.days)
-      const known = rows[range.start]
-      if (known === undefined || (open && end > through)) {
-        const first = daysBetween(goal.startDate, later(range.start, goal.startDate))
-        const before = packed.reduce((sum, row) => (row.componentId === id ? row.amounts.reduce((n, amount, i) => (row.days[i] < first ? n + amount : n), sum) : sum), 0)
-        const target = periodTarget(goal, component, date, members, before)
-        if (known === undefined || target < known) {
-          rows[range.start] = target
-          changed = true
-        }
-      }
-      date = end
-    }
-  }
-  return changed ? next : null
+export function editedStreak({ from, shares }: GoalStreak, before: LineGoal, after: LineGoal, today: string): GoalStreak {
+  const length = (goal: GoalWindow) => daysBetween(goal.startDate, goal.endDate) + 1
+  const days = Object.keys(shares).sort()
+  const next = shares[days.at(-1)!] * (length(before) / length(after))
+  // Nothing has counted yet, so it all moves with the goal.
+  if (before.startDate > today) return { from: later(after.startDate, today), shares: { [after.startDate]: next } }
+  const was = unitWorth(before.components)
+  const scales = [...unitWorth(after.components)].flatMap(([id, worth]) => (was.has(id) ? [worth / was.get(id)!] : []))
+  // Only changing what activities are worth to each other scales them differently. The smallest puts nobody behind.
+  const scale = scales.length ? Math.min(...scales) : 1
+  const edited = Object.fromEntries(days.filter((day) => day <= today).map((day) => [day, shares[day] * scale]))
+  const tomorrow = addDays(today, 1)
+  if (Math.abs(shareOn(edited, tomorrow) - next) > next * EPSILON) edited[tomorrow] = next
+  return { from, shares: edited }
 }
 
-/** One activity's target over one day, week or month of the goal. */
-type Duty = { componentId: string; period: ComponentPeriod; first: string; last: string; target: number; addedPartway: boolean }
-
-function dutiesOf(goal: StreakGoal): Duty[] {
-  const { targets, judgedFrom } = goal.streaks!
-  return goal.components.flatMap(({ id }) =>
-    PERIODS.flatMap((period) =>
-      Object.entries(targets[id]?.[period] ?? {}).flatMap(([start, target]) => {
-        const first = later(start, goal.startDate)
-        const last = earlier(addDays(start, componentPeriodRange(period, start).days - 1), goal.endDate)
-        // No target means the group had already finished this activity.
-        return target > 0 && first <= last ? [{ componentId: id, period, first, last, target, addedPartway: !!judgedFrom[id] && judgedFrom[id] >= first && judgedFrom[id] <= last }] : []
-      }),
-    ),
-  )
-}
-
-type StreakGoal = Pick<GoalDetail, 'startDate' | 'endDate' | 'components' | 'totals' | 'reachedOn' | 'streaks'>
+/** Where a member stands against today's point on their line. `ahead` is a share of the goal, and negative when behind. */
+export type LinePosition = { ahead: number; days: number }
 
 export type Streak = {
-  /** Completed days in a row, with today once it is done. */
+  /** Days in a row on or ahead of the line, with today once they reach it. */
   days: number
   /** What today's logs are worth. */
   multiplier: number
   /** What a day's logs are worth. */
   multiplierOn: (date: string) => number
+  /** Null once the goal is over or the group has finished it. */
+  position: LinePosition | null
 }
 
 /**
- * Everyone's streak. A day counts once its daily targets are met, and a weekly or monthly target only matters on the last
- * day of its period, when missing it starts the streak over. With no daily activity left, days count once the shortest
- * period they are in has its target met, so waiting for a deadline does not build a streak.
+ * Everyone's streak: the days in a row they ended on or ahead of an even share of the goal so far. Any activity counts and
+ * extra work carries over, so nobody needs to do every activity, or something every day. Someone who joins partway starts
+ * their line that day. Today cannot break a streak until it is over, and neither can the day the group finishes the goal.
  */
-export function memberStreaks(goal: StreakGoal, members: Pick<Member, 'id' | 'joinedAt'>[], today: string, timeZone: string): Map<string, Streak> {
-  if (!goal.streaks || today < goal.startDate) return new Map()
-  const { from } = goal.streaks
-  const duties = dutiesOf(goal)
-  const days = dateRange(goal.startDate, lastLoggableDate(goal.endDate, today)).map((date) => ({
-    date,
-    active: duties.filter((duty) => duty.first <= date && duty.last >= date),
-  }))
-  const logged = new Map<string, number>()
-  for (const { userId, componentId, date, amount } of goal.totals) logged.set(`${userId}\n${componentId}\n${date}`, amount)
+export function memberStreaks(
+  goal: StreakGoal,
+  members: Pick<Member, 'id' | 'joinedAt'>[],
+  today: string,
+  timeZone: string,
+  credited: Pick<Credited, 'userId' | 'date' | 'contribution'>[] = creditedTotals(goal),
+): Map<string, Streak> {
+  if (!goal.streak || today < goal.startDate) return new Map()
+  const { from, shares } = goal.streak
+  const lineStart = Object.keys(shares).sort()[0]
+  const completedOn = goal.components.map(({ id }) => goal.reachedOn[id] ?? '9999').sort().at(-1) ?? '9999'
+  const lastDay = [lastLoggableDate(goal.endDate, today), completedOn].sort()[0]
+  const days = dateRange(goal.startDate, lastDay).map((date) => ({ date, share: shareOn(shares, date) }))
+  const earned = new Map<string, number>()
+  for (const { userId, date, contribution } of credited) {
+    const key = `${userId}\n${date}`
+    earned.set(key, (earned.get(key) ?? 0) + contribution)
+  }
 
   return new Map(
     members.map(({ id, joinedAt }) => {
-      const joined = todayIn(timeZone, new Date(joinedAt))
-      const done = new Map<Duty, number>()
+      const joined = later(lineStart, todayIn(timeZone, new Date(joinedAt)))
       const before = new Map<string, number>()
+      let position: LinePosition | null = null
       let streak = 0
-      /** Days waiting for their period's target. */
-      let waiting = 0
-      for (const { date, active } of days) {
-        for (const duty of active) done.set(duty, (done.get(duty) ?? 0) + (logged.get(`${id}\n${duty.componentId}\n${date}`) ?? 0))
+      let line = 0
+      let total = 0
+      for (const { date, share } of days) {
+        total += earned.get(`${id}\n${date}`) ?? 0
+        if (date < joined) continue
+        line += share
+        const onLine = total >= line * (1 - EPSILON)
+        if (date === today) position = { ahead: onLine ? Math.max(0, total - line) : total - line, days: (total - line) / share }
         if (date < from) continue
         before.set(date, streak)
-        const finishedOn = (duty: Duty) => goal.reachedOn[duty.componentId] ?? '9999'
-        const isMet = (duty: Duty) => done.get(duty)! + EPSILON >= duty.target || finishedOn(duty) <= date
-        // Nobody can miss a period they, or the activity, only got part of.
-        const isPartial = ({ period, first, last, addedPartway }: Duty) =>
-          addedPartway || (joined <= last && (period === 'day' ? joined === first : joined > first))
-        const live = active.filter((duty) => finishedOn(duty) >= date)
-        if (!live.length) continue
-        const binding = live.filter((duty) => !isPartial(duty))
-        const judged = binding.length ? binding : live
-        const shortest = PERIODS.find((period) => judged.some((duty) => duty.period === period))
-        const pace = judged.filter((duty) => duty.period === shortest)
-        waiting++
-        if (pace.every(isMet)) {
-          streak += waiting
-          waiting = 0
-        } else if (pace.some((duty) => duty.last === date)) waiting = 0
-        if (date < today && binding.some((duty) => duty.last === date && !isMet(duty))) {
-          streak = 0
-          waiting = 0
-        }
+        if (onLine) streak++
+        else if (date < today && date !== completedOn) streak = 0
       }
       const multiplierOn = (date: string) => streakMultiplier(before.get(date) ?? 0)
-      return [id, { days: streak, multiplier: multiplierOn(today), multiplierOn }]
+      return [id, { days: streak, multiplier: multiplierOn(today), multiplierOn, position }]
     }),
   )
+}
+
+/** "1.2 days ahead", rounded so that it never flatters. */
+export function describePosition({ ahead, days }: LinePosition): string {
+  if (ahead < 0) return `${formatDays(Math.ceil(-days * 10) / 10)} behind`
+  const whole = Math.floor(days * 10 + EPSILON) / 10
+  return whole > 0 ? `${formatDays(whole)} ahead` : 'On the line'
+}
+
+const ACTIVITIES_NAMED = 2
+
+/** What would make up a gap in the goal, like "45 reps pushups or 1.2 miles running, or any mix". */
+export function describeGap(goal: Pick<StreakGoal, 'components' | 'totals' | 'reachedOn'>, gap: number): string {
+  const open = goal.components.filter(({ id }) => !goal.reachedOn[id])
+  // Rounded up, so doing what it says is always enough.
+  const amounts = gapEquivalents(gap, open, componentShares(goal.components), totalsByComponent(goal.totals))
+    .slice(0, ACTIVITIES_NAMED)
+    .map(({ component: { name, unit }, amount }) => describeActivity([{ name, unit, amount: roundUp(clean(amount)) }]))
+  if (!amounts.length) return 'a mix of what is left'
+  return open.length > 1 ? `${amounts.join(' or ')}, or any mix` : amounts[0]
 }
 
 /** `contribution` is real progress. `points` adds the streak bonus, and is what the overall leaderboard ranks by. */

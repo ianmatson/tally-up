@@ -1,6 +1,7 @@
 import { achievementStatements, GROUP_TITLES_SQL } from './achievements'
 import { allEntries, crewStats, entryPage, singleEntry } from './feed'
-import { goalScores, keepStreakTargets } from './goal-totals'
+import { editedStreak } from '../src/lib/streaks'
+import { goalScores } from './goal-totals'
 import { groupOutcomes } from './history'
 import { handOverSql, OWNER_TO_ACTOR_SQL, removeMemberSql, SET_ROLE_SQL } from './membership'
 import { type EarnedTitle } from '../shared/achievements'
@@ -62,7 +63,7 @@ import {
 
 type Role = 'member' | 'admin'
 type GroupRow = { id: string; name: string; owner_id: string; role: Role; timezone: string; invite_code: string; achievements_enabled: number; streaks_enabled: number; commissioner_enabled: number; commissioner_personality: string | null }
-type GoalRow = { id: string; group_id: string; name: string; start_date: string; end_date: string; archived_at: number | null }
+type GoalRow = { id: string; group_id: string; name: string; start_date: string; end_date: string; archived_at: number | null; streaks_from: string | null; streak_shares: string | null }
 type GoalAccessRow = GoalRow & { role: Role; timezone: string }
 
 const INVITE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
@@ -91,6 +92,23 @@ function forbidden(): never {
   throw new HTTPException(403, { message: 'Only a group admin can do this' })
 }
 
+/** Goals that are not over, for a group (?1) on a day (?2). */
+const RUNNING_SQL = 'group_id = ?1 AND archived_at IS NULL AND end_date >= ?2'
+const EVEN_SHARE_SQL = `1.0 / ((SELECT COUNT(*) FROM memberships WHERE group_id = ?1) * (julianday(end_date) - julianday(start_date) + 1))`
+
+/** Streaks start from nothing today, or on the first day of a goal that has yet to start. */
+const START_STREAKS_SQL = `UPDATE goals SET streaks_from = MAX(start_date, ?2), streak_shares = json_object(start_date, ${EVEN_SHARE_SQL})
+  WHERE ${RUNNING_SQL} AND streak_shares IS NULL`
+
+/** Once someone joins there is less for each member to do. Nothing raises it when someone leaves. */
+const LOWER_SHARES_SQL = `UPDATE goals SET streak_shares = (
+    SELECT json_group_object(day, share) FROM (
+      SELECT key AS day, CASE WHEN key >= ?2 THEN MIN(value, ${EVEN_SHARE_SQL}) ELSE value END AS share FROM json_each(streak_shares)
+      UNION ALL
+      SELECT ?2, MIN(value, ${EVEN_SHARE_SQL}) FROM (SELECT value FROM json_each(streak_shares) WHERE key <= ?2 ORDER BY key DESC LIMIT 1)
+        WHERE NOT EXISTS (SELECT 1 FROM json_each(streak_shares) WHERE key = ?2)))
+  WHERE ${RUNNING_SQL} AND streak_shares IS NOT NULL`
+
 const userId = (c: Context<AppEnv>) => currentUser(c).id
 
 
@@ -108,7 +126,8 @@ function newInviteCode(): string {
 }
 
 function toGoalSummary(row: GoalRow): GoalSummary {
-  return { id: row.id, name: row.name, startDate: row.start_date, endDate: row.end_date, archived: row.archived_at !== null }
+  const streak = row.streaks_from && row.streak_shares ? { from: row.streaks_from, shares: JSON.parse(row.streak_shares) as Record<string, number> } : undefined
+  return { id: row.id, name: row.name, startDate: row.start_date, endDate: row.end_date, archived: row.archived_at !== null, ...(streak && { streak }) }
 }
 
 async function memberGroup(db: D1Database, groupId: string, uid: string): Promise<GroupRow> {
@@ -192,12 +211,12 @@ const componentIds = (components: ParsedComponent[]) => components.map((comp) =>
 
 const relativeId = (ids: string[], comp: ParsedComponent) => (comp.relativeTo === null ? null : ids[comp.relativeTo])
 
-function insertComponent(db: D1Database, goalId: string, comp: ParsedComponent, ids: string[], position: number, judgedFrom: string | null = null) {
+function insertComponent(db: D1Database, goalId: string, comp: ParsedComponent, ids: string[], position: number) {
   return db
     .prepare(
-      'INSERT INTO components (id, goal_id, name, unit, target, weight, period, position, relative_to, ratio, judged_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO components (id, goal_id, name, unit, target, weight, period, position, relative_to, ratio) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
-    .bind(ids[position], goalId, comp.name, comp.unit, comp.target, comp.weight, comp.period ?? 'day', position, relativeId(ids, comp), comp.ratio, judgedFrom)
+    .bind(ids[position], goalId, comp.name, comp.unit, comp.target, comp.weight, comp.period ?? 'day', position, relativeId(ids, comp), comp.ratio)
 }
 
 export const api = new Hono<AppEnv>()
@@ -322,17 +341,12 @@ api.put('/groups/:groupId/streaks', async (c) => {
   const db = c.env.DB
   // Streaks start from nothing the day they are turned on, and leave finished goals as they are.
   const today = todayIn(group.timezone)
-  const running = 'group_id = ?1 AND archived_at IS NULL AND end_date >= ?2'
   await db.batch([
     db.prepare('UPDATE groups SET streaks_enabled = ? WHERE id = ?').bind(enabled ? 1 : 0, group.id),
     ...(enabled
-      ? [db.prepare(`UPDATE goals SET streaks_from = MAX(start_date, ?2) WHERE ${running} AND streaks_from IS NULL`).bind(group.id, today)]
-      : [
-          db.prepare(`DELETE FROM streak_targets WHERE goal_id IN (SELECT id FROM goals WHERE ${running})`).bind(group.id, today),
-          db.prepare(`UPDATE goals SET streaks_from = NULL WHERE ${running}`).bind(group.id, today),
-        ]),
+      ? [db.prepare(START_STREAKS_SQL).bind(group.id, today)]
+      : [db.prepare(`UPDATE goals SET streaks_from = NULL, streak_shares = NULL WHERE ${RUNNING_SQL}`).bind(group.id, today)]),
   ])
-  if (enabled) await keepStreakTargets(db, 'group_id = ?', group.id)
   tellGroup(c, group.id, { type: 'all' })
   return c.body(null, 204)
 })
@@ -409,7 +423,6 @@ api.delete('/groups/:groupId/members/:userId', async (c) => {
   const group = await adminGroup(c.env.DB, c.req.param('groupId'), userId(c))
   const memberId = c.req.param('userId')
   if (memberId === userId(c)) badRequest('Leave the group from the members list instead')
-  await keepStreakTargets(c.env.DB, 'group_id = ?', group.id)
   await c.env.DB.batch(
     [OWNER_TO_ACTOR_SQL, ...removeMemberSql('admin')].map((sql) => c.env.DB.prepare(sql).bind(memberId, group.id, userId(c))),
   )
@@ -433,7 +446,6 @@ api.put('/groups/:groupId/members/:userId/role', async (c) => {
 
 api.delete('/groups/:groupId/membership', async (c) => {
   const group = await memberGroup(c.env.DB, c.req.param('groupId'), userId(c))
-  await keepStreakTargets(c.env.DB, 'group_id = ?', group.id)
   await c.env.DB.batch(
     [...handOverSql('group'), ...removeMemberSql('self')].map((sql) => c.env.DB.prepare(sql).bind(userId(c), group.id)),
   )
@@ -456,19 +468,20 @@ api.get('/invites/:code', async (c) => {
 
 api.post('/invites/:code', async (c) => {
   const group = await c.env.DB.prepare(
-    `SELECT g.id, (SELECT COUNT(*) FROM memberships WHERE group_id = g.id) AS memberCount,
+    `SELECT g.id, g.timezone, (SELECT COUNT(*) FROM memberships WHERE group_id = g.id) AS memberCount,
        EXISTS (SELECT 1 FROM memberships WHERE group_id = g.id AND user_id = ?) AS alreadyMember
      FROM groups g WHERE g.invite_code = ?`,
   )
     .bind(userId(c), c.req.param('code'))
-    .first<{ id: string; memberCount: number; alreadyMember: number }>()
+    .first<{ id: string; timezone: string; memberCount: number; alreadyMember: number }>()
   if (!group) notFound()
   if (group.alreadyMember) return c.json({ groupId: group.id })
   if (group.memberCount >= LIMITS.groupMembers) badRequest(`This group is full. A group can have ${LIMITS.groupMembers} members.`)
   await assertRoomForGroup(c.env.DB, userId(c))
-  await c.env.DB.prepare('INSERT OR IGNORE INTO memberships (group_id, user_id, joined_at) VALUES (?, ?, ?)')
-    .bind(group.id, userId(c), Date.now())
-    .run()
+  await c.env.DB.batch([
+    c.env.DB.prepare('INSERT OR IGNORE INTO memberships (group_id, user_id, joined_at) VALUES (?, ?, ?)').bind(group.id, userId(c), Date.now()),
+    c.env.DB.prepare(LOWER_SHARES_SQL).bind(group.id, todayIn(group.timezone)),
+  ])
   track(c, 'group_joined', {}, userId(c))
   tellGroup(c, group.id, { type: 'group' })
   return c.json({ groupId: group.id })
@@ -482,15 +495,15 @@ api.post('/groups/:groupId/goals', async (c) => {
   const now = Date.now()
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE goals SET archived_at = ? WHERE group_id = ? AND archived_at IS NULL').bind(now, group.id),
-    c.env.DB.prepare('INSERT INTO goals (id, group_id, name, start_date, end_date, created_at, streaks_from) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(
+    c.env.DB.prepare('INSERT INTO goals (id, group_id, name, start_date, end_date, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(
       goalId,
       group.id,
       input.name,
       input.startDate,
       input.endDate,
       now,
-      group.streaks_enabled === 1 ? [input.startDate, todayIn(group.timezone)].sort()[1] : null,
     ),
+    ...(group.streaks_enabled === 1 ? [c.env.DB.prepare(START_STREAKS_SQL).bind(group.id, todayIn(group.timezone))] : []),
     ...input.components.map((comp, position) => insertComponent(c.env.DB, goalId, comp, ids, position)),
   ])
   const days = Math.round((Date.parse(input.endDate) - Date.parse(input.startDate)) / DAY_MS) + 1
@@ -552,12 +565,17 @@ api.put('/goals/:goalId', async (c) => {
   if (kept?.n !== input.components.filter((comp) => comp.id).length) badRequest('This goal changed while you were editing. Reload and try again.')
   const ids = componentIds(input.components)
   const today = todayIn(goal.timezone)
-  await keepStreakTargets(db, 'id = ?', goal.id)
+  const { results: components } = await db.prepare('SELECT id, target, weight FROM components WHERE goal_id = ?').bind(goal.id).all<Pick<Component, 'id' | 'target' | 'weight'>>()
+  const edited = { ...input, components: input.components.map((comp, i) => ({ ...comp, id: ids[i] })) }
+  const { streak, ...dates } = toGoalSummary(goal)
+  const moved = streak && editedStreak(streak, { ...dates, components }, edited, today)
+  const row = {
+    ...goal, name: input.name, start_date: input.startDate, end_date: input.endDate,
+    streaks_from: moved?.from ?? null, streak_shares: moved ? JSON.stringify(moved.shares) : null,
+  }
   await db.batch([
-    // Streaks in a goal that has yet to start move with it. Once they are running their first day stays put.
-    db.prepare(`UPDATE goals SET name = ?1, start_date = ?2, end_date = ?3,
-      streaks_from = CASE WHEN streaks_from > ?4 THEN MAX(?2, ?4) ELSE streaks_from END WHERE id = ?5`)
-      .bind(input.name, input.startDate, input.endDate, today, goal.id),
+    db.prepare('UPDATE goals SET name = ?, start_date = ?, end_date = ?, streaks_from = ?, streak_shares = ? WHERE id = ?')
+      .bind(row.name, row.start_date, row.end_date, row.streaks_from, row.streak_shares, goal.id),
     db
       .prepare(`DELETE FROM components WHERE goal_id = ? AND id IN (${removedIds.map(() => '?').join(', ')})`)
       .bind(goal.id, ...removedIds),
@@ -565,17 +583,16 @@ api.put('/goals/:goalId', async (c) => {
       comp.id
         ? db
             .prepare(
-              `UPDATE components SET name = ?, unit = ?, target = ?, weight = ?, period = COALESCE(?, period), position = ?, relative_to = ?, ratio = ?,
-               judged_from = CASE WHEN period != ? THEN ? ELSE judged_from END WHERE id = ? AND goal_id = ?`,
+              `UPDATE components SET name = ?, unit = ?, target = ?, weight = ?, period = COALESCE(?, period), position = ?, relative_to = ?, ratio = ? WHERE id = ? AND goal_id = ?`,
             )
-            .bind(comp.name, comp.unit, comp.target, comp.weight, comp.period ?? null, position, relativeId(ids, comp), comp.ratio, comp.period ?? null, today, comp.id, goal.id)
-        : insertComponent(db, goal.id, comp, ids, position, today),
+            .bind(comp.name, comp.unit, comp.target, comp.weight, comp.period ?? null, position, relativeId(ids, comp), comp.ratio, comp.id, goal.id)
+        : insertComponent(db, goal.id, comp, ids, position),
     ),
     db.prepare(DELETE_EMPTY_ENTRIES_SQL).bind(goal.id),
     ...achievementStatements(db, goal.id),
   ])
   tellGroup(c, goal.group_id, { type: 'all' })
-  return c.json(await goalWithEntries(db, { ...goal, name: input.name, start_date: input.startDate, end_date: input.endDate }))
+  return c.json(await goalWithEntries(db, row))
 })
 
 api.post('/goals/:goalId/entries', async (c) => {

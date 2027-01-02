@@ -28,14 +28,15 @@ The totals are saved in `goal_totals`. `goals.revision` goes up on every write t
 
 An admin can turn on streaks under Admin. They are off by default. The rules are in `src/lib/streaks.ts`:
 
-- A day counts once a member meets every daily target. A weekly or monthly target only matters on the last day of its period: missing it starts the streak over, and bonuses already earned stay.
-- With no daily activity left in the goal, days count once the shortest period they are in has its target met. Otherwise a streak would grow while someone waits for a deadline.
-- After 3 completed days, logs earn 5% extra for each day of the streak, up to 1.5x from 10 days. A day's multiplier comes from the days completed before it, so the order of that day's logs does not matter.
+- **A streak is the days in a row a member ends on or ahead of an even share of the goal so far**, the dashed line on the leaderboard chart. The line rises each day by the whole goal split by its members and days, so 0.83% a day for 4 people over 30 days. A day that ends behind it starts the streak over, at midnight in the group's timezone.
+- Any activities count, whatever their schedule, and extra work carries over. Nobody needs to do an activity they cannot, and someone ahead can rest without losing their streak.
+- Someone who joins partway starts their own line that day.
+- After 3 days, logs earn 5% extra for each day of the streak, up to 1.5x from 10 days. A day's multiplier comes from the days before it, so the order of that day's logs does not matter.
 - The bonus is added to the **Overall leaderboard** and the places taken from it (Home, History and the Commissioner). Group progress, activity tabs, crowns, MVP and recaps use contributions alone.
-- Nobody is judged on a period they joined partway through, or on an activity for the period it was added or changed schedule in. An activity the group has finished no longer matters.
-- Streaks start from zero on the day they are turned on and in every new goal. Turning them off clears the current goal's streaks. Past goals keep theirs.
+- Logs past an activity's target do not count, and streaks stop where they are once the group finishes the goal.
+- Streaks start from zero on the day they are turned on and in every new goal. The line still starts with the goal, so work from before counts toward being ahead. Turning them off clears the current goal's streaks. Past goals keep theirs.
 
-Each period's target is saved in `streak_targets` the first time someone opens the goal in that period, and before a member leaves or a goal is edited. A saved target can go down while its period is open, but never up, so a member leaving cannot break a streak that was already earned. **Do not empty this table**: unlike `goal_totals`, it cannot be rebuilt exactly.
+`goals.streak_shares` holds how much the line rises by a day, by the first day that applies. Joining lowers it and leaving never raises it, so nobody falls behind because of someone else. Editing the goal scales the line so far by as much as it changed what the same reps are worth, so whoever was ahead stays ahead, and spreads the rest over the new length from the next day. Removing an activity deletes its logs, which can put people who relied on it behind.
 
 ## Personal progress and recaps
 
@@ -107,7 +108,7 @@ You don't need Google credentials to work locally. With `npm run dev` running:
 npm run dev:seed   # creates "Dev crew": 4 members, a 3-activity goal, two weeks of entries
 ```
 
-Other scenarios cover the edges of what a group can be: `npm run dev:seed -- large` (30 members, 20 activities on mixed schedules, a 100-day goal), `-- solo` (one member, one weekly activity) `-- finished` (a goal that has ended) and `-- streaks` (streaks of 13, 6, 3 and 1 days). A seed waits a minute if it reaches the API's write limit.
+Other scenarios cover the edges of what a group can be: `npm run dev:seed -- large` (30 members, 20 activities on mixed schedules, a 100-day goal), `-- solo` (one member, one weekly activity) `-- finished` (a goal that has ended) and `-- streaks` (one member far ahead of the even share line, one close to it and two behind). A seed waits a minute if it reaches the API's write limit.
 
 It prints a sign-in link. Open `http://localhost:5173/auth/dev?as=<name>` (optionally `&next=/g/<groupId>/admin`) to sign in as `<name>@dev.test`. The user is created on first use. Seeded users are `alice` (admin), `bob`, `cara` and `dan`. The route only exists in the Vite dev server: production builds drop it.
 

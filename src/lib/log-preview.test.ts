@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Component, Entry, GoalDetail, GroupDetail, Member } from '$shared/api'
-import { logPreview } from './log-preview'
+import { logPreview, streakPreview } from './log-preview'
 import { withLogs } from './testing'
 
 const pushups: Component = { id: 'p', name: 'Pushups', unit: 'reps', target: 1000, weight: 50, period: 'day', relativeTo: null, ratio: null }
@@ -41,5 +41,42 @@ describe('logPreview', () => {
     const preview = logPreview(group, goal([old]), 'a', now, [{ componentId: 'p', amount: 40 }], old)
 
     expect(preview.get('p')?.target).toBeNull()
+  })
+})
+
+describe('streakPreview', () => {
+  const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}`
+  // The line rises 1% of the goal a day: 20 pushups, 2 miles or any mix.
+  const streak = { from: day(1), shares: { [day(1)]: 0.01 } }
+  const preview = (entries: Entry[], amount: number, editing: Entry | null = null) => {
+    const scored = { ...goal(entries), streak }
+    const lines = [{ componentId: 'p', amount }]
+    return streakPreview(group, scored, 'a', now, editing, logPreview(group, scored, 'a', now, lines, editing))!
+  }
+  const steady = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => entry('a', 'p', 20, day(n)))
+
+  it('shows the bonus and what the log does to the streak', () => {
+    const short = preview(steady, 10)
+    expect(short.multiplier).toBeCloseTo(1.45)
+    expect(short.bonus).toBeCloseTo(0.005 * 0.45)
+    expect(short.position!.before.days).toBeCloseTo(-1)
+    expect(short.position!.after.days).toBeCloseTo(-0.5)
+    expect(short.days).toBe(9)
+    expect(preview(steady, 30)).toMatchObject({ days: 10 })
+    expect(preview(steady, 30).position!.after.days).toBeCloseTo(0.5)
+  })
+
+  it('leaves out the log being edited, and pays what its own day was worth', () => {
+    const mine = entry('a', 'p', 20, day(10))
+    const today = preview([...steady, mine], 10, mine)
+    expect(today.position!.before.days).toBeCloseTo(-1)
+    expect(today.position!.after.days).toBeCloseTo(-0.5)
+    const old = preview(steady, 20, steady[3])
+    expect(old.multiplier).toBeCloseTo(1.15)
+    expect(old.days).toBe(9)
+  })
+
+  it('is nothing in a goal without streaks', () => {
+    expect(streakPreview(group, goal(steady), 'a', now, null, new Map())).toBeNull()
   })
 })

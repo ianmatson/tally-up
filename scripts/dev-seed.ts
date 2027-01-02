@@ -162,7 +162,7 @@ for (const [index, session] of members.entries()) {
 if (scenario.streaks) {
   await call(admin, 'PUT', `/groups/${groupId}/streaks`, { enabled: true })
   // Streaks start from nothing when they are turned on, so move that back to the first day of the goal.
-  const sql = `UPDATE goals SET streaks_from = start_date WHERE id = '${goalId}'; DELETE FROM streak_targets WHERE goal_id = '${goalId}';
+  const sql = `UPDATE goals SET streaks_from = start_date WHERE id = '${goalId}';
     UPDATE memberships SET joined_at = ${now - 30 * DAY_MS} WHERE group_id = '${groupId}'`
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'workout-together', '--local', '--command', sql], { stdio: 'ignore' })
 }

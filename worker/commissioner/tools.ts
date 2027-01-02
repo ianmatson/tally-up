@@ -5,7 +5,6 @@ import { crownHistory, crownTallies } from '../../src/lib/crowns'
 import { creditLines, totalLogs } from '../../src/lib/goal-totals'
 import { componentShares, goalProgress, rankBy } from '../../src/lib/progress'
 import { leaderboardScores, memberStreaks } from '../../src/lib/streaks'
-import { goalScores } from '../goal-totals'
 import type { Scope } from './budget'
 import { effectFor, GROUP_EFFECTS_SQL, groupEffects } from './effects'
 
@@ -79,9 +78,7 @@ async function loadGoal(db: D1Database, groupId: string, summary: GoalSummary) {
     entries.set(row.id, entry)
   }
   const goal = { ...summary, components: components.results as Component[] }
-  // Saving is left to the app, so a rehearsal can read a database it may not write to.
-  const streaks = (await goalScores(db, [summary.id], (work) => void work.catch(() => {}))).get(summary.id)?.streaks
-  const snapshot = { ...goal, ...totalLogs(goal, rows), ...(streaks && { streaks }), entries: [...entries.values()] }
+  const snapshot = { ...goal, ...totalLogs(goal, rows), entries: [...entries.values()] }
   const credited = new Map<string, number>()
   const lines = creditLines(goal, rows)
   for (const line of lines) credited.set(line.id, (credited.get(line.id) ?? 0) + line.contribution)
@@ -93,7 +90,7 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
   const today = todayIn(timezone, now)
   const [roster, seasons, groupNotes, goalNotes, active, banner] = await db.batch([
     db.prepare(`SELECT u.id,u.name,m.joined_at AS joinedAt FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=? ORDER BY m.joined_at,u.id LIMIT 101`).bind(groupId),
-    db.prepare(`SELECT id,name,start_date AS startDate,end_date AS endDate,archived_at IS NOT NULL AS archived
+    db.prepare(`SELECT id,name,start_date AS startDate,end_date AS endDate,archived_at IS NOT NULL AS archived,streaks_from AS streaksFrom,streak_shares AS streakShares
       FROM goals WHERE group_id=? ORDER BY id=? DESC,created_at DESC LIMIT 30`).bind(groupId, goalId),
     db.prepare(`SELECT group_note AS note FROM commissioner_replies WHERE group_id=? AND session=? AND group_note IS NOT NULL ORDER BY created_at DESC LIMIT 8`).bind(groupId, session),
     db.prepare(`SELECT goal_note AS note FROM commissioner_replies WHERE group_id=? AND goal_id=? AND session=? AND goal_note IS NOT NULL ORDER BY created_at DESC LIMIT 6`).bind(groupId, goalId, session),
@@ -103,7 +100,8 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
   const effects = groupEffects(active.results)
   const pin = effects.commissionerPin
   const members = roster.results as Member[]
-  const goals = seasons.results as GoalSummary[]
+  const goals = (seasons.results as (GoalSummary & { streaksFrom: string | null; streakShares: string | null })[]).map(({ streaksFrom, streakShares, ...goal }): GoalSummary =>
+    streaksFrom && streakShares ? { ...goal, streak: { from: streaksFrom, shares: JSON.parse(streakShares) as Record<string, number> } } : goal)
   if (goals[0]?.id !== goalId || members.length > 100) throw new Error('Unavailable group')
   const labels = new Map(members.map((m, i) => {
     const first = compact(firstName(m.name), 25)
@@ -224,8 +222,8 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
         ({ activity: c.name, unit: c.unit, groupLogged: total, groupTarget: c.target })),
       standings: {
         totalMembers: ranked.length,
-        columns: ['member', 'rank', 'creditedGoalPercent', ...(goal.streaks ? ['streakBonus'] : []), ...goal.components.map(c => c.name + ' logged')],
-        rows: visible.map(({ item, rank }) => [who(item.member.id), rank, round(100 * item.contribution), ...(goal.streaks ? [round(100 * item.bonus)] : []),
+        columns: ['member', 'rank', 'creditedGoalPercent', ...(goal.streak ? ['streakBonus'] : []), ...goal.components.map(c => c.name + ' logged')],
+        rows: visible.map(({ item, rank }) => [who(item.member.id), rank, round(100 * item.contribution), ...(goal.streak ? [round(100 * item.bonus)] : []),
           ...goal.components.map(c => round(item.byComponent[c.id].amount))]),
       },
       groupNotebook: groupNotes.results.map(r => (r as {note: string}).note),
@@ -347,7 +345,7 @@ export async function investigation(db: D1Database, scope: Scope, now: Date) {
     return page(rankBy(leaderboardScores(snapshot, members, today, timezone, { credited: credit, streaks }), s => s.points).filter(r => match(r.item.member.id))
       .slice(offset).map(({ item, rank }) => ({
         member: who(item.member.id), rank, goalPercent: round(100 * item.contribution),
-        ...(snapshot.streaks && { streakBonus: round(100 * item.bonus), leaderboardPoints: round(100 * item.points), streakDays: streaks.get(item.member.id)?.days ?? 0 }),
+        ...(snapshot.streak && { streakBonus: round(100 * item.bonus), leaderboardPoints: round(100 * item.points), streakDays: streaks.get(item.member.id)?.days ?? 0 }),
         activeDays: new Set(credit.filter(e => e.userId === item.member.id).map(e => e.date)).size,
         goalCrowns: crowns.get(item.member.id)?.total ?? 0,
         logged: components.map(c => [c.name, round(item.byComponent[c.id].amount), c.unit]),

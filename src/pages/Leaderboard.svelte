@@ -18,7 +18,7 @@
   import { Button } from '$lib/components/ui/button'
   import PillSelect from '$lib/components/PillSelect.svelte'
   import ScoreEquivalents from '$lib/components/ScoreEquivalents.svelte'
-  import { formatFineShare, formatNumber, formatPercent, formatPoints, formatShare, memberLabel } from '$lib/format'
+  import { formatFineShare, formatNumber, formatPercent, formatMultiplier, formatPoints, formatShare, memberLabel } from '$lib/format'
   import { chartFocus, gapEquivalents, MOVEMENT_DAYS, rankMovement } from '$lib/standings'
   import { daysBetween } from '$shared/dates'
   import {
@@ -29,14 +29,13 @@
     periodRange,
     rankBy,
   } from '$lib/progress'
-  import { leaderboardScores, memberStreaks, STREAK_FROM, STREAK_MAX, streakMultiplier } from '$lib/streaks'
+  import { describeGap, describePosition, evenLine, leaderboardScores, memberStreaks, STREAK_FROM, STREAK_MAX, streakMultiplier } from '$lib/streaks'
   import { crownTallies } from '$lib/crowns'
   import { memberColors } from '$lib/member-colors'
   import { expand, prefersReducedMotion, resize } from '$lib/motion'
   import { cn } from '$lib/utils'
 
   const OVERALL = 'overall'
-  const multiplierFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
   const VISIBLE_ROWS = 10
   const MIN_SHARE_SCALE = 0.01
   const TIE = 1e-6
@@ -65,7 +64,7 @@
   const crowns = $derived(goal ? crownTallies(goal, today) : new Map())
   const scores = $derived(goal ? leaderboardScores(goal, group.members, today, group.timezone, { credited, streaks }) : [])
   /** Overall is in points once streaks can add to it. Activity tabs always show the work alone. */
-  const inPoints = $derived(!!goal?.streaks && view === OVERALL)
+  const inPoints = $derived(!!goal?.streak && view === OVERALL)
   const live = $derived(!!goal && !goal.archived && today >= goal.startDate && today <= goal.endDate)
   const formatScore = (n: number) => (inPoints ? formatPoints(n) : formatShare(n))
   const selectedComponent = $derived(goal?.components.find((c) => c.id === view))
@@ -108,6 +107,7 @@
   })
   const evenShare = $derived.by(() => {
     if (!goal || days.length === 0) return null
+    if (goal.streak && !selectedComponent) return evenLine(goal.streak, days)
     const groupTarget = selectedComponent ? selectedComponent.target : 1
     const share = groupTarget / group.members.length
     const goalDays = daysBetween(goal.startDate, goal.endDate) + 1
@@ -158,7 +158,6 @@
     return options.length ? { name: memberLabel(membersById, ahead.item.member.id, user.id), options } : null
   })
 
-  const formatMultiplier = (days: number) => `${multiplierFormat.format(streakMultiplier(days))}x`
   const streakShown = (id: string) => {
     const days = streaks.get(id)?.days ?? 0
     return live && days >= STREAK_FROM ? days : 0
@@ -167,10 +166,12 @@
   const streakStatus = $derived.by(() => {
     const mine = streaks.get(user.id)
     if (!mine) return ''
+    const position = mine.position
+    const share = !goal || !position ? '' : position.ahead < 0 ? ` To reach today's line: ${describeGap(goal, -position.ahead)}.` : ` You are ${describePosition(position).toLowerCase()}.`
     const days = `${mine.days} ${mine.days === 1 ? 'day' : 'days'}`
-    if (mine.multiplier > 1) return `Your streak is ${days}. Today's logs earn ${multiplierFormat.format(mine.multiplier)}x.`
-    if (mine.days >= STREAK_FROM) return `Your streak is ${days}. Tomorrow's logs earn ${formatMultiplier(mine.days)}.`
-    return mine.days ? `Your streak is ${days}. At ${STREAK_FROM} your logs start to earn more.` : `Meet your targets ${STREAK_FROM} days in a row to earn more for your logs.`
+    if (mine.multiplier > 1) return `Your streak is ${days}. Today's logs earn ${formatMultiplier(mine.multiplier)}.${share}`
+    if (mine.days >= STREAK_FROM) return `Your streak is ${days}. Tomorrow's logs earn ${formatMultiplier(streakMultiplier(mine.days))}.${share}`
+    return mine.days ? `Your streak is ${days}. At ${STREAK_FROM} your logs start to earn more.${share}` : `End ${STREAK_FROM} days in a row on or ahead of the even share line to earn more for your logs.${share}`
   })
 
   const viewOptions = $derived([
@@ -403,7 +404,7 @@
                       <td class="tabular text-right font-medium">{formatShare(part.contribution)}</td>
                     </tr>
                   {/each}
-                  {#if goal.streaks}
+                  {#if goal.streak}
                     <tr class="contents">
                       <th scope="row" colspan="3" class="col-span-3 text-left font-normal">Streak bonus <span class="text-muted-foreground">(leaderboard only)</span></th>
                       <td class="tabular text-right font-medium">{formatPoints(row.item.bonus)}</td>
@@ -434,15 +435,15 @@
       {#if showScoring}
         <div transition:expand>
           <p class="pt-1 text-sm text-muted-foreground">
-            Each activity is a fixed share of the goal, and logs past an activity's target do not count. Overall shows your {goal.streaks
+            Each activity is a fixed share of the goal, and logs past an activity's target do not count. Overall shows your {goal.streak
               ? 'points: one for each percent of the goal, plus your streak bonus'
               : 'share of the goal'}. An activity tab shows your share of that activity's target.
           </p>
-          {#if goal.streaks}
+          {#if goal.streak}
             <p class="pt-3 text-sm text-muted-foreground">
-              A streak counts the days in a row you meet your daily targets. A weekly or monthly target only matters when its period
-              ends: miss it and your streak starts over. If a goal has no daily activity, days count once you meet that week's or
-              month's target. After {STREAK_FROM} days your logs earn {formatMultiplier(STREAK_FROM)}, rising each day to {formatMultiplier(STREAK_MAX)} at
+              Your streak is the days in a row you end on or ahead of an even share of the goal so far, the dashed line on the chart.
+              Any activities count and extra work carries over, so you can skip one you cannot do or rest when you are ahead. End a
+              day behind the line and it starts over. If you joined partway, your line starts that day. Bonus points do not count toward being ahead. After {STREAK_FROM} days your logs earn {formatMultiplier(streakMultiplier(STREAK_FROM))}, rising each day to {formatMultiplier(streakMultiplier(STREAK_MAX))} at
               {STREAK_MAX}. The bonus never moves the group's progress, and crowns ignore it.
             </p>
           {/if}

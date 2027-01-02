@@ -1,6 +1,6 @@
 import type { Component, ComponentPeriod, GoalDetail, GroupDetail } from '$shared/api'
 import { addDays, dateMs, daysBetween, msUntil, todayIn } from '$shared/dates'
-import { componentShares, type GoalWindow, totalsByComponent } from './progress'
+import { componentShares, totalsByComponent } from './progress'
 
 const FLOAT_PRECISION = 1e6
 const WHOLE_UNIT_FROM = 10
@@ -8,8 +8,8 @@ const DAYS_PER_WEEK = 7
 
 const PERIOD_LABELS: Record<ComponentPeriod, string> = { day: 'today', week: 'this week', month: 'this month' }
 
-const clean = (n: number) => Math.round(n * FLOAT_PRECISION) / FLOAT_PRECISION
-const roundUp = (n: number) => (n >= WHOLE_UNIT_FROM ? Math.ceil(n) : Math.ceil(n * 10) / 10)
+export const clean = (n: number) => Math.round(n * FLOAT_PRECISION) / FLOAT_PRECISION
+export const roundUp = (n: number) => (n >= WHOLE_UNIT_FROM ? Math.ceil(n) : Math.ceil(n * 10) / 10)
 
 export function personalTarget(outstanding: number, members: number, fraction = 1) {
   return roundUp(clean(Math.max(0, outstanding) * fraction / members))
@@ -111,22 +111,13 @@ export function personalGoals(group: GroupDetail, goal: GoalDetail, userId: stri
 
 /** An activity's current period clipped to the goal, and how much of what was outstanding at its start falls inside it. */
 function periodWindow(goal: GoalDetail, component: Component, today: string, balances: Map<string, Map<string, number>>) {
-  const { start, end, fraction } = clippedPeriod(goal, component.period, today)
-  if (!balances.has(start)) balances.set(start, openingTotals(goal, start))
-  const amount = component.target - (balances.get(start)!.get(component.id) ?? 0)
-  return { start, end, outstanding: { amount, fraction } }
-}
-
-/** One member's target for the period containing `date`, given what the group had logged when it opened. */
-export function periodTarget(goal: GoalWindow, component: Pick<Component, 'target' | 'period'>, date: string, members: number, loggedBefore: number) {
-  return personalTarget(component.target - clean(loggedBefore), members, clippedPeriod(goal, component.period, date).fraction)
-}
-
-function clippedPeriod(goal: GoalWindow, kind: ComponentPeriod, today: string) {
-  const period = componentPeriodRange(kind, today)
+  const period = componentPeriodRange(component.period, today)
   const start = period.start < goal.startDate ? goal.startDate : period.start
   const end = [addDays(period.start, period.days), addDays(goal.endDate, 1)].sort()[0]
-  return { start, end, fraction: daysBetween(start, end) / (daysBetween(start, goal.endDate) + 1) }
+  if (!balances.has(start)) balances.set(start, openingTotals(goal, start))
+  const amount = component.target - (balances.get(start)!.get(component.id) ?? 0)
+  const fraction = daysBetween(start, end) / (daysBetween(start, goal.endDate) + 1)
+  return { start, end, outstanding: { amount, fraction } }
 }
 
 export type GroupGoal = PersonalGoal & {

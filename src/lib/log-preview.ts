@@ -1,7 +1,9 @@
 import type { DayTotal, Entry, EntryAmount, GoalDetail, GroupDetail } from '$shared/api'
 import { lastLoggableDate, todayIn } from '$shared/dates'
 import { type PersonalGoal, personalGoals } from './personal-goals'
-import { inWindow } from './progress'
+import { entryImpact } from './impact'
+import { componentShares, type Credited, creditedTotals, inWindow } from './progress'
+import { type LinePosition, memberStreaks } from './streaks'
 
 export type ActivityPreview = {
   /** The viewer's target for the activity's current day, week or month. Null when it has none, or the log is for another day. */
@@ -55,4 +57,44 @@ export function logPreview(group: GroupDetail, goal: GoalDetail, userId: string,
   }
 
   return activities
+}
+
+export type StreakPreview = {
+  /** What logs on this log's day are worth. 1 until a streak pays. */
+  multiplier: number
+  /** Extra leaderboard points this log earns, as a share of the goal. */
+  bonus: number
+  /** Where the viewer stands against today's line, without and with this log. Null once the goal is over. */
+  position: { before: LinePosition; after: LinePosition } | null
+  /** Days in a row on or ahead of the line once this log is saved. */
+  days: number
+}
+
+/** What a log does for the viewer's streak, and what the streak does for the log. Null in a goal without streaks. */
+export function streakPreview(
+  group: GroupDetail,
+  goal: GoalDetail,
+  userId: string,
+  now: Date,
+  editing: Entry | null,
+  activities: Map<string, ActivityPreview>,
+): StreakPreview | null {
+  const today = todayIn(group.timezone, now)
+  const date = editing?.date ?? lastLoggableDate(goal.endDate, today)
+  const me = group.members.filter((member) => member.id === userId)
+  const shares = componentShares(goal.components)
+  const contribution = goal.components.reduce((sum, { id, target }) => sum + ((activities.get(id)?.counted ?? 0) / target) * shares.get(id)!, 0)
+  const credited = creditedTotals(goal).filter((day) => day.userId === userId)
+  const without = editing ? [...credited, { userId, date, contribution: -(entryImpact(goal, editing)?.contribution ?? 0) }] : credited
+  const streakWith = (days: Pick<Credited, 'userId' | 'date' | 'contribution'>[]) => memberStreaks(goal, me, today, group.timezone, days).get(userId)
+  const before = streakWith(without)
+  const after = streakWith([...without, { userId, date, contribution }])
+  if (!before || !after) return null
+  const multiplier = before.multiplierOn(date)
+  return {
+    multiplier,
+    bonus: contribution * (multiplier - 1),
+    position: before.position && after.position && !goal.archived ? { before: before.position, after: after.position } : null,
+    days: after.days,
+  }
 }
