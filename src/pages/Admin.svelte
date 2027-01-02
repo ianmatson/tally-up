@@ -320,13 +320,13 @@
   <Card.Root>
     <Card.Header>
       <Card.Title>Streaks</Card.Title>
-      <Card.Description>Reward members who meet their targets day after day with extra leaderboard points.</Card.Description>
+      <Card.Description>Reward members who keep up with an even share of the goal with extra leaderboard points.</Card.Description>
     </Card.Header>
     <Card.Content class="flex flex-col gap-4">
       <label class="flex items-start justify-between gap-4">
         <span>
           <span class="block text-sm font-medium">Streak bonuses</span>
-          <span class="block text-xs text-muted-foreground">1.15x after 3 days in a row, up to 1.5x after 10.</span>
+          <span class="block text-xs text-muted-foreground">1.15x after 3 days in a row on pace, up to 1.5x after 10.</span>
         </span>
         <Switch
           class="mt-0.5"
@@ -337,7 +337,7 @@
       </label>
       <p id="streaks-note" class="text-xs text-muted-foreground">
         The bonus only changes the leaderboard. It never counts toward the group's goal. Streaks start from zero the day you turn this on.
-        Everyone has the same targets, so the bonus favors members who can already do an even share.
+        Any activities count and extra work carries over, so nobody needs to do one they cannot.
       </p>
     </Card.Content>
   </Card.Root>

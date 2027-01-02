@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatAmount, unitPlural } from '$shared/units'
   import AtSignIcon from '@lucide/svelte/icons/at-sign'
+  import FlameIcon from '@lucide/svelte/icons/flame'
   import ImagePlusIcon from '@lucide/svelte/icons/image-plus'
   import PlusIcon from '@lucide/svelte/icons/plus'
   import XIcon from '@lucide/svelte/icons/x'
@@ -11,9 +12,10 @@
   import { LIMITS } from '$shared/limits'
   import { memberHandles, mentionsCommissioner } from '$shared/social'
   import { api } from '$lib/api'
-  import { formatNumberDown } from '$lib/format'
+  import { formatDays, formatMultiplier, formatNumberDown, formatPoints } from '$lib/format'
   import { scaledPhoto } from '$lib/images'
-  import { logPreview } from '$lib/log-preview'
+  import { logPreview, streakPreview } from '$lib/log-preview'
+  import { describeGap, describePosition } from '$lib/streaks'
   import { MentionComposer } from '$lib/mention-composer.svelte'
   import { mentionOptions } from '$lib/mentions'
   import { live } from '$lib/live.svelte'
@@ -100,6 +102,7 @@
 
   // Scored live against the goal, so each activity shows what the typed amount does before it is saved.
   const preview = $derived(open ? logPreview(group, goal, userId, now, lines, entry) : null)
+  const streak = $derived(preview && streakPreview(group, goal, userId, now, entry, preview))
   const newPhotoUrl = $derived(photo ? URL.createObjectURL(photo) : null)
   const photoUrl = $derived(photo === undefined ? (entry?.photoUrl ?? null) : newPhotoUrl)
 
@@ -245,6 +248,36 @@
                   {component.name}
                 </button>
               {/each}
+            </div>
+          {/if}
+          {#if streak && (streak.position || streak.multiplier > 1)}
+            <div class="mt-2 flex flex-col gap-1.5 rounded-2xl border px-4 py-3">
+              {#if streak.position}
+                {@const { before, after } = streak.position}
+                <p class="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span class="text-sm font-medium">Your streak</span>
+                  <span class="tabular text-xs text-muted-foreground">
+                    {describePosition(before)}{#if lines.length && describePosition(after) !== describePosition(before)}{' '}→ <span class="font-medium text-foreground">{describePosition(after)}</span>{/if}
+                  </span>
+                </p>
+                <p class="text-xs text-muted-foreground">
+                  {#if after.ahead < 0}
+                    {streak.days > 0 ? 'To keep it today' : "To reach today's line"}: {describeGap(goal, -after.ahead)}.
+                  {:else}
+                    {formatDays(streak.days)}{streak.days > 1 ? ' in a row' : ''} on or ahead of the even share line.
+                  {/if}
+                </p>
+              {/if}
+              {#if streak.multiplier > 1}
+                <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <FlameIcon class="size-3.5 shrink-0 text-foreground" aria-hidden="true" />
+                  {#if streak.bonus > 0}
+                    <span><span class="tabular font-medium text-foreground">+{formatPoints(streak.bonus)}</span> streak bonus on the leaderboard ({formatMultiplier(streak.multiplier)})</span>
+                  {:else}
+                    Your streak makes this worth {formatMultiplier(streak.multiplier)} on the leaderboard
+                  {/if}
+                </p>
+              {/if}
             </div>
           {/if}
         </fieldset>

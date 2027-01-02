@@ -28,6 +28,10 @@ const finePointsFormat = new Intl.NumberFormat(undefined, { maximumFractionDigit
 /** Leaderboard points: one for each percent of the goal, plus any streak bonus. */
 export const formatPoints = (n: number) => `${(Math.abs(n) > 0 && Math.abs(n) < 0.01 ? finePointsFormat : pointsFormat).format(n * 100)} pts`
 
+const multiplierFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+/** What a streak makes a log worth, like 1.15x. */
+export const formatMultiplier = (n: number) => `${multiplierFormat.format(n)}x`
+
 const utcDate = (date: string) => new Date(dateMs(date))
 
 export const formatDate = (date: string) => shortDate.format(utcDate(date))

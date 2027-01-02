@@ -1,158 +1,141 @@
 import { describe, expect, it } from 'vitest'
-import type { Component, ComponentPeriod, Entry, GoalStreaks, Member } from '$shared/api'
+import type { Component, ComponentPeriod, Entry, GoalStreak, Member } from '$shared/api'
 import { addDays } from '$shared/dates'
-import { packTotals } from './goal-totals'
-import { extendStreakTargets, leaderboardScores, memberStreaks, streakMultiplier } from './streaks'
+import { describeGap, describePosition, editedStreak, evenLine, leaderboardScores, memberStreaks, streakMultiplier } from './streaks'
 import { withLogs } from './testing'
 
-// Monday 2 November to Sunday 29 November.
 const dates = { startDate: '2026-11-02', endDate: '2026-11-29' }
 const day = (n: number) => addDays(dates.startDate, n - 1)
-const activity = (id: string, period: ComponentPeriod, target = 1e6): Component => ({ id, name: id, unit: 'reps', target, weight: 50, period, relativeTo: null, ratio: null })
-const member = (id: string, joined = '2026-10-01'): Member => ({ id, name: id, avatarUrl: null, joinedAt: Date.parse(`${joined}T12:00Z`), isAdmin: false })
+const activity = (id: string, name: string, unit: string, target: number, period: ComponentPeriod = 'day', weight = 50): Component => ({ id, name, unit, target, weight, period, relativeTo: null, ratio: null })
+// A mile is worth 10 pushups, and 1% of the goal is 20 pushups or 2 miles.
+const both = [activity('p', 'Pushups', 'reps', 1000), activity('m', 'Running', 'miles', 100, 'week')]
+const member = (joined = '2026-10-01'): Member => ({ id: 'a', name: 'a', avatarUrl: null, joinedAt: Date.parse(`${joined}T12:00Z`), isAdmin: false })
 
 let nextId = 0
-const log = (n: number, componentId = 'd', amount = 10, userId = 'a'): Entry => ({
-  id: String(nextId++), userId, amounts: [{ componentId, amount }], date: day(n), note: null, occurredAt: 0, createdAt: 0, photoUrl: null, reactions: [], comments: [],
+const log = (n: number, amount = 20, componentId = 'p', userId = 'a'): Entry => ({
+  id: String(nextId++), userId, amounts: [{ componentId, amount }], date: day(n), note: null, occurredAt: nextId, createdAt: nextId, photoUrl: null, reactions: [], comments: [],
 })
-const logs = (from: number, to: number, componentId = 'd', amount = 10) => Array.from({ length: to - from + 1 }, (_, i) => log(from + i, componentId, amount))
-const every = (period: ComponentPeriod, target: number, starts: string[]) => ({ [period]: Object.fromEntries(starts.map((start) => [start, target])) })
-const daily = every('day', 10, Array.from({ length: 28 }, (_, i) => day(i + 1)))
-const weekly = every('week', 30, [day(1), day(8), day(15), day(22)])
+const logs = (from: number, to: number, amount?: number, componentId?: string) => Array.from({ length: to - from + 1 }, (_, i) => log(from + i, amount, componentId))
+const onePercent: GoalStreak = { from: day(1), shares: { [day(1)]: 0.01 } }
+const goalWith = (entries: Entry[], streak = onePercent, components = both) => ({ ...withLogs({ ...dates, components }, entries), streak })
+const streakOn = (today: number, entries: Entry[], streak = onePercent, components = both, who = member()) =>
+  memberStreaks(goalWith(entries, streak, components), [who], day(today), 'UTC').get('a')!
 
-function streakOn(today: number, components: Component[], entries: Entry[], streaks: Partial<GoalStreaks>, who = member('a')) {
-  const goal = { ...withLogs({ ...dates, components }, entries), streaks: { from: day(1), judgedFrom: {}, targets: {}, ...streaks } }
-  return memberStreaks(goal, [who], day(today), 'UTC').get('a')!
-}
-
-describe('streakMultiplier', () => {
-  it('starts at 3 days and stops growing at 10', () => {
-    expect([0, 2, 3, 5, 7, 10, 40].map(streakMultiplier).map((n) => Number(n.toFixed(4)))).toEqual([1, 1, 1.15, 1.25, 1.35, 1.5, 1.5])
-  })
+it('pays from 3 days and stops growing at 10', () => {
+  expect([0, 2, 3, 5, 7, 10, 40].map(streakMultiplier).map((n) => Number(n.toFixed(4)))).toEqual([1, 1, 1.15, 1.25, 1.35, 1.5, 1.5])
 })
 
 describe('memberStreaks', () => {
-  const d = [activity('d', 'day')]
-  const both = [...d, activity('w', 'week')]
-
-  it('counts completed days and pays from the day after', () => {
-    const streak = streakOn(4, d, logs(1, 4), { targets: { d: daily } })
+  it('counts days on the line and pays from the day after', () => {
+    const streak = streakOn(4, logs(1, 4))
     expect(streak.days).toBe(4)
     expect([1, 2, 3, 4].map((n) => streak.multiplierOn(day(n)))).toEqual([1, 1, 1, 1.15])
   })
 
-  it('does not break on a day that is not over, and breaks once it is', () => {
-    expect(streakOn(5, d, logs(1, 4), { targets: { d: daily } }).days).toBe(4)
-    expect(streakOn(6, d, logs(1, 4), { targets: { d: daily } }).days).toBe(0)
+  it('breaks when a day ends behind the line, but not before it is over', () => {
+    expect(streakOn(5, logs(1, 4)).days).toBe(4)
+    expect(streakOn(6, logs(1, 4)).days).toBe(0)
+    expect(streakOn(4, logs(1, 3, 19.9)).days).toBe(0)
+    // What it earned before the reset stays.
+    expect(streakOn(6, logs(1, 4)).multiplierOn(day(5))).toBeCloseTo(1.2)
   })
 
-  it('needs every daily activity', () => {
-    const two = [...d, activity('e', 'day')]
-    expect(streakOn(4, two, [...logs(1, 3), ...logs(1, 3, 'e', 9)], { targets: { d: daily, e: daily } }).days).toBe(0)
+  it('takes any mix of activities, whatever their schedule', () => {
+    expect(streakOn(4, [log(1), log(2, 2, 'm'), log(3, 10), log(3, 1, 'm')]).days).toBe(3)
   })
 
-  it('grows through an unfinished week, and resets when the week ends short', () => {
-    const targets = { d: daily, w: weekly }
-    expect(streakOn(7, both, logs(1, 7), { targets }).days).toBe(7)
-    const after = streakOn(8, both, logs(1, 8), { targets })
-    expect(after.days).toBe(1)
-    // What the streak earned before the reset stays.
-    expect(after.multiplierOn(day(7))).toBeCloseTo(1.3)
-    expect(streakOn(8, both, [...logs(1, 8), log(6, 'w', 30)], { targets }).days).toBe(8)
+  it('lets extra work cover the days after it', () => {
+    // A 6 mile run is worth 3 days.
+    expect(streakOn(3, [log(1, 6, 'm')]).days).toBe(3)
+    expect(streakOn(4, [log(1, 6, 'm')]).days).toBe(3)
+    expect(streakOn(5, [log(1, 6, 'm')]).days).toBe(0)
   })
 
-  it('without daily activities counts days only once the week is met', () => {
-    const w = [activity('w', 'week')]
-    const targets = { w: weekly }
-    expect(streakOn(6, w, [], { targets }).days).toBe(0)
-    expect(streakOn(3, w, [log(1, 'w', 15)], { targets }).days).toBe(0)
-    const met = [log(1, 'w', 15), log(4, 'w', 15)]
-    expect(streakOn(4, w, met, { targets }).days).toBe(4)
-    const next = streakOn(10, w, met, { targets })
-    expect(next.days).toBe(7)
-    expect(next.multiplier).toBeCloseTo(1.35)
-    expect(streakOn(15, w, met, { targets }).days).toBe(0)
+  it('starts once someone catches up', () => {
+    expect(streakOn(5, [log(5, 100)]).days).toBe(1)
   })
 
-  it('does not let a monthly goal build a bonus by waiting', () => {
-    const streak = streakOn(20, [activity('m', 'month')], [log(20, 'm', 100)], { targets: { m: every('month', 100, ['2026-11-01']) } })
-    expect(streak.multiplier).toBe(1)
-    expect(streak.days).toBe(20)
+  it('starts the line of someone who joins partway on that day', () => {
+    expect(streakOn(7, logs(5, 7), onePercent, both, member(day(5)))).toMatchObject({ days: 3, position: { ahead: 0 } })
+    expect(streakOn(7, logs(5, 7)).days).toBe(0)
   })
 
-  it('ignores an activity after the group finishes it', () => {
-    const small = [activity('d', 'day', 30), activity('e', 'day')]
-    expect(streakOn(6, small, [...logs(1, 3), ...logs(1, 6, 'e')], { targets: { d: daily, e: daily } }).days).toBe(6)
+  it('counts from the day streaks are turned on, with earlier work still on the line', () => {
+    const late = { ...onePercent, from: day(3) }
+    expect(streakOn(5, logs(1, 5), late).days).toBe(3)
+    expect(streakOn(5, logs(3, 5), late).days).toBe(0)
   })
 
-  it('pauses when the group has finished everything', () => {
-    expect(streakOn(9, [activity('d', 'day', 40)], logs(1, 4), { targets: { d: daily } }).days).toBe(4)
+  it('ignores logs past the group target', () => {
+    const small = [activity('p', 'Pushups', 'reps', 60, 'day', 3), activity('m', 'Running', 'miles', 194, 'week', 97)]
+    expect(streakOn(3, logs(1, 3), onePercent, small).days).toBe(3)
+    expect(streakOn(5, logs(1, 5), onePercent, small).days).toBe(0)
   })
 
-  it('does not judge the week someone joins partway through', () => {
-    const late = member('a', day(4))
-    const targets = { d: daily, w: weekly }
-    expect(streakOn(9, both, logs(4, 9), { targets }, late).days).toBe(6)
-    expect(streakOn(15, both, logs(4, 15), { targets }, late).days).toBe(1)
+  it('stops where it is once the group finishes the goal', () => {
+    const one = [activity('p', 'Pushups', 'reps', 2000, 'day', 100)]
+    expect(streakOn(9, [...logs(1, 4), log(5, 3000, 'p', 'b')], onePercent, one)).toMatchObject({ days: 4, position: null })
+    expect(streakOn(40, logs(1, 28))).toMatchObject({ days: 28, position: null })
   })
 
-  it('starts from zero on the day streaks are turned on', () => {
-    const streak = streakOn(7, d, logs(1, 7), { from: day(5), targets: { d: daily } })
-    expect(streak.days).toBe(3)
-    expect(streak.multiplierOn(day(4))).toBe(1)
+  it('is empty without streaks', () => {
+    expect(memberStreaks({ ...goalWith([]), streak: undefined }, [member()], day(2), 'UTC').size).toBe(0)
+  })
+})
+
+describe('wording', () => {
+  it('says how far ahead or behind, without flattering', () => {
+    const at = (today: number, amount: number) => describePosition(streakOn(today, [log(1, amount)]).position!)
+    expect(at(1, 20)).toBe('On the line')
+    expect(at(1, 59)).toBe('1.9 days ahead')
+    expect(at(1, 40)).toBe('1 day ahead')
+    expect(at(2, 39.9)).toBe('0.1 days behind')
   })
 
-  it('does not hold an activity against anyone on the day it is added', () => {
-    const two = [...d, activity('e', 'day')]
-    const streaks = { judgedFrom: { e: day(5) }, targets: { d: daily, e: every('day', 10, [day(5), day(6)]) } }
-    expect(streakOn(6, two, [...logs(1, 6), log(6, 'e')], streaks).days).toBe(6)
-    expect(streakOn(7, two, logs(1, 6), streaks).days).toBe(0)
+  it('names what would make up a gap, rounded up', () => {
+    expect(describeGap(goalWith([]), 0.0074)).toBe('15 reps pushups or 1.5 miles running, or any mix')
+    // Only 10 more pushups fit under the target.
+    expect(describeGap(goalWith([log(1, 990)]), 0.01)).toBe('2 miles running, or any mix')
   })
 })
 
 describe('leaderboardScores', () => {
   it('adds the bonus to points and leaves the contribution alone', () => {
-    const goal = { ...withLogs({ ...dates, components: [activity('d', 'day', 1000)] }, logs(1, 4)), streaks: { from: day(1), judgedFrom: {}, targets: { d: daily } } }
-    const [score] = leaderboardScores(goal, [member('a')], day(4), 'UTC')
+    const goal = goalWith(logs(1, 4))
+    const [score] = leaderboardScores(goal, [member()], day(4), 'UTC')
     expect(score.contribution).toBeCloseTo(0.04)
     expect(score.bonus).toBeCloseTo(0.0015)
     expect(score.points).toBeCloseTo(0.0415)
-    const plain = leaderboardScores({ ...goal, streaks: undefined }, [member('a')], day(4), 'UTC')[0]
+    const plain = leaderboardScores({ ...goal, streak: undefined }, [member()], day(4), 'UTC')[0]
     expect(plain.points).toBe(plain.contribution)
   })
 })
 
-describe('extendStreakTargets', () => {
-  const components = [activity('d', 'day', 280), activity('w', 'week', 400)]
-  const goal = { ...dates, components }
-  const empty: GoalStreaks = { from: day(1), judgedFrom: {}, targets: {} }
-  const packed = (entries: Entry[]) => packTotals(dates.startDate, withLogs(goal, entries).totals)
+describe('editedStreak', () => {
+  const before = { ...dates, components: both }
 
-  it('saves the same targets the app shows, once per period', () => {
-    const targets = extendStreakTargets(goal, [], empty, 2, day(1), true)!
-    expect(targets).toEqual({ d: { day: { [day(1)]: 5 } }, w: { week: { [day(1)]: 50 } } })
-    expect(extendStreakTargets(goal, [], { ...empty, targets }, 2, day(1), true)).toBeNull()
+  it('leaves the line alone when only names change', () => {
+    expect(editedStreak(onePercent, before, before, day(5))).toEqual(onePercent)
   })
 
-  it('lowers an open target and never raises one', () => {
-    const targets = extendStreakTargets(goal, [], empty, 2, day(1), true)!
-    expect(extendStreakTargets(goal, [], { ...empty, targets }, 1, day(1), true)).toBeNull()
-    expect(extendStreakTargets(goal, [], { ...empty, targets }, 4, day(1), true)!.d.day).toEqual({ [day(1)]: 2.5 })
-    const next = extendStreakTargets(goal, packed(logs(1, 1)), { ...empty, targets }, 4, day(2), true)!
-    expect(next.d.day).toEqual({ [day(1)]: 5, [day(2)]: 2.5 })
+  it('keeps everyone where they stood when an activity is added', () => {
+    // The third activity takes half the goal, so every rep is worth half as much.
+    const components = [...both.map((c) => ({ ...c, weight: 25 })), activity('s', 'Squats', 'reps', 1000)]
+    const edited = editedStreak(onePercent, before, { ...dates, components }, day(5))
+    expect(edited.shares).toEqual({ [day(1)]: 0.005, [day(6)]: 0.01 })
+    expect(streakOn(5, logs(1, 5), edited, components).days).toBe(5)
+    expect(evenLine(edited, [1, 2, 3, 4, 5, 6].map(day)).at(-1)).toBeCloseTo(0.035)
   })
 
-  it('fills in days nobody opened the app, and stops at the end of the goal', () => {
-    const targets = extendStreakTargets(goal, [], empty, 2, '2027-02-01', true)!
-    expect(Object.keys(targets.d.day!)).toHaveLength(28)
-    expect(Object.keys(targets.w.week!)).toHaveLength(4)
+  it('spreads the rest over a new length from tomorrow, and back again', () => {
+    const longer = { ...before, endDate: addDays(dates.startDate, 55) }
+    const edited = editedStreak(onePercent, before, longer, day(5))
+    expect(edited.shares).toEqual({ [day(1)]: 0.01, [day(6)]: 0.005 })
+    expect(editedStreak(edited, longer, before, day(7)).shares[day(8)]).toBe(0.01)
   })
 
-  it('keeps closed days and drops the open one when an activity changes schedule', () => {
-    const before = extendStreakTargets(goal, [], empty, 2, day(3), true)!
-    const changed = { ...goal, components: [activity('d', 'week', 280), components[1]] }
-    const after = extendStreakTargets(changed, [], { ...empty, judgedFrom: { d: day(3) }, targets: before }, 2, day(3), true)!
-    expect(Object.keys(after.d.day!)).toEqual([day(1), day(2)])
-    expect(Object.keys(after.d.week!)).toEqual([day(1)])
+  it('moves with a goal that has not started', () => {
+    const moved = { ...before, startDate: day(3), endDate: addDays(dates.endDate, 2) }
+    expect(editedStreak(onePercent, before, moved, '2026-10-20')).toEqual({ from: day(3), shares: { [day(3)]: 0.01 } })
   })
 })

@@ -5,7 +5,6 @@ import { HTTPException } from 'hono/http-exception'
 import type { User } from '../shared/api'
 import { type AppEnv, clearSessionCookie, currentUser, UPLOADED_AVATAR_PREFIX } from './auth'
 import { publishRemoval } from './live-events'
-import { keepStreakTargets } from './goal-totals'
 import { handOverSql } from './membership'
 import { jsonBody, parseProfile } from './validate'
 
@@ -26,7 +25,6 @@ profile.delete('/', async (c) => {
   const { userId: confirmedId } = await c.req.json<{ userId?: string }>().catch(() => ({ userId: undefined }))
   if (confirmedId !== userId) throw new HTTPException(409, { message: 'You are signed in to a different account here. Reload the page and try again.' })
   const { results: groups } = await c.env.DB.prepare('SELECT group_id AS id FROM memberships WHERE user_id = ?').bind(userId).all<{ id: string }>()
-  await keepStreakTargets(c.env.DB, 'group_id IN (SELECT group_id FROM memberships WHERE user_id = ?)', userId)
   await c.env.DB.batch([
     ...handOverSql('account').map((sql) => c.env.DB.prepare(sql).bind(userId)),
     c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId),
