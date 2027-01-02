@@ -35,8 +35,8 @@ function unitWorth(components: LineGoal['components']) {
 }
 
 /**
- * The line after a goal is edited. The line so far is scaled by as much as the edit changed what the same reps are worth,
- * so whoever was ahead stays ahead. From tomorrow it rises at its usual rate, spread over the goal's new length.
+ * The line after a goal is edited. Changing targets or adding activities changes what every rep is worth by the same amount,
+ * so the line so far is scaled to match and whoever was ahead stays ahead. From tomorrow it rises at its usual rate, spread over the goal's new length.
  */
 export function editedStreak({ from, shares }: GoalStreak, before: LineGoal, after: LineGoal, today: string): GoalStreak {
   const length = (goal: GoalWindow) => daysBetween(goal.startDate, goal.endDate) + 1
@@ -45,9 +45,12 @@ export function editedStreak({ from, shares }: GoalStreak, before: LineGoal, aft
   // Nothing has counted yet, so it all moves with the goal.
   if (before.startDate > today) return { from: later(after.startDate, today), shares: { [after.startDate]: next } }
   const was = unitWorth(before.components)
-  const scales = [...unitWorth(after.components)].flatMap(([id, worth]) => (was.has(id) ? [worth / was.get(id)!] : []))
-  // Only changing what activities are worth to each other scales them differently. The smallest puts nobody behind.
-  const scale = scales.length ? Math.min(...scales) : 1
+  const now = unitWorth(after.components)
+  // What doing the old targets is worth after the edit, next to before it. Changing only what activities are worth to
+  // each other leaves that alone, so the line stays an even share and the logs are scored at the new rates.
+  const kept = before.components.filter(({ id }) => now.has(id))
+  const value = (worth: Map<string, number>) => kept.reduce((sum, { id, target }) => sum + target * worth.get(id)!, 0)
+  const scale = kept.length ? value(now) / value(was) : 1
   const edited = Object.fromEntries(days.filter((day) => day <= today).map((day) => [day, shares[day] * scale]))
   const tomorrow = addDays(today, 1)
   if (Math.abs(shareOn(edited, tomorrow) - next) > next * EPSILON) edited[tomorrow] = next
