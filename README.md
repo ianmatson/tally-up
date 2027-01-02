@@ -36,7 +36,7 @@ An admin can turn on streaks under Admin. They are off by default. The rules are
 - Logs past an activity's target do not count, and streaks stop where they are once the group finishes the goal.
 - Streaks start from zero on the day they are turned on and in every new goal. The line still starts with the goal, so work from before counts toward being ahead. Turning them off clears the current goal's streaks. Past goals keep theirs.
 
-`goals.streak_shares` holds how much the line rises by a day, by the first day that applies. Joining lowers it and leaving never raises it, so nobody falls behind because of someone else. Editing the goal scales the line so far by as much as it changed what the same reps are worth, so whoever was ahead stays ahead, and spreads the rest over the new length from the next day. Removing an activity deletes its logs, which can put people who relied on it behind.
+`goals.streak_shares` holds how much the line rises by a day, by the first day that applies. Joining lowers it and leaving never raises it, so nobody falls behind because of someone else. Editing targets or adding an activity scales the line so far along with what each rep is worth, so whoever was ahead stays ahead. New dates spread the rest over the new length from the next day. Changing what activities are worth to each other leaves the line alone and scores everyone's logs at the new rates, which can move people across it. Removing an activity deletes its logs, which can put people who relied on it behind.
 
 ## Personal progress and recaps
 

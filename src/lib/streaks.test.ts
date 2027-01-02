@@ -127,6 +127,14 @@ describe('editedStreak', () => {
     expect(evenLine(edited, [1, 2, 3, 4, 5, 6].map(day)).at(-1)).toBeCloseTo(0.035)
   })
 
+  it('stays an even share when only what activities are worth changes', () => {
+    // Running goes from most of the goal to a small part of it.
+    const weighted = (pushups: number) => ({ ...dates, components: [{ ...both[0], weight: pushups }, { ...both[1], weight: 100 - pushups }] })
+    const edited = editedStreak(onePercent, weighted(20), weighted(80), day(1))
+    expect(edited.shares[day(1)]).toBeCloseTo(0.01)
+    expect(editedStreak(edited, weighted(80), weighted(20), day(1)).shares[day(1)]).toBeCloseTo(0.01)
+  })
+
   it('spreads the rest over a new length from tomorrow, and back again', () => {
     const longer = { ...before, endDate: addDays(dates.startDate, 55) }
     const edited = editedStreak(onePercent, before, longer, day(5))
